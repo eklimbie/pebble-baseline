@@ -1,0 +1,26 @@
+{
+  "name": "pebble-joie-de-vivre",
+  "author": "Quartz Calibrator",
+  "version": "0.1.0",
+  "keywords": ["pebble-app"],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Joie de vivre",
+    "uuid": "ac360b06-30be-4724-b91d-a7eabef22cd8",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "messageKeys": [
+      "dummy"
+    ],
+    "resources": {
+      "media": []
+    }
+  }
+}
