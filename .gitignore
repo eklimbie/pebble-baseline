@@ -1,0 +1,6 @@
+build/
+.lock-waf*
+test/build/
+spikes/*/build/
+spikes/*/.lock-waf*
+*.png.tmp

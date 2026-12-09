@@ -1,0 +1,92 @@
+// source_watch.c: one local day from this watch's HealthService (§3 ingest).
+//
+// Every record is placed by the time_start the call returns, never by the
+// requested start: for a range without data the call can return records from
+// another time (§10.1, D-58). Records outside the day are dropped; the day
+// that holds them reads them itself.
+#include "model.h"
+
+#define CHUNK 240  // HealthMinuteData records per call (12 B each)
+
+static HealthMinuteData *s_buf;
+static JdvSession *s_ses;
+static int s_n, s_max;
+static bool s_warned;
+
+static void watch_begin(uint16_t first_day, uint16_t today, time_t today_start) {
+  (void)first_day; (void)today; (void)today_start;
+  s_warned = false;
+  s_buf = malloc(sizeof(HealthMinuteData) * CHUNK);
+}
+
+static void watch_end(void) {
+  free(s_buf);
+  s_buf = NULL;
+}
+
+static bool activity_cb(HealthActivity activity, time_t start, time_t end, void *ctx) {
+  (void)ctx;
+  if (s_n >= s_max) return false;
+  s_ses[s_n++] = (JdvSession){ .type = (uint8_t)activity, .start = (uint32_t)start,
+                               .end = (uint32_t)end };
+  return true;
+}
+
+static int32_t watch_day(uint16_t di, time_t day_start, int16_t now_min, JdvMinute *mins,
+                         JdvSession *ses, int *n_ses, int max_ses, time_t *newest) {
+  (void)di;
+  time_t day_end = day_start + JDV_DAY_SECONDS;
+  time_t stop = now_min < JDV_MIN_PER_DAY ? day_start + (now_min + 1) * 60 : day_end;
+  time_t t = day_start;
+  int last = -1;  // newest minute placed
+  // A call may return fewer records than asked: loop until the day is covered.
+  int calls = 0;
+  while (t < stop && s_buf && calls < JDV_MIN_PER_DAY) {
+    time_t a = t, b = stop;
+    calls++;
+    uint32_t n = health_service_get_minute_history(s_buf, CHUNK, &a, &b);
+    // Empty ranges usually return records from later on (or from another
+    // day, dropped below); 0 records: look again two hours later.
+    if (n == 0) { t += 2 * 3600; continue; }
+    // Placement assumes one record per minute from a; say so if not.
+    if ((uint32_t)((b - a) / 60) != n && !s_warned) {
+      s_warned = true;
+      APP_LOG(APP_LOG_LEVEL_WARNING, "minute history: %lu records for %ld minutes",
+              (unsigned long)n, (long)((b - a) / 60));
+    }
+    for (uint32_t k = 0; k < n; k++) {
+      int idx = (int)((a - day_start) / 60) + (int)k;
+      if (idx < 0 || idx >= JDV_MIN_PER_DAY) continue;
+      const HealthMinuteData *h = &s_buf[k];
+      mins[idx] = (JdvMinute){
+        .steps = h->steps,
+        .vmc = h->vmc,
+        .hr_bpm = h->heart_rate_bpm,
+        .orientation = h->orientation,
+        .flags = (uint8_t)((h->is_invalid ? JDV_MF_INVALID : 0) |
+                           (((uint8_t)h->light & 0x7) << JDV_MF_LIGHT_SHIFT)),
+      };
+      if (idx > last) last = idx;
+    }
+    if (b <= t) break;  // no progress (or records from before t)
+    t = b;
+  }
+  *newest = last >= 0 ? day_start + (last + 1) * 60 : 0;
+
+  s_ses = ses;
+  s_n = 0;
+  s_max = max_ses;
+  // Every type (D-06): the store keeps walks and runs; derive uses sleep only.
+  health_service_activities_iterate(HealthActivityMaskAll, day_start - JDV_DAY_SECONDS, day_end,
+                                    HealthIterationDirectionFuture, activity_cb, NULL);
+  *n_ses = s_n;
+
+  return (int32_t)health_service_sum(HealthMetricStepCount, day_start, stop < day_end ? stop : day_end);
+}
+
+const JdvSourceImpl jdv_source_watch = {
+  .begin = watch_begin,
+  .day = watch_day,
+  .end = watch_end,
+  .days_per_tick = 1,
+};

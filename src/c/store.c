@@ -1,0 +1,345 @@
+// store.c: the watch store in persist (DESIGN.md §5). Pure: persist access
+// goes through the jdv_persist_* port (store_pebble.c, or the test fake).
+#include "store.h"
+
+#include <string.h>
+
+#define STATE_KEY 0x11000000u  // kind 0x11 << 24
+
+static uint8_t s_tmp[256];
+
+static void note_day(JdvStoreState *st, uint8_t kind, uint16_t day) {
+  if (st->oldest[kind] == JDV_NO_DAY || day < st->oldest[kind]) st->oldest[kind] = day;
+  if (st->newest[kind] == JDV_NO_DAY || day > st->newest[kind]) st->newest[kind] = day;
+}
+
+// Whether a value of this kind can exist for day (lookups outside are skipped).
+static bool may_have(const JdvStoreState *st, uint8_t kind, int day) {
+  return st->oldest[kind] != JDV_NO_DAY && day >= st->oldest[kind] && day <= st->newest[kind];
+}
+
+// Writes buf unless the stored value already holds exactly these bytes.
+static int put_if_changed(uint32_t key, const void *buf, int size) {
+  if (jdv_persist_read(key, s_tmp, (int)sizeof(s_tmp)) == size && memcmp(s_tmp, buf, (size_t)size) == 0) {
+    return 0;
+  }
+  jdv_persist_write(key, buf, size);
+  return 1;
+}
+
+// ------------------------------------------------------------ minutes
+
+static int block_len(int b) {
+  int first = b * JDV_MIN_PER_BLOCK;
+  int n = JDV_MIN_PER_DAY - first;
+  return n < JDV_MIN_PER_BLOCK ? n : JDV_MIN_PER_BLOCK;
+}
+
+int store_put_minutes(JdvStoreState *st, uint16_t day, const JdvMinute *mins, uint64_t present) {
+  int changes = 0;
+  bool any = false;
+  for (int b = 0; b < JDV_MIN_BLOCKS; b++) {
+    const JdvMinute *m = mins + b * JDV_MIN_PER_BLOCK;
+    int n = block_len(b);
+    bool all_missing = true;
+    for (int i = 0; i < n && all_missing; i++) all_missing = (m[i].flags & JDV_MF_MISSING) != 0;
+    uint32_t key = jdv_key(JDV_KIND_MIN, day, (uint8_t)b);
+    bool was = (present >> b) & 1;
+    if (all_missing) {
+      if (was) { jdv_persist_delete(key); changes++; }
+      continue;
+    }
+    any = true;
+    int bytes = n * (int)sizeof(JdvMinute);
+    if (was) {
+      changes += put_if_changed(key, m, bytes);
+    } else {
+      jdv_persist_write(key, m, bytes);
+      changes++;
+    }
+  }
+  if (any) note_day(st, JDV_KIND_MIN, day);
+  return changes;
+}
+
+uint64_t store_get_minutes(const JdvStoreState *st, uint16_t day, uint32_t day_start,
+                           JdvMinute *mins) {
+  uint64_t found = 0;
+  bool none = !may_have(st, JDV_KIND_MIN, day) || st->min_end == 0;
+  for (int b = 0; b < JDV_MIN_BLOCKS; b++) {
+    JdvMinute *m = mins + b * JDV_MIN_PER_BLOCK;
+    int n = block_len(b);
+    int bytes = n * (int)sizeof(JdvMinute);
+    uint32_t block_start = day_start + (uint32_t)(b * JDV_MIN_PER_BLOCK * 60);
+    bool look = !none && block_start < st->min_end;
+    if (look && jdv_persist_read(jdv_key(JDV_KIND_MIN, day, (uint8_t)b), m, bytes) == bytes) {
+      found |= (uint64_t)1 << b;
+    } else {
+      for (int i = 0; i < n; i++) m[i] = (JdvMinute){ .flags = JDV_MF_MISSING };
+    }
+  }
+  return found;
+}
+
+// ------------------------------------------------------------ sessions
+
+// Block 1 exists only while block 0 is full, so neither function looks for
+// it otherwise (absent lookups are slow, see store_get_minutes).
+int store_put_sessions(JdvStoreState *st, uint16_t day, const JdvSession *ses, int n) {
+  int cap = JDV_SES_PER_BLOCK * JDV_SES_BLOCKS;
+  if (n > cap) n = cap;
+  const int full = JDV_SES_PER_BLOCK * (int)sizeof(JdvSession);
+  uint32_t k0 = jdv_key(JDV_KIND_SES, day, 0), k1 = jdv_key(JDV_KIND_SES, day, 1);
+  int old0 = may_have(st, JDV_KIND_SES, day) ? jdv_persist_read(k0, s_tmp, (int)sizeof(s_tmp)) : -1;
+  int n0 = n < JDV_SES_PER_BLOCK ? n : JDV_SES_PER_BLOCK;
+  if (n0 == 0) {
+    if (old0 >= 0) jdv_persist_delete(k0);
+  } else if (old0 != n0 * (int)sizeof(JdvSession) || memcmp(s_tmp, ses, (size_t)old0) != 0) {
+    jdv_persist_write(k0, ses, n0 * (int)sizeof(JdvSession));
+  }
+  if (n > JDV_SES_PER_BLOCK) {
+    if (old0 == full) put_if_changed(k1, ses + JDV_SES_PER_BLOCK, (n - JDV_SES_PER_BLOCK) * (int)sizeof(JdvSession));
+    else jdv_persist_write(k1, ses + JDV_SES_PER_BLOCK, (n - JDV_SES_PER_BLOCK) * (int)sizeof(JdvSession));
+  } else if (old0 == full) {
+    jdv_persist_delete(k1);
+  }
+  if (n > 0) note_day(st, JDV_KIND_SES, day);
+  return n;
+}
+
+int store_get_sessions(const JdvStoreState *st, uint16_t day, JdvSession *out, int max) {
+  int got = 0;
+  if (!may_have(st, JDV_KIND_SES, day)) return 0;
+  for (int b = 0; b < JDV_SES_BLOCKS; b++) {
+    int size = jdv_persist_read(jdv_key(JDV_KIND_SES, day, (uint8_t)b), s_tmp, (int)sizeof(s_tmp));
+    int count = size > 0 ? size / (int)sizeof(JdvSession) : 0;
+    for (int i = 0; i < count && got < max; i++) {
+      memcpy(&out[got++], s_tmp + i * sizeof(JdvSession), sizeof(JdvSession));
+    }
+    if (count < JDV_SES_PER_BLOCK) break;
+  }
+  return got;
+}
+
+// ------------------------------------------------------------ days
+
+static JdvDay s_grp[JDV_DAYS_PER_BLOCK];
+
+static uint16_t group_of(uint16_t day) { return (uint16_t)(day & ~(JDV_DAYS_PER_BLOCK - 1)); }
+
+static bool group_may_exist(const JdvStoreState *st, uint16_t g) {
+  return st->oldest[JDV_KIND_DAY] != JDV_NO_DAY && g + JDV_DAYS_PER_BLOCK - 1 >= st->oldest[JDV_KIND_DAY] &&
+         g <= st->newest[JDV_KIND_DAY];
+}
+
+static bool read_group(const JdvStoreState *st, uint16_t g) {
+  if (group_may_exist(st, g) && jdv_persist_read(jdv_key(JDV_KIND_DAY, g, 0), s_grp, (int)sizeof(s_grp)) == (int)sizeof(s_grp)) {
+    return true;
+  }
+  memset(s_grp, 0, sizeof(s_grp));
+  return false;
+}
+
+static bool slot_ok(uint16_t day) {
+  const JdvDay *d = &s_grp[day % JDV_DAYS_PER_BLOCK];
+  return d->algo_version != 0 && d->day_index == day;
+}
+
+void store_put_days(JdvStoreState *st, const JdvDay *days, int n) {
+  int i = 0;
+  while (i < n) {
+    uint16_t g = group_of(days[i].day_index);
+    bool existed = read_group(st, g);
+    for (; i < n && group_of(days[i].day_index) == g; i++) {
+      s_grp[days[i].day_index % JDV_DAYS_PER_BLOCK] = days[i];
+      note_day(st, JDV_KIND_DAY, days[i].day_index);
+    }
+    if (existed) put_if_changed(jdv_key(JDV_KIND_DAY, g, 0), s_grp, (int)sizeof(s_grp));
+    else jdv_persist_write(jdv_key(JDV_KIND_DAY, g, 0), s_grp, (int)sizeof(s_grp));
+  }
+}
+
+bool store_get_day(const JdvStoreState *st, uint16_t day, JdvDay *out) {
+  if (!read_group(st, group_of(day)) || !slot_ok(day)) return false;
+  *out = s_grp[day % JDV_DAYS_PER_BLOCK];
+  return true;
+}
+
+int store_get_days(const JdvStoreState *st, uint16_t from, uint16_t to, JdvDay *out, int max) {
+  int n = 0;
+  for (int g = group_of(from); g <= (int)to && n < max; g += JDV_DAYS_PER_BLOCK) {
+    if (!read_group(st, (uint16_t)g)) continue;
+    for (int k = 0; k < JDV_DAYS_PER_BLOCK && n < max; k++) {
+      int day = g + k;
+      if (day < from || day > to || !slot_ok((uint16_t)day)) continue;
+      out[n++] = s_grp[k];
+    }
+  }
+  return n;
+}
+
+// ------------------------------------------------------------ bitmaps
+
+void store_put_bitmaps(JdvStoreState *st, uint16_t day, const JdvDayBitmaps *b) {
+  if (may_have(st, JDV_KIND_BMP, day)) {
+    put_if_changed(jdv_key(JDV_KIND_BMP, day, 0), b->sleep, JDV_BMP_BYTES);
+    put_if_changed(jdv_key(JDV_KIND_BMP, day, 1), b->worn, JDV_BMP_BYTES);
+  } else {
+    jdv_persist_write(jdv_key(JDV_KIND_BMP, day, 0), b->sleep, JDV_BMP_BYTES);
+    jdv_persist_write(jdv_key(JDV_KIND_BMP, day, 1), b->worn, JDV_BMP_BYTES);
+  }
+  note_day(st, JDV_KIND_BMP, day);
+}
+
+int store_get_minute_block(const JdvStoreState *st, uint16_t day, uint32_t day_start, int block,
+                           JdvMinute *out) {
+  if (block < 0 || block >= JDV_MIN_BLOCKS || !may_have(st, JDV_KIND_MIN, day)) return 0;
+  if (day_start + (uint32_t)(block * JDV_MIN_PER_BLOCK * 60) >= st->min_end) return 0;
+  int n = block_len(block);
+  int bytes = n * (int)sizeof(JdvMinute);
+  return jdv_persist_read(jdv_key(JDV_KIND_MIN, day, (uint8_t)block), out, bytes) == bytes ? n : 0;
+}
+
+bool store_get_bitmaps(const JdvStoreState *st, uint16_t day, JdvDayBitmaps *b) {
+  return may_have(st, JDV_KIND_BMP, day) &&
+         jdv_persist_read(jdv_key(JDV_KIND_BMP, day, 0), b->sleep, JDV_BMP_BYTES) == JDV_BMP_BYTES &&
+         jdv_persist_read(jdv_key(JDV_KIND_BMP, day, 1), b->worn, JDV_BMP_BYTES) == JDV_BMP_BYTES;
+}
+
+// ------------------------------------------------------------ state
+
+void store_state_init(JdvStoreState *st, uint8_t source) {
+  memset(st, 0, sizeof(*st));
+  st->version = JDV_STORE_VERSION;
+  st->source = source;
+  for (int k = 0; k < 5; k++) st->oldest[k] = st->newest[k] = JDV_NO_DAY;
+}
+
+bool store_get_state(JdvStoreState *st, uint8_t source) {
+  memset(st, 0, sizeof(*st));
+  int n = jdv_persist_read(STATE_KEY, st, (int)sizeof(*st));
+  if (n >= JDV_STORE_STATE_V1_SIZE && st->version == JDV_STORE_VERSION) {
+    if (n < (int)sizeof(*st)) memset((uint8_t *)st + n, 0, sizeof(*st) - (size_t)n);
+    return true;
+  }
+  store_state_init(st, source);
+  return false;
+}
+
+void store_put_state(const JdvStoreState *st) { put_if_changed(STATE_KEY, st, (int)sizeof(*st)); }
+
+// ------------------------------------------------------------ pruning
+
+static void delete_day(uint8_t kind, uint16_t day) {
+  int blocks = kind == JDV_KIND_MIN ? JDV_MIN_BLOCKS : kind == JDV_KIND_SES ? JDV_SES_BLOCKS : 2;
+  for (int b = 0; b < blocks; b++) jdv_persist_delete(jdv_key(kind, day, (uint8_t)b));
+}
+
+static const struct { uint8_t kind; int keep; } KEEP[] = {
+  { JDV_KIND_MIN, JDV_KEEP_MIN },
+  { JDV_KIND_SES, JDV_KEEP_SES },
+  { JDV_KIND_BMP, JDV_KEEP_BMP },
+  { JDV_KIND_DAY, JDV_KEEP_DAY },
+};
+
+int store_prune(JdvStoreState *st, uint16_t today, int max_days) {
+  int pruned = 0;
+  for (unsigned i = 0; i < sizeof(KEEP) / sizeof(KEEP[0]); i++) {
+    uint8_t kind = KEEP[i].kind;
+    int limit = (int)today - KEEP[i].keep + 1;  // days < limit go
+    if (kind == JDV_KIND_MIN && st->synced_day) {
+      int synced = (int)today - JDV_KEEP_MIN_SYNCED + 1;
+      if (synced > st->synced_day) synced = st->synced_day;
+      if (synced > limit) limit = synced;
+    }
+    int d = st->oldest[kind];
+    if (d == JDV_NO_DAY || d >= limit) continue;
+    int done = 0;
+    if (kind == JDV_KIND_DAY) {
+      // Whole groups only: a group goes once its last day is past retention.
+      d = group_of((uint16_t)d);
+      while (d + JDV_DAYS_PER_BLOCK - 1 < limit && d <= st->newest[kind] && done < max_days) {
+        jdv_persist_delete(jdv_key(JDV_KIND_DAY, (uint16_t)d, 0));
+        d += JDV_DAYS_PER_BLOCK;
+        done += JDV_DAYS_PER_BLOCK;
+      }
+    } else {
+      while (d < limit && d <= st->newest[kind] && done < max_days) {
+        delete_day(kind, (uint16_t)d);
+        d++;
+        done++;
+      }
+    }
+    if (d > st->newest[kind]) st->oldest[kind] = st->newest[kind] = JDV_NO_DAY;
+    else st->oldest[kind] = (uint16_t)d;
+    pruned += done;
+  }
+  return pruned;
+}
+
+bool store_clear_step(JdvStoreState *st, uint8_t source, int max_days) {
+  bool left = false;
+  for (unsigned i = 0; i < sizeof(KEEP) / sizeof(KEEP[0]); i++) {
+    uint8_t kind = KEEP[i].kind;
+    int d = st->oldest[kind], last = st->newest[kind];
+    if (d == JDV_NO_DAY) continue;
+    if (kind == JDV_KIND_DAY) {
+      d = group_of((uint16_t)d);
+      for (int k = 0; k < max_days && d <= last; k += JDV_DAYS_PER_BLOCK) {
+        jdv_persist_delete(jdv_key(JDV_KIND_DAY, (uint16_t)d, 0));
+        d += JDV_DAYS_PER_BLOCK;
+      }
+    } else {
+      for (int k = 0; k < max_days && d <= last; k++) delete_day(kind, (uint16_t)d++);
+    }
+    if (d > last) {
+      st->oldest[kind] = st->newest[kind] = JDV_NO_DAY;
+    } else {
+      st->oldest[kind] = (uint16_t)d;
+      left = true;
+    }
+  }
+  if (left) return false;
+  jdv_persist_delete(STATE_KEY);
+  store_state_init(st, source);
+  return true;
+}
+
+int store_clear_days(const JdvStoreState *st) {
+  int most = 0;
+  for (unsigned i = 0; i < sizeof(KEEP) / sizeof(KEEP[0]); i++) {
+    int d = st->oldest[KEEP[i].kind], last = st->newest[KEEP[i].kind];
+    if (d != JDV_NO_DAY && last - d + 1 > most) most = last - d + 1;
+  }
+  return most;
+}
+
+// ------------------------------------------------------------ plan
+
+void jdv_build_plan(const JdvStoreState *st, uint16_t today, uint32_t today_start,
+                    int history_days, int backfill_days, JdvBuildPlan *p) {
+  int t = today;
+  int first = t - (history_days - 1);
+  int src;
+  if (st->min_end == 0) {
+    src = t - (backfill_days - 1);
+  } else {
+    // Re-read the whole local day that holds the newest minute ingested.
+    uint32_t last = st->min_end - 1;
+    int back = last >= today_start ? 0 : (int)((today_start - last + JDV_DAY_SECONDS - 1) / JDV_DAY_SECONDS);
+    src = t - back;
+  }
+  if (src > t - 1) src = t - 1;  // always today and yesterday (D-10)
+  if (src < first) src = first;
+  int der = src < t - 7 ? src : t - 7;  // the timelines need the last 8 days' minutes
+  if (der < first) der = first;
+  if (first < 0) first = 0;
+  if (src < 0) src = 0;
+  if (der < 0) der = 0;
+  int kmin = t - (JDV_KEEP_MIN - 1), kbmp = t - (JDV_KEEP_BMP - 1);
+  p->first_day = (uint16_t)first;
+  p->src_from = (uint16_t)src;
+  p->derive_from = (uint16_t)der;
+  p->keep_min_from = (uint16_t)(kmin < 0 ? 0 : kmin);
+  p->keep_bmp_from = (uint16_t)(kbmp < 0 ? 0 : kbmp);
+}

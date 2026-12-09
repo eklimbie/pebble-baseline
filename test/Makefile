@@ -1,0 +1,36 @@
+# Host unit tests for the pure watch code (DESIGN.md M1) and the phone side.
+# Usage: make -C test
+CC ?= cc
+CFLAGS = -std=c11 -Wall -Wextra -Werror -O1 -g -I../src/c
+# make SAN=1 adds ASan/UBSan (needs libasan and libubsan installed)
+ifdef SAN
+CFLAGS += -fsanitize=address,undefined
+endif
+DERIVE_SRC = ../src/c/derive.c ../src/c/text.c test_derive.c
+STORE_SRC = ../src/c/store.c ../src/c/derive.c test_store.c
+SYNC_SRC = ../src/c/sync_pack.c ../src/c/store.c ../src/c/derive.c test_sync.c
+
+all: run
+
+build/test_derive: $(DERIVE_SRC) ../src/c/derive.h ../src/c/text.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(DERIVE_SRC) -o $@
+
+build/test_store: $(STORE_SRC) ../src/c/store.h ../src/c/derive.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(STORE_SRC) -o $@
+
+build/test_sync: $(SYNC_SRC) ../src/c/sync_pack.h ../src/c/store.h ../src/c/derive.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(SYNC_SRC) -o $@
+
+run: build/test_derive build/test_store build/test_sync
+	./build/test_derive
+	./build/test_store
+	./build/test_sync build/sync_dump.json
+	node test_pkjs.js build/sync_dump.json
+
+clean:
+	rm -rf build
+
+.PHONY: all run clean

@@ -1,5 +1,5 @@
 {
-  "name": "pebble-joie-de-vivre",
+  "name": "joie-de-vivre",
   "author": "Quartz Calibrator",
   "version": "0.1.0",
   "keywords": ["pebble-app"],
@@ -11,13 +11,27 @@
     "sdkVersion": "3",
     "enableMultiJS": true,
     "targetPlatforms": [
-      "gabbro"
+      "emery"
     ],
     "watchapp": {
       "watchface": false
     },
     "messageKeys": [
-      "dummy"
+      "Cmd",
+      "Seq",
+      "Data",
+      "Cursor",
+      "Status",
+      "TrendsOnly",
+      "PauseInsights",
+      "ZoneMode",
+      "ZoneLow",
+      "ZoneHigh",
+      "Age60",
+      "HideNights",
+      "RhrNote",
+      "WakeOn",
+      "WakeMin"
     ],
     "resources": {
       "media": []

@@ -1,0 +1,181 @@
+// sync_pack.c: packs sync message payloads from the store (DESIGN.md §6).
+#include "sync_pack.h"
+
+#include <string.h>
+
+#define BUDGET 50  // store lookups per call: absent keys cost ~13 ms on the watch (S8b)
+
+static void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+
+static void put32(uint8_t *p, uint32_t v) {
+  for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i));
+}
+
+int jdv_sync_meta(uint8_t *buf, const JdvStoreState *st, uint16_t today, int16_t utc_offset_min,
+                  uint32_t persist_max, uint16_t app_version) {
+  buf[0] = JDV_SYNC_PROTOCOL;
+  buf[1] = JDV_ALGO_VERSION;
+  buf[2] = JDV_STORE_VERSION;
+  buf[3] = st->source;
+  put16(buf + 4, today);
+  put16(buf + 6, (uint16_t)utc_offset_min);
+  put32(buf + 8, st->min_end);
+  put32(buf + 12, persist_max);
+  put16(buf + 16, app_version);
+  return JDV_META_SIZE;
+}
+
+void jdv_sync_begin(JdvSyncIter *it, uint16_t from, uint16_t today, uint32_t today_start) {
+  memset(it, 0, sizeof(*it));
+  it->cmd = JDV_CMD_DAY;
+  it->from = from > today ? today : from;
+  it->today = today;
+  it->today_start = today_start;
+  it->day = -1;
+}
+
+// First and last day of a kind to send; false if there is none.
+static bool range(const JdvSyncIter *it, const JdvStoreState *st, uint8_t kind, int *a, int *b) {
+  if (st->oldest[kind] == JDV_NO_DAY) return false;
+  *a = st->oldest[kind] > it->from ? st->oldest[kind] : it->from;
+  *b = st->newest[kind] < it->today ? st->newest[kind] : it->today;
+  return *a <= *b;
+}
+
+// Moves to the next command; returns false when everything is packed.
+static void next_cmd(JdvSyncIter *it) {
+  it->cmd = it->cmd == JDV_CMD_MIN ? JDV_CMD_DONE : (uint8_t)(it->cmd + 1);
+  if (it->cmd == JDV_CMD_MIN && it->minutes_skipped) it->cmd = JDV_CMD_DONE;
+  it->day = -1;
+  it->block = 0;
+}
+
+static int pack_days(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf, int cap) {
+  int a, b;
+  if (!range(it, st, JDV_KIND_DAY, &a, &b)) return 0;
+  if (it->day < 0) it->day = a;
+  int max = cap / (int)sizeof(JdvDay);
+  if (it->day > b) return 0;
+  int n = store_get_days(st, (uint16_t)it->day, (uint16_t)b, (JdvDay *)buf, max);
+  it->day = n == max ? ((JdvDay *)buf)[n - 1].day_index + 1 : b + 1;
+  it->sent[0] = (uint16_t)(it->sent[0] + n);
+  return n * (int)sizeof(JdvDay);
+}
+
+static int pack_bitmaps(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf, int cap,
+                        int *budget) {
+  int a, b, len = 0;
+  if (!range(it, st, JDV_KIND_BMP, &a, &b)) return 0;
+  if (it->day < 0) it->day = a;
+  static JdvDayBitmaps bm;
+  while (it->day <= b && len + JDV_BMP_REC <= cap && (*budget)-- > 0) {
+    int d = it->day++;
+    if (!store_get_bitmaps(st, (uint16_t)d, &bm)) continue;
+    bool worn = false;
+    for (int i = 0; i < JDV_BMP_BYTES && !worn; i++) worn = bm.worn[i] != 0;
+    if (!worn) continue;
+    put16(buf + len, (uint16_t)d);
+    memcpy(buf + len + 2, bm.sleep, JDV_BMP_BYTES);
+    memcpy(buf + len + 2 + JDV_BMP_BYTES, bm.worn, JDV_BMP_BYTES);
+    len += JDV_BMP_REC;
+    it->sent[1]++;
+  }
+  return len;
+}
+
+static int pack_sessions(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf, int cap,
+                         int *budget) {
+  int a, b, len = 0;
+  if (!range(it, st, JDV_KIND_SES, &a, &b)) return 0;
+  if (it->day < 0) it->day = a;
+  static JdvSession ses[JDV_SES_PER_BLOCK * JDV_SES_BLOCKS];
+  while (it->day <= b && *budget > 0) {
+    int n = store_get_sessions(st, (uint16_t)it->day, ses, (int)(sizeof(ses) / sizeof(ses[0])));
+    *budget -= n > JDV_SES_PER_BLOCK ? 2 : 1;
+    int need = 3 + n * (int)sizeof(JdvSession);
+    if (n > 0 && len + need > cap) break;  // this day goes in the next message
+    if (n > 0) {
+      put16(buf + len, (uint16_t)it->day);
+      buf[len + 2] = (uint8_t)n;
+      memcpy(buf + len + 3, ses, (size_t)n * sizeof(JdvSession));
+      len += need;
+      it->sent[2]++;
+    }
+    it->day++;
+  }
+  return len;
+}
+
+static int pack_minutes(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf, int cap,
+                        int *budget) {
+  int a, b, len = 0;
+  if (!range(it, st, JDV_KIND_MIN, &a, &b)) return 0;
+  if (it->day < 0) { it->day = a; it->block = 0; }
+  const int rec_max = 4 + JDV_MIN_PER_BLOCK * (int)sizeof(JdvMinute);
+  while (it->day <= b && len + rec_max <= cap && *budget > 0) {
+    uint32_t day_start = it->today_start - (uint32_t)(it->today - it->day) * JDV_DAY_SECONDS;
+    (*budget)--;
+    int n = store_get_minute_block(st, (uint16_t)it->day, day_start, it->block,
+                                   (JdvMinute *)(buf + len + 4));
+    if (n > 0) {
+      put16(buf + len, (uint16_t)it->day);
+      buf[len + 2] = (uint8_t)it->block;
+      buf[len + 3] = (uint8_t)n;
+      len += 4 + n * (int)sizeof(JdvMinute);
+      it->sent[3]++;
+    }
+    if (++it->block >= JDV_MIN_BLOCKS) { it->block = 0; it->day++; }
+  }
+  return len;
+}
+
+int jdv_sync_next(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf, int cap, int *len) {
+  int budget = BUDGET;
+  *len = 0;
+  while (it->cmd != 0) {
+    int cmd = it->cmd;
+    int n = 0;
+    bool more = true;  // does this command have anything left?
+    int a, b;
+    switch (cmd) {
+      case JDV_CMD_DAY:
+        n = pack_days(it, st, buf, cap);
+        more = range(it, st, JDV_KIND_DAY, &a, &b) && it->day <= b;
+        break;
+      case JDV_CMD_BMP:
+        n = pack_bitmaps(it, st, buf, cap, &budget);
+        more = range(it, st, JDV_KIND_BMP, &a, &b) && it->day <= b;
+        break;
+      case JDV_CMD_SES:
+        n = pack_sessions(it, st, buf, cap, &budget);
+        more = range(it, st, JDV_KIND_SES, &a, &b) && it->day <= b;
+        break;
+      case JDV_CMD_MIN:
+        n = pack_minutes(it, st, buf, cap, &budget);
+        more = range(it, st, JDV_KIND_MIN, &a, &b) && it->day <= b;
+        break;
+      default:  // DONE
+        for (int i = 0; i < 4; i++) put16(buf + 2 * i, it->sent[i]);
+        *len = 8;
+        it->cmd = 0;
+        return JDV_CMD_DONE;
+    }
+    if (!more) next_cmd(it);
+    if (n > 0) {
+      *len = n;
+      return cmd;
+    }
+    if (more && budget <= 0) return JDV_SYNC_AGAIN;
+  }
+  return 0;
+}
+
+void jdv_sync_skip_minutes(JdvSyncIter *it) {
+  it->minutes_skipped = true;
+  if (it->cmd == JDV_CMD_MIN) next_cmd(it);
+}
+
+uint16_t jdv_sync_cursor(const JdvSyncIter *it) {
+  if (it->minutes_skipped) return it->from;
+  return it->today > 0 ? (uint16_t)(it->today - 1) : 0;
+}

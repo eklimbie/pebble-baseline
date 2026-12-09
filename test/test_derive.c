@@ -1,0 +1,477 @@
+// Host unit tests for derive.c and text.c (DESIGN.md §4, §4.7, M1).
+// Run: make -C test
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "derive.h"
+#include "text.h"
+
+static int failures, checks;
+
+#define CHECK(cond)                                                       \
+  do {                                                                    \
+    checks++;                                                             \
+    if (!(cond)) { failures++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); } \
+  } while (0)
+#define CHECK_EQ(a, b)                                                    \
+  do {                                                                    \
+    long _a = (long)(a), _b = (long)(b);                                  \
+    checks++;                                                             \
+    if (_a != _b) { failures++; printf("FAIL %s:%d: %s == %ld, expected %ld\n", __FILE__, __LINE__, #a, _a, _b); } \
+  } while (0)
+#define CHECK_STR(a, b)                                                   \
+  do {                                                                    \
+    checks++;                                                             \
+    if (strcmp((a), (b)) != 0) { failures++; printf("FAIL %s:%d: %s == \"%s\", expected \"%s\"\n", __FILE__, __LINE__, #a, (a), (b)); } \
+  } while (0)
+
+// ------------------------------------------------------------ fixtures
+
+#define DAY0 1000000000u  // arbitrary local midnight (UTC epoch); offset 0
+
+static JdvMinute prev[JDV_MIN_PER_DAY], cur[JDV_MIN_PER_DAY];
+static JdvSession ses[16];
+static int nses;
+
+// All minutes worn and moving a little (steps 1, so never "still").
+static void reset_day(void) {
+  for (int i = 0; i < JDV_MIN_PER_DAY; i++) {
+    prev[i] = (JdvMinute){ .steps = 1, .vmc = 300 };
+    cur[i] = (JdvMinute){ .steps = 1, .vmc = 300 };
+  }
+  nses = 0;
+}
+
+// Minutes relative to cur's midnight (negative = previous day).
+static void add_sleep(int from_min, int to_min) {
+  ses[nses++] = (JdvSession){ .type = JDV_ACT_SLEEP,
+                              .start = (uint32_t)((int)DAY0 + from_min * 60),
+                              .end = (uint32_t)((int)DAY0 + to_min * 60) };
+}
+
+static JdvMinute *minute_at(int rel) { return rel < 0 ? &prev[rel + JDV_MIN_PER_DAY] : &cur[rel]; }
+
+static void set_range(int from_min, int to_min, JdvMinute m) {
+  for (int i = from_min; i < to_min; i++) *minute_at(i) = m;
+}
+
+static void derive(JdvDay *out, uint8_t *timeline) {
+  JdvDayInput in = {
+    .day_index = 100, .day_start = DAY0, .mins = cur, .prev_mins = prev,
+    .sessions = ses, .n_sessions = nses, .steps_total = -1,
+    .now_min = JDV_MIN_PER_DAY, .vmc_still = JDV_VMC_UNCALIBRATED,
+  };
+  jdv_derive_day(&in, out, NULL, timeline);
+}
+
+// ------------------------------------------------------------ tests
+
+static void test_helpers(void) {
+  uint8_t v[10] = { 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 };
+  CHECK_EQ(jdv_percentile_u8(v, 10, 10), 1);
+  CHECK_EQ(jdv_percentile_u8(v, 10, 60), 6);
+  CHECK_EQ(jdv_percentile_u8(v, 10, 90), 9);
+  CHECK_EQ(jdv_percentile_u8(v, 1, 10), 10);
+
+  CHECK_EQ(jdv_day_index(2020, 1, 1), 0);
+  uint16_t d = jdv_day_index(2026, 12, 8);
+  int y, m, md;
+  jdv_civil(d, &y, &m, &md);
+  CHECK_EQ(y, 2026); CHECK_EQ(m, 12); CHECK_EQ(md, 8);
+  CHECK_EQ(jdv_weekday(d), 1);  // Tuesday
+  CHECK_EQ(jdv_weekday(0), 2);  // 2020-01-01 was a Wednesday
+}
+
+static void test_sleep_periods(void) {
+  JdvDay day;
+  // Two sessions 30 min apart merge into one period (D-15).
+  reset_day();
+  add_sleep(-60, 120);   // 23:00–02:00
+  add_sleep(150, 420);   // 02:30–07:00
+  derive(&day, NULL);
+  CHECK(day.flags & JDV_DF_MAIN_SLEEP);
+  CHECK_EQ(day.sleep_start, -60);
+  CHECK_EQ(day.sleep_end, 420);
+  CHECK_EQ(day.time_in_bed_min, 480);
+  CHECK_EQ(day.est_sleep_min, 450);
+  CHECK_EQ(day.nap_min, 0);
+
+  // A 90-minute gap splits them; the longer one is the main sleep, the other a nap.
+  reset_day();
+  add_sleep(-60, 60);    // 23:00–01:00 (2 h)
+  add_sleep(150, 420);   // 02:30–07:00 (4.5 h)
+  add_sleep(840, 870);   // 14:00–14:30 nap
+  derive(&day, NULL);
+  CHECK_EQ(day.sleep_start, 150);
+  CHECK_EQ(day.est_sleep_min, 270);
+  CHECK_EQ(day.nap_min, 150);
+
+  // A period ending tomorrow does not belong to today.
+  reset_day();
+  add_sleep(1380, 1500);
+  derive(&day, NULL);
+  CHECK(!(day.flags & JDV_DF_MAIN_SLEEP));
+}
+
+static void test_rhr(void) {
+  JdvDay day;
+  reset_day();
+  add_sleep(-60, 420);
+  // 20 samples, 50..69 bpm, half of them the evening before.
+  for (int i = 0; i < 20; i++) minute_at(-50 + i * 20)->hr_bpm = (uint8_t)(69 - i);
+  // An unworn minute with a low HR must be ignored.
+  minute_at(100)->hr_bpm = 30;
+  minute_at(100)->flags = JDV_MF_INVALID;
+  derive(&day, NULL);
+  CHECK(day.flags & JDV_DF_RHR_VALID);
+  CHECK_EQ(day.rhr_samples, 20);
+  CHECK_EQ(day.rhr_bpm, 51);  // nearest-rank P10 of 20 values = 2nd lowest
+
+  // Fewer than 12 samples: no value (D-18).
+  reset_day();
+  add_sleep(-60, 420);
+  for (int i = 0; i < 11; i++) minute_at(i * 20)->hr_bpm = 55;
+  derive(&day, NULL);
+  CHECK(!(day.flags & JDV_DF_RHR_VALID));
+  CHECK_EQ(day.rhr_bpm, 0);
+}
+
+static void test_still_spells(void) {
+  JdvDay day;
+  static uint8_t tl[JDV_MIN_PER_DAY];
+  const JdvMinute still = { .steps = 0, .vmc = 10 };
+
+  // 90 still minutes with one fidget minute (5 steps): one spell of 90 (D-20).
+  reset_day();
+  set_range(600, 690, still);
+  cur[640] = (JdvMinute){ .steps = 5, .vmc = 400 };
+  derive(&day, tl);
+  CHECK_EQ(day.long_still_spells, 1);
+  CHECK_EQ(day.longest_spell_min, 90);
+  CHECK_EQ(day.still_minutes, 89);
+  CHECK_EQ(tl[640], JDV_TL_LONG);
+  CHECK_EQ(tl[599], JDV_TL_MOVING);
+
+  // Two consecutive moving minutes end a spell: 50 + 48, no long spell.
+  reset_day();
+  set_range(600, 700, still);
+  cur[650] = cur[651] = (JdvMinute){ .steps = 2, .vmc = 300 };
+  derive(&day, NULL);
+  CHECK_EQ(day.long_still_spells, 0);
+  CHECK_EQ(day.longest_spell_min, 0);
+
+  // One minute with ≥ 10 steps ends it too.
+  reset_day();
+  set_range(600, 700, still);
+  cur[650] = (JdvMinute){ .steps = 12, .vmc = 900 };
+  derive(&day, NULL);
+  CHECK_EQ(day.long_still_spells, 0);
+
+  // Sleep and unworn minutes end spells and are not still.
+  reset_day();
+  set_range(600, 700, still);
+  cur[650].flags = JDV_MF_INVALID;
+  set_range(800, 900, still);
+  add_sleep(850, 900);
+  derive(&day, tl);
+  CHECK_EQ(day.long_still_spells, 0);
+  CHECK_EQ(tl[650], JDV_TL_NONE);
+  CHECK_EQ(tl[860], JDV_TL_SLEEP);
+
+  // Two long spells, longest 100.
+  reset_day();
+  set_range(500, 570, still);
+  set_range(700, 800, still);
+  derive(&day, NULL);
+  CHECK_EQ(day.long_still_spells, 2);
+  CHECK_EQ(day.longest_spell_min, 100);
+}
+
+static void test_valid_day(void) {
+  JdvDay day;
+  reset_day();
+  set_range(0, 841, (JdvMinute){ .flags = JDV_MF_INVALID });  // 599 worn minutes left
+  derive(&day, NULL);
+  CHECK_EQ(day.worn_minutes, 599);
+  CHECK(!(day.flags & JDV_DF_VALID));
+  cur[0].flags = 0;
+  derive(&day, NULL);
+  CHECK(day.flags & JDV_DF_VALID);
+  CHECK_EQ(day.steps, 599);  // minute 0 was reset to 0 steps
+
+  // Sleep minutes do not count towards the 10 h.
+  reset_day();
+  set_range(0, 841, (JdvMinute){ .flags = JDV_MF_INVALID });
+  cur[0].flags = 0;
+  add_sleep(1430, 1440);
+  derive(&day, NULL);
+  CHECK(!(day.flags & JDV_DF_VALID));
+}
+
+static JdvDay days[200];
+
+static void make_days(int n, uint32_t steps) {
+  memset(days, 0, sizeof(days));
+  for (int i = 0; i < n; i++) {
+    days[i].day_index = (uint16_t)(1000 + i);
+    days[i].flags = JDV_DF_VALID | JDV_DF_MAIN_SLEEP | JDV_DF_RHR_VALID;
+    days[i].steps = steps;
+    days[i].worn_minutes = 900;
+    days[i].est_sleep_min = 435;
+    days[i].time_in_bed_min = 450;
+    days[i].sleep_end = 420;
+    days[i].rhr_bpm = 54;
+    days[i].long_still_spells = 1;
+    days[i].sri_7d = JDV_SRI_NONE;
+  }
+}
+
+static void test_zone(void) {
+  JdvConfig cfg = { 0 };
+  make_days(11, 0);
+  for (int i = 0; i < 10; i++) days[i].steps = (uint32_t)(5000 + 500 * i);
+  jdv_apply_zone(days, 11, 10, &cfg);
+  CHECK_EQ(days[10].zone_low, 7000);  // P60 of 5000..9500 = 7500
+  CHECK_EQ(days[10].zone_high, 8000);
+
+  for (int i = 0; i < 10; i++) days[i].steps = 12000;
+  jdv_apply_zone(days, 11, 10, &cfg);
+  CHECK_EQ(days[10].zone_low, 9500);  // capped at 10,000
+  CHECK_EQ(days[10].zone_high, 10500);
+  cfg.age60 = true;
+  jdv_apply_zone(days, 11, 10, &cfg);
+  CHECK_EQ(days[10].zone_low, 7500);  // capped at 8,000
+  cfg.age60 = false;
+
+  // Invalid days are skipped; fewer than 3 valid days: no zone.
+  for (int i = 0; i < 10; i++) days[i].flags = 0;
+  days[9].flags = days[8].flags = JDV_DF_VALID;
+  jdv_apply_zone(days, 11, 10, &cfg);
+  CHECK_EQ(days[10].zone_low, 0);
+
+  cfg.zone_fixed = true;
+  cfg.fixed_low = 6000;
+  cfg.fixed_high = 7000;
+  jdv_apply_zone(days, 11, 10, &cfg);
+  CHECK_EQ(days[10].zone_low, 6000);
+  CHECK(days[10].flags & JDV_DF_ZONE_OVERRIDE);
+}
+
+static void test_sri(void) {
+  static JdvDayBitmaps bm[8];
+  const JdvDayBitmaps *win[8];
+  int sri = 0;
+  int32_t pairs = 0;
+  memset(bm, 0, sizeof(bm));
+  for (int d = 0; d < 8; d++) {
+    memset(bm[d].worn, 0xFF, JDV_BMP_BYTES);
+    for (int i = 0; i < 420; i++) bm[d].sleep[i >> 3] |= (uint8_t)(1 << (i & 7));
+    win[d] = &bm[d];
+  }
+  CHECK(jdv_sri(win, &sri, &pairs));
+  CHECK_EQ(pairs, 7 * 1440);
+  CHECK_EQ(sri, 100);
+
+  // Alternate between sleeping 0–8 h and 8–16 h: agree only 16–24 h → -33.
+  for (int d = 0; d < 8; d++) {
+    memset(bm[d].sleep, 0, JDV_BMP_BYTES);
+    int from = (d & 1) ? 480 : 0;
+    for (int i = from; i < from + 480; i++) bm[d].sleep[i >> 3] |= (uint8_t)(1 << (i & 7));
+  }
+  CHECK(jdv_sri(win, &sri, &pairs));
+  CHECK_EQ(sri, -33);
+
+  // Missing days drop below 7,200 valid pairs.
+  win[3] = NULL;
+  win[5] = NULL;
+  CHECK(!jdv_sri(win, &sri, &pairs));
+  CHECK_EQ(pairs, 3 * 1440);
+}
+
+static void test_summary(void) {
+  JdvConfig cfg = { 0 };
+  JdvSummary s;
+  const uint16_t today = 1000 + 40;
+
+  // 40 complete days at 7,400 plus today: everything usual.
+  make_days(41, 7400);
+  days[40].flags |= JDV_DF_PARTIAL;
+  for (int i = 0; i < 41; i++) jdv_apply_zone(days, 41, i, &cfg);
+  days[40].sri_7d = 80;
+  days[40].flags |= JDV_DF_SRI_VALID;
+  jdv_summarize(days, 41, today, &cfg, &s);
+  CHECK(s.steps_ok);
+  CHECK_EQ(s.steps_mean, 7400);
+  CHECK(s.zone_ok);
+  CHECK_EQ(s.zone_low, 6900);
+  CHECK_EQ(s.in_zone, 7);
+  CHECK_EQ(s.in_zone_of, 7);
+  CHECK_EQ(s.steps_trend, JDV_TREND_USUAL);
+  CHECK_EQ(s.sleep_mean_min, 435);
+  CHECK_EQ(s.sleep_trend, JDV_TREND_USUAL);
+  CHECK_EQ(s.sri_band, JDV_BAND_FAIRLY);
+  CHECK_EQ(s.wake_spread_min, 0);
+  CHECK_EQ(s.rhr_bpm, 54);
+  CHECK(s.range_ok);
+  CHECK_EQ(s.rhr_trend, JDV_TREND_USUAL);
+  CHECK_EQ(s.spells_x10, 10);
+  CHECK_EQ(s.still_trend, JDV_TREND_USUAL);
+  CHECK_EQ(s.days_so_far, 40);
+
+  // Last 7 days 15% more steps, 30 min shorter sleep, 3 bpm higher, 2 spells/day.
+  for (int k = 1; k <= 7; k++) {
+    days[40 - k].steps = 8510;
+    days[40 - k].long_still_spells = 2;
+  }
+  for (int k = 0; k <= 6; k++) {
+    days[40 - k].est_sleep_min = 405;
+    days[40 - k].rhr_bpm = 57;
+    days[40 - k].sleep_end = k & 1 ? 390 : 450;  // ±30 min
+  }
+  jdv_summarize(days, 41, today, &cfg, &s);
+  CHECK_EQ(s.steps_trend, JDV_TREND_MORE);
+  CHECK_EQ(s.sleep_trend, JDV_TREND_LESS);
+  CHECK_EQ(s.rhr_trend, JDV_TREND_MORE);
+  CHECK_EQ(s.still_trend, JDV_TREND_MORE);
+  CHECK_EQ(s.wake_spread_min, 30);
+  CHECK(!s.rhr_elevated);  // opt-in only
+  cfg.rhr_note = true;
+  jdv_summarize(days, 41, today, &cfg, &s);
+  CHECK(!s.rhr_elevated);  // +3 bpm is under +5
+  for (int k = 0; k < 3; k++) days[40 - k].rhr_bpm = 60;
+  jdv_summarize(days, 41, today, &cfg, &s);
+  CHECK(s.rhr_elevated);
+
+  // Learning: 3 complete days plus today (§7.8, mockup "Learning").
+  make_days(4, 7400);
+  for (int i = 0; i < 4; i++) days[i].day_index = (uint16_t)(today - 3 + i);
+  days[3].flags |= JDV_DF_PARTIAL;
+  jdv_summarize(days, 4, today, &cfg, &s);
+  CHECK(!s.steps_ok);
+  CHECK_EQ(s.steps_need, 1);
+  CHECK_EQ(s.sleep_need, 0);  // 4 nights incl. last night
+  CHECK(s.rhr_ok);
+  CHECK(!s.range_ok);
+  CHECK_EQ(s.range_need, 17);
+  CHECK_EQ(s.days_so_far, 3);
+  CHECK_EQ(s.in_zone_of, 3);
+}
+
+static void test_weekly(void) {
+  int32_t w[12];
+  // today = Wednesday; this week has Mon and Tue complete.
+  uint16_t today = jdv_day_index(2026, 12, 9);
+  make_days(100, 7000);
+  for (int i = 0; i < 100; i++) days[i].day_index = (uint16_t)(today - 99 + i);
+  days[98].steps = 9000;  // Tuesday
+  jdv_weekly_steps(days, 100, today, w);
+  CHECK_EQ(w[11], 8000);
+  CHECK_EQ(w[10], 7000);
+  jdv_weekly_sleep(days, 100, today, w);
+  CHECK_EQ(w[11], 435);
+}
+
+static void test_text(void) {
+  char b[48];
+  jdv_fmt_k(b, sizeof(b), 7412); CHECK_STR(b, "7.4k");
+  jdv_fmt_k(b, sizeof(b), 12360); CHECK_STR(b, "12.4k");
+  jdv_fmt_k(b, sizeof(b), 840); CHECK_STR(b, "800");
+  jdv_fmt_hm(b, sizeof(b), 437, 15); CHECK_STR(b, "7 h 15 m");
+  jdv_fmt_hm(b, sizeof(b), 478, 15); CHECK_STR(b, "8 h");
+  jdv_fmt_hm(b, sizeof(b), 100, 5); CHECK_STR(b, "1 h 40 m");
+  jdv_fmt_hm(b, sizeof(b), 40, 15); CHECK_STR(b, "45 m");
+  jdv_fmt_zone(b, sizeof(b), 7000, 8000); CHECK_STR(b, "7.0–8.0k");
+  jdv_fmt_ago(b, sizeof(b), 30); CHECK_STR(b, "just now");
+  jdv_fmt_ago(b, sizeof(b), 5 * 60 + 10); CHECK_STR(b, "5 min ago");
+  jdv_fmt_ago(b, sizeof(b), 2 * 3600 + 59 * 60); CHECK_STR(b, "2 h ago");
+  jdv_fmt_ago(b, sizeof(b), 47 * 3600); CHECK_STR(b, "47 h ago");
+  jdv_fmt_ago(b, sizeof(b), 3 * 86400); CHECK_STR(b, "3 days ago");
+  jdv_fmt_spells(b, sizeof(b), 14); CHECK_STR(b, "1.4");
+  jdv_fmt_date_range(b, sizeof(b), jdv_day_index(2026, 12, 1), jdv_day_index(2026, 12, 7));
+  CHECK_STR(b, "1–7 Dec");
+  jdv_fmt_date_range(b, sizeof(b), jdv_day_index(2026, 11, 28), jdv_day_index(2026, 12, 4));
+  CHECK_STR(b, "28 Nov–4 Dec");
+  CHECK_STR(jdv_word_spread(25), "a little");
+  CHECK_STR(jdv_word_spread(40), "somewhat");
+  CHECK_STR(jdv_word_spread(65), "a lot");
+
+  // The mockup's example home (§7.2).
+  JdvSummary s = { 0 };
+  s.today = jdv_day_index(2026, 12, 8);
+  s.days_so_far = 90;
+  s.steps_ok = s.zone_ok = true;
+  s.steps_mean = 7412; s.in_zone = 5; s.in_zone_of = 7; s.steps_trend = JDV_TREND_USUAL;
+  s.sleep_ok = true; s.sleep_mean_min = 437; s.sri_band = JDV_BAND_FAIRLY; s.sleep_trend = JDV_TREND_USUAL;
+  s.spread_ok = true; s.wake_spread_min = 40;
+  s.rhr_ok = s.range_ok = true; s.rhr_bpm = 54; s.range_lo = 51; s.range_hi = 57; s.rhr_trend = JDV_TREND_USUAL;
+  s.still_ok = true; s.spells_x10 = 14; s.still_trend = JDV_TREND_LESS;
+
+  jdv_home_header(&s, b, sizeof(b)); CHECK_STR(b, "1–7 Dec");
+  JdvHomeRow r;
+  jdv_home_row(&s, JDV_METRIC_STEPS, false, &r);
+  CHECK_STR(r.qualifier, "5 of 7 in zone"); CHECK_STR(r.value, "≈7.4k a day");
+  jdv_home_row(&s, JDV_METRIC_SLEEP, false, &r);
+  CHECK_STR(r.qualifier, "fairly consistent"); CHECK_STR(r.value, "≈7 h 15 m");
+  jdv_home_row(&s, JDV_METRIC_RHR, false, &r);
+  CHECK_STR(r.qualifier, "usual"); CHECK_STR(r.value, "54 bpm");
+  jdv_home_row(&s, JDV_METRIC_STILL, false, &r);
+  CHECK_STR(r.qualifier, "fewer than usual"); CHECK_STR(r.value, "1.4 spells a day");
+
+  // Trends only (§4.7 table).
+  jdv_home_row(&s, JDV_METRIC_STEPS, true, &r);
+  CHECK_STR(r.qualifier, ""); CHECK_STR(r.value, "5 of 7 days in zone");
+  jdv_home_row(&s, JDV_METRIC_SLEEP, true, &r); CHECK_STR(r.value, "Usual · consistent");
+  jdv_home_row(&s, JDV_METRIC_RHR, true, &r); CHECK_STR(r.value, "Usual range");
+  jdv_home_row(&s, JDV_METRIC_STILL, true, &r); CHECK_STR(r.value, "Fewer than usual");
+
+  JdvDetailText t;
+  JdvToday td = { .today_spells = 2, .today_longest = 100 };
+  jdv_detail_text(&s, &td, JDV_METRIC_STEPS, false, &t);
+  CHECK_STR(t.headline, "≈7.4k a day"); CHECK_STR(t.sub, "5 of 7 days in your zone");
+  jdv_detail_text(&s, &td, JDV_METRIC_STEPS, true, &t);
+  CHECK_STR(t.headline, "5 of 7 days"); CHECK_STR(t.sub, "in zone · around your usual");
+  jdv_detail_text(&s, &td, JDV_METRIC_SLEEP, false, &t);
+  CHECK_STR(t.headline, "≈7 h 15 m"); CHECK_STR(t.sub, "Fairly consistent timing");
+  CHECK_STR(t.footer, "Wake time varied ±40 min");
+  jdv_detail_text(&s, &td, JDV_METRIC_SLEEP, true, &t);
+  CHECK_STR(t.headline, "Usual duration"); CHECK_STR(t.footer, "Wake time varied somewhat");
+  jdv_detail_text(&s, &td, JDV_METRIC_RHR, false, &t);
+  CHECK_STR(t.sub, "In your usual range · 51–57");
+  jdv_detail_text(&s, &td, JDV_METRIC_STILL, false, &t);
+  CHECK_STR(t.headline, "2 long spells"); CHECK_STR(t.sub, "60+ min · longest 1 h 40 m");
+  CHECK_STR(t.footer, "This week: 1.4 spells a day");
+
+  CHECK_STR(jdv_glance_text(&s, false, false, b, sizeof(b)), "≈7.4k steps · ≈7 h 15 m");
+  CHECK(jdv_glance_text(&s, true, false, b, sizeof(b)) == NULL);
+  CHECK_STR(jdv_glance_text(&s, false, true, b, sizeof(b)), "Insights paused");
+
+  // Learning (mockup "Learning (first days)").
+  JdvSummary l = { 0 };
+  l.today = s.today;
+  l.days_so_far = 3;
+  l.steps_need = 1; l.sleep_need = 1; l.still_need = 1;
+  l.rhr_ok = true; l.rhr_bpm = 57; l.range_need = 18;
+  jdv_home_header(&l, b, sizeof(b)); CHECK_STR(b, "3 days so far");
+  jdv_home_row(&l, JDV_METRIC_STEPS, false, &r);
+  CHECK_STR(r.qualifier, "learning your usual"); CHECK_STR(r.value, "1 more day"); CHECK(r.value_words);
+  jdv_home_row(&l, JDV_METRIC_SLEEP, false, &r); CHECK_STR(r.value, "1 more night");
+  jdv_home_row(&l, JDV_METRIC_RHR, false, &r);
+  CHECK_STR(r.qualifier, "range in 18 nights"); CHECK_STR(r.value, "57 bpm"); CHECK(!r.value_words);
+  CHECK_STR(jdv_glance_text(&l, false, false, b, sizeof(b)), "Learning your usual");
+}
+
+int main(void) {
+  test_helpers();
+  test_sleep_periods();
+  test_rhr();
+  test_still_spells();
+  test_valid_day();
+  test_zone();
+  test_sri();
+  test_summary();
+  test_weekly();
+  test_text();
+  printf("%d checks, %d failures\n", checks, failures);
+  return failures ? 1 : 0;
+}

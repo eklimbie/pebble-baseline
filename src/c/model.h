@@ -1,0 +1,85 @@
+// model.h: settings, the day records the UI reads, and building them from
+// the store (§5) and a data source (demo or this watch's HealthService).
+#pragma once
+
+#include <pebble.h>
+
+#include "derive.h"
+#include "text.h"
+
+#define JDV_HISTORY_DAYS 100  // 90 nights for the RHR chart, 12 ISO weeks
+#define JDV_TIMELINE_DAYS 8   // today-7 .. today
+
+typedef enum {
+  JDV_SRC_DEMO = 0,       // 100 days of generated data
+  JDV_SRC_DEMO_LEARNING,  // 3 days of generated data (learning state)
+  JDV_SRC_WATCH,          // this watch's HealthService
+  JDV_SRC_COUNT,
+} JdvSource;
+
+typedef struct {
+  uint8_t version;
+  bool trends_only;  // D-26
+  bool paused;       // D-27
+  bool age60;
+  bool hide_nights;  // D-28
+  bool rhr_note;     // D-19
+  bool zone_fixed;
+  uint16_t zone_low, zone_high;
+  uint8_t source;    // JdvSource (prototype only)
+  uint8_t reserved;  // the settings were 14 bytes up to here (still read)
+  bool wake_on;      // daily wakeup (D-36)
+  uint16_t wake_min; // its local time, minutes after midnight
+} JdvSettings;
+
+typedef struct {
+  JdvDay days[JDV_HISTORY_DAYS];
+  int n_days;
+  uint16_t today;
+  int16_t now_min;
+  // Per-minute JdvTimelineState for today-7 .. today (index 7 = today).
+  uint8_t timeline[JDV_TIMELINE_DAYS][JDV_MIN_PER_DAY];
+  bool timeline_ok[JDV_TIMELINE_DAYS];
+  // Wear check for the log (prototype): per timeline day, minutes with an HR
+  // sample, minutes with VMC 0 and 0 steps, and the longest run of those.
+  uint16_t dbg_hr[JDV_TIMELINE_DAYS], dbg_zero[JDV_TIMELINE_DAYS], dbg_zero_run[JDV_TIMELINE_DAYS];
+  JdvSummary sum;
+  JdvToday today_still;
+  bool health_ok;  // false: Pebble Health is off (§7.9)
+  bool ready;      // build finished
+  int progress;    // days derived so far, while !ready
+  int total;       // days to derive in this build
+} JdvModel;
+
+extern JdvSettings g_settings;
+extern JdvModel *g_model;
+
+void settings_load(void);
+void settings_save(void);
+JdvConfig settings_config(void);
+
+// Builds g_model in the background (a few days per timer tick) and calls
+// done() when finished. progress() is called after each step.
+void model_build(void (*progress)(void), void (*done)(void));
+void model_resummarize(void);  // after a settings change
+void model_log(int elapsed_ms);  // summary to the app log
+void model_init(void);
+void model_deinit(void);
+
+// A source reads one local day (DESIGN.md §3 "ingest"). It overlays the
+// records it has onto mins (1440, minute 0 = local midnight, already holding
+// what the store has; minutes without a record are left untouched), placing
+// each record by the time the source reports for it (D-58). It fills ses with
+// the sessions of every type overlapping the previous and this day, sets
+// *newest to the end of the newest minute it placed (0 = none), and returns
+// the day's step total, or -1 to sum the minutes.
+typedef struct {
+  void (*begin)(uint16_t first_day, uint16_t today, time_t today_start);
+  int32_t (*day)(uint16_t day_index, time_t day_start, int16_t now_min, JdvMinute *mins,
+                 JdvSession *ses, int *n_ses, int max_ses, time_t *newest);
+  void (*end)(void);
+  int days_per_tick;
+} JdvSourceImpl;
+
+extern const JdvSourceImpl jdv_source_demo;
+extern const JdvSourceImpl jdv_source_watch;
