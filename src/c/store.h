@@ -73,6 +73,7 @@ uint64_t store_get_minutes(const JdvStoreState *st, uint16_t day, uint32_t day_s
                            JdvMinute *mins);
 int store_put_minutes(JdvStoreState *st, uint16_t day, const JdvMinute *mins, uint64_t present,
                       uint64_t skip);
+int store_block_len(int block);  // minutes in a minute block: 42, the last one 12
 
 // Sessions that start on this local day (all activity types, D-06).
 // Replaces what was stored for the day. Returns the number stored (max 50).

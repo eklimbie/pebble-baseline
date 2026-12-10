@@ -38,7 +38,7 @@ static bool activity_cb(HealthActivity activity, time_t start, time_t end, void 
 static int32_t watch_day(uint16_t di, time_t day_start, time_t from, int16_t now_min,
                          JdvMinute *mins, JdvSession *ses, int *n_ses, int max_ses, time_t *newest) {
   (void)di;
-  time_t day_end = day_start + JDV_DAY_SECONDS;
+  time_t day_end = (time_t)jdv_day_start((uint32_t)day_start, 1);
   time_t stop = now_min < JDV_MIN_PER_DAY ? day_start + (now_min + 1) * 60 : day_end;
   // A whole day costs ≈ 280 ms (§10.1 S4): read only what the store lacks.
   time_t t = from > day_start ? from : day_start;
@@ -91,8 +91,9 @@ static int32_t watch_day(uint16_t di, time_t day_start, time_t from, int16_t now
   s_n = 0;
   s_max = max_ses;
   // Every type (D-06): the store keeps walks and runs; derive uses sleep only.
+  time_t prev_start = (time_t)jdv_day_start((uint32_t)day_start, -1);
   uint32_t t0 = prof_ms();
-  health_service_activities_iterate(HealthActivityMaskAll, day_start - JDV_DAY_SECONDS, day_end,
+  health_service_activities_iterate(HealthActivityMaskAll, prev_start, day_end,
                                     HealthIterationDirectionFuture, activity_cb, NULL);
   prof_add(PROF_HS_SES, t0, s_n);
   *n_ses = s_n;

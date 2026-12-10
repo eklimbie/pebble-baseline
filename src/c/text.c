@@ -288,7 +288,7 @@ void jdv_detail_text(const JdvSummary *s, const JdvToday *today, JdvMetric m, bo
         jdv_fmt_zone(num, sizeof(num), s->zone_low, s->zone_high);
         snprintf(o->footer, sizeof(o->footer), "Your zone: %s", num);
       } else {
-        COPY(o->footer, "Your zone: after 3 full days");
+        snprintf(o->footer, sizeof(o->footer), "Your zone: after %d full days", jdv_t.zone_min_days);
       }
       break;
 
@@ -390,6 +390,12 @@ const char *jdv_glance_text(const JdvSummary *s, bool trends_only, bool paused, 
   else jdv_fmt_hm(hm, sizeof(hm), s->sleep_mean_min, 15);
   snprintf(buf, n, "≈%s steps · ≈%s", k, hm);
   return buf;
+}
+
+// The elevation note (§4.5, D-19), with the number of nights its rule uses.
+void jdv_fmt_rhr_note(char *buf, size_t n) {
+  snprintf(buf, n, "Higher than your baseline for %d nights. This often happens with illness, "
+           "alcohol, short sleep or stress.", jdv_t.rhr_elev_nights);
 }
 
 // ------------------------------------------------------------ text pages (D-30)

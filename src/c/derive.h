@@ -112,11 +112,15 @@ typedef struct {
   int week_min_days;      // 4: weekly steps / still / sleep
   int rhr_min_nights;     // 3
   int rhr_min_samples;    // 12 (S5)
+  int rhr_pct;            // 10: nightly RHR = P10 of the night's HR samples (§4.5)
+  int range_lo_pct;       // 10: usual range = P10..P90 of the baseline nights (§4.5)
+  int range_hi_pct;       // 90
   int usual_min_days;     // 14 of the 28 days before the last 7
   int zone_min_days;      // 3
   int zone_days;          // 10
   int zone_pct;           // 60
   int zone_half_width;    // 500
+  int zone_step;          // 100: zone bounds are rounded to it; the lowest is one step
   int zone_cap;           // 10000
   int zone_cap_60;        // 8000
   int long_spell_min;     // 60
@@ -128,6 +132,7 @@ typedef struct {
   int sleep_trend_min;    // 20
   int still_trend_pct;    // 20
   int still_trend_x10;    // 3 (0.3 spells/day)
+  int spread_step_min;    // 5: wake-time spread is rounded to it (§4.4)
   int spread_little_min;  // 30
   int spread_lot_min;     // 60
   int rhr_elev_bpm;       // 5
@@ -153,9 +158,11 @@ typedef struct {
 
 // Derives one day's summary (zone and SRI are filled by jdv_apply_zone and
 // jdv_sri, which need neighbouring days). bmp and timeline may be NULL;
-// timeline holds 1440 JdvTimelineState bytes.
-void jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp,
-                    uint8_t *timeline);
+// timeline holds 1440 JdvTimelineState bytes. Returns how many sleep sessions
+// or periods were left out because more than 24 sessions or 16 periods came
+// in (0 with real data; F-26).
+int jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp,
+                   uint8_t *timeline);
 
 // Adaptive zone for days[idx] from the valid days before it (§4.1). days is
 // sorted by day_index. Writes zone_low/zone_high (0 = none).
@@ -238,3 +245,13 @@ void jdv_civil(uint16_t day_index, int *year, int *month, int *mday);
 uint16_t jdv_day_index(int year, int month, int mday);
 int jdv_percentile_u8(const uint8_t *vals, int n, int pct);  // nearest-rank
 bool jdv_bit(const uint8_t *bmp, int i);
+
+// Local days in UTC seconds (F-30). Prototype: every day is 24 hours, so
+// these are an hour off across a DST change; DST support (§13.1 step 5,
+// F-08) changes only these two.
+uint32_t jdv_day_start(uint32_t start, int days);  // the day `days` after the one at start (< 0: before)
+int jdv_days_back(uint32_t today_start, uint32_t t);  // 0: t is today or later, 1: yesterday, ...
+
+// Whether s overlaps the day before the one at day_start, or that day: the
+// sessions JdvDayInput.sessions takes (F-31).
+bool jdv_session_for_day(const JdvSession *s, uint32_t day_start);

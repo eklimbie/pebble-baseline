@@ -29,7 +29,7 @@ static void seed(uint16_t day, uint32_t salt) {
 }
 
 static time_t start_of(uint16_t day) {
-  return s_today_start - (time_t)(s_today - day) * JDV_DAY_SECONDS;
+  return (time_t)jdv_day_start((uint32_t)s_today_start, day - s_today);
 }
 
 static bool weekend(uint16_t day) { return jdv_weekday(day) >= 5; }
@@ -103,10 +103,7 @@ static int32_t demo_day(uint16_t di, time_t day_start, time_t from, int16_t now_
   // Sessions overlapping the previous and this day.
   *n_ses = 0;
   for (int i = 0; i < s_n_all && *n_ses < max_ses; i++) {
-    if (s_all[i].end > (uint32_t)(day_start - JDV_DAY_SECONDS) &&
-        s_all[i].start < (uint32_t)(day_start + JDV_DAY_SECONDS)) {
-      ses[(*n_ses)++] = s_all[i];
-    }
+    if (jdv_session_for_day(&s_all[i], (uint32_t)day_start)) ses[(*n_ses)++] = s_all[i];
   }
 
   // Modes: sleep from the sessions, awake gaps inside merged nights.

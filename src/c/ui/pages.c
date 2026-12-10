@@ -31,9 +31,6 @@ static int s_n;
 #define TL_WEEK_W 166   // (168 - 2)
 #define PARA_GAP 6
 static const char ACC_TITLE[] = "How accurate is this?";
-static const char RHR_NOTE[] =
-    "Higher than your baseline for 3 nights. This often happens with illness, alcohol, "
-    "short sleep or stress.";
 
 // Everything the pages draw, read from the model once per layout.
 static struct {
@@ -56,6 +53,7 @@ static struct {
   int rmin, rmax;
   bool range_ok;
   int range_lo, range_hi;
+  char rhr_note[112];  // the elevation note, when note is set
   // Still time: the dominant state under each pixel.
   uint8_t tl_today[TL_TODAY_W];
   int now_min;
@@ -101,6 +99,7 @@ static void fill(JdvMetric m) {
   s_c.hide_nights = g_settings.hide_nights;
   s_c.age60 = g_settings.age60;
   s_c.note = s->rhr_elevated;
+  if (s_c.note) jdv_fmt_rhr_note(s_c.rhr_note, sizeof(s_c.rhr_note));
   s_c.today = g_model->today;
   s_c.n_fw = 0;
   jdv_detail_text(s, &g_model->today_still, m, s_c.trends_only, &s_c.t);
@@ -335,7 +334,7 @@ static int bottom_block(GContext *ctx, Kind k, int y, int w) {
       break;
     case K_RHR:
       if (s_c.note) {
-        y += footer(ctx, y, w, RHR_NOTE);
+        y += footer(ctx, y, w, s_c.rhr_note);
       } else {
         y += ends(ctx, y, w, "90 nights ago", "now") + 2;
         y += footer(ctx, y, w, s_c.t.footer);

@@ -118,9 +118,7 @@ static void row_text(MenuIndex *idx, const char **title, const char **sub, int *
     case P_LAST:
       *title = "Last wakeup";
       if (s_last_at) {
-        // Prototype: 24-hour days, as wake.c (an hour off around a DST change).
-        time_t today = time_start_of_today();
-        int days = s_last_at >= today ? 0 : (int)((today - s_last_at + 86399) / 86400);
+        int days = jdv_days_back((uint32_t)time_start_of_today(), (uint32_t)s_last_at);
         struct tm *t = localtime(&s_last_at);
         jdv_fmt_last_wake(buf, sizeof(buf), days, t->tm_mday, t->tm_mon + 1, t->tm_hour, t->tm_min,
                           s_last_outcome);

@@ -12,6 +12,25 @@
 #define SETTINGS_VERSION 1
 #define SETTINGS_V1_SIZE 14  // before the wakeup fields: a shorter value still reads
 _Static_assert(offsetof(JdvSettings, wake_on) >= SETTINGS_V1_SIZE, "settings layout");
+// The settings are stored as the struct's bytes, padding and all: these pin
+// where each field sits, so an edit that would move a stored byte does not
+// build (F-24).
+#define SETTINGS_AT(field, offset) \
+  _Static_assert(offsetof(JdvSettings, field) == (offset), "settings: " #field " moved")
+SETTINGS_AT(version, 0);
+SETTINGS_AT(trends_only, 1);
+SETTINGS_AT(paused, 2);
+SETTINGS_AT(age60, 3);
+SETTINGS_AT(hide_nights, 4);
+SETTINGS_AT(rhr_note, 5);
+SETTINGS_AT(zone_fixed, 6);
+SETTINGS_AT(zone_low, 8);
+SETTINGS_AT(zone_high, 10);
+SETTINGS_AT(source, 12);
+SETTINGS_AT(reserved, 13);
+SETTINGS_AT(wake_on, 14);
+SETTINGS_AT(wake_min, 16);
+_Static_assert(sizeof(JdvSettings) == 18, "settings: 18 bytes");
 #define MAX_DAY_SESSIONS 64  // all types, previous and this day
 
 JdvSettings g_settings;
@@ -140,9 +159,8 @@ static void (*s_done)(void);
 
 static void finish(void);
 
-// Prototype: assumes 24-hour days (off by an hour across a DST change).
 static time_t day_start_of(const Builder *b, uint16_t di) {
-  return b->today_start - (time_t)(g_model->today - di) * JDV_DAY_SECONDS;
+  return (time_t)jdv_day_start((uint32_t)b->today_start, di - g_model->today);
 }
 
 // A write of day di's data failed (F-01). finish() moves the ingest cursor
@@ -165,11 +183,6 @@ static void load_prev(Builder *b, uint16_t di) {
   b->have_prev = di > 0 && store_get_minutes(&b->st, (uint16_t)(di - 1),
                                              (uint32_t)day_start_of(b, (uint16_t)(di - 1)), b->prev) != 0;
   b->prev_day = (uint16_t)(di - 1);
-}
-
-static int block_bytes(int k) {
-  int n = JDV_MIN_PER_DAY - k * JDV_MIN_PER_BLOCK;
-  return (n < JDV_MIN_PER_BLOCK ? n : JDV_MIN_PER_BLOCK) * (int)sizeof(JdvMinute);
 }
 
 // The bitmaps of days from..to that the ring lacks, oldest first (for SRI).
@@ -199,10 +212,7 @@ static int stored_sessions(Builder *b, uint16_t di, time_t day_start) {
   for (int k = 1; k >= 0; k--) n += store_get_sessions(&b->st, (uint16_t)(di - k), b->ses + n, MAX_DAY_SESSIONS - n);
   int kept = 0;
   for (int i = 0; i < n; i++) {
-    if (b->ses[i].end > (uint32_t)(day_start - JDV_DAY_SECONDS) &&
-        b->ses[i].start < (uint32_t)(day_start + JDV_DAY_SECONDS)) {
-      b->ses[kept++] = b->ses[i];
-    }
+    if (jdv_session_for_day(&b->ses[i], (uint32_t)day_start)) b->ses[kept++] = b->ses[i];
   }
   return kept;
 }
@@ -295,7 +305,8 @@ static void build_day(Builder *b) {
     int8_t snap_block[SNAP_BLOCKS];
     for (int k = first_block; k < JDV_MIN_BLOCKS && n_snap < SNAP_BLOCKS; k++) {
       if (!((present >> k) & 1)) continue;
-      memcpy(b->snap[n_snap], b->cur + k * JDV_MIN_PER_BLOCK, (size_t)block_bytes(k));
+      size_t bytes = (size_t)store_block_len(k) * sizeof(JdvMinute);
+      memcpy(b->snap[n_snap], b->cur + k * JDV_MIN_PER_BLOCK, bytes);
       snap_block[n_snap++] = (int8_t)k;
     }
     time_t newest = 0;
@@ -308,7 +319,8 @@ static void build_day(Builder *b) {
       for (int i = 0; i < n_snap; i++) {
         int k = snap_block[i];
         uint64_t bit = (uint64_t)1 << k;
-        if (memcmp(b->snap[i], b->cur + k * JDV_MIN_PER_BLOCK, (size_t)block_bytes(k)) == 0) min_skip |= bit;
+        size_t bytes = (size_t)store_block_len(k) * sizeof(JdvMinute);
+        if (memcmp(b->snap[i], b->cur + k * JDV_MIN_PER_BLOCK, bytes) == 0) min_skip |= bit;
         else present &= ~bit;  // changed: written without reading it back
       }
     }
@@ -328,7 +340,8 @@ static void build_day(Builder *b) {
   JdvDayInput in = day_input(b, di, n_ses, total);
   JdvDay *d = &m->days[m->n_days];
   JdvDayBitmaps *bmp = &b->ring[di % 8];
-  jdv_derive_day(&in, d, bmp, slot >= 0 ? m->timeline[slot] : NULL);
+  int left_out = jdv_derive_day(&in, d, bmp, slot >= 0 ? m->timeline[slot] : NULL);
+  if (left_out) APP_LOG(APP_LOG_LEVEL_WARNING, "derive: %d sleep sessions over the cap left out", left_out);
   if (slot >= 0) {
     m->timeline_ok[slot] = true;
     wear_check(b->cur, slot);
@@ -402,14 +415,11 @@ static void timeline_day(Builder *b, int slot) {
   store_get_minutes(&b->st, di, (uint32_t)day_start, b->cur);
   int n_day = store_get_sessions(&b->st, di, b->day_ses, (int)ARRAY_LENGTH(b->day_ses));
   int n_ses = 0;
-  for (int k = 0; k < 2; k++) {  // as stored_sessions(): those overlapping the two days
+  for (int k = 0; k < 2; k++) {  // as stored_sessions()
     const JdvSession *src = k == 0 ? b->ses_old : b->day_ses;
     int n = k == 0 ? b->n_ses_old : n_day;
     for (int i = 0; i < n && n_ses < MAX_DAY_SESSIONS; i++) {
-      if (src[i].end > (uint32_t)(day_start - JDV_DAY_SECONDS) &&
-          src[i].start < (uint32_t)(day_start + JDV_DAY_SECONDS)) {
-        b->ses[n_ses++] = src[i];
-      }
+      if (jdv_session_for_day(&src[i], (uint32_t)day_start)) b->ses[n_ses++] = src[i];
     }
   }
   memcpy(b->ses_old, b->day_ses, (size_t)n_day * sizeof(JdvSession));
@@ -552,9 +562,8 @@ static void timelines_tick(void) {
 static void finish(void) {
   Builder *b = s_b;
   JdvModel *m = g_model;
-  JdvConfig cfg = settings_config();
   uint32_t f0 = prof_ms();
-  for (int i = 0; i < m->n_days; i++) jdv_apply_zone(m->days, m->n_days, i, &cfg);
+  model_resummarize();  // the zones, which the stored records hold, and the summary (F-27)
   // The group start_derive() read (today's, mostly) is compared in memory:
   // read again here, it would be out of write order (D-100).
   int failed = store_failed_writes();
@@ -587,9 +596,8 @@ static void finish(void) {
   APP_LOG(APP_LOG_LEVEL_INFO, "plan: first %u, source from %u, derive from %u; %d source days, "
           "%d minute values written, %d days pruned",
           b->plan.first_day, b->plan.src_from, b->plan.derive_from, b->src_days, b->min_writes, pruned);
-  model_resummarize();
   m->ready = true;
-  APP_LOG(APP_LOG_LEVEL_INFO, "prof ready: at %lu ms; days+zones %lu ms, prune %lu ms, state %lu ms",
+  APP_LOG(APP_LOG_LEVEL_INFO, "prof ready: at %lu ms; zones+days %lu ms, prune %lu ms, state %lu ms",
           (unsigned long)prof_ms(), (unsigned long)(f1 - f0), (unsigned long)(f2 - f1),
           (unsigned long)(f3 - f2));
   prof_log(PROF_S_BUILD, "build");
@@ -685,7 +693,7 @@ void model_build(void (*progress)(void), void (*done)(void)) {
     src = &jdv_source_watch;
     uint32_t t0 = prof_ms();
     HealthServiceAccessibilityMask mask = health_service_metric_accessible(
-        HealthMetricStepCount, today_start - JDV_DAY_SECONDS, now);
+        HealthMetricStepCount, (time_t)jdv_day_start((uint32_t)today_start, -1), now);
     prof_add(PROF_HS_SUM, t0, 1);
     if (!(mask & HealthServiceAccessibilityMaskAvailable)) {
       m->health_ok = false;

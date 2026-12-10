@@ -78,6 +78,9 @@ const char *jdv_word_steps_trend(JdvTrend t);     // "around your baseline"
 const char *jdv_glance_text(const JdvSummary *s, bool trends_only, bool paused, bool compact,
                             char *buf, size_t n);
 
+// The RHR screen's elevation note (§4.5, D-19). 112 bytes are enough.
+void jdv_fmt_rhr_note(char *buf, size_t n);
+
 // "How accurate is this?" and other text pages.
 const char *jdv_accuracy_text(JdvMetric m);
 const char *jdv_about_text(void);

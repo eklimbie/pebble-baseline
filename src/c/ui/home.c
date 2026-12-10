@@ -222,11 +222,14 @@ static void apply_mode(void) {
   layer_set_hidden(menu_layer_get_layer(s_menu), !rows);
   menu_layer_reload_data(s_menu);
   if (changed) {
-    // Rows that come back (after loading, a pause or Health turned on) start at the top:
-    // the old selection may lie below the screen while the list is back at the top.
-    if (rows) menu_layer_set_selected_index(s_menu, (MenuIndex){ 0, 0 }, MenuRowAlignTop, false);
-    if (rows) menu_layer_set_click_config_onto_window(s_menu, s_win);
-    else window_set_click_config_provider(s_win, state_click_config);
+    if (rows) {
+      // Rows that come back (after loading, a pause or Health turned on) start at the top:
+      // the old selection may lie below the screen while the list is back at the top.
+      menu_layer_set_selected_index(s_menu, (MenuIndex){ 0, 0 }, MenuRowAlignTop, false);
+      menu_layer_set_click_config_onto_window(s_menu, s_win);
+    } else {
+      window_set_click_config_provider(s_win, state_click_config);
+    }
     window_set_touch_bridge_disabled(s_win, !rows);
   }
 }

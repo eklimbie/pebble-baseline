@@ -33,6 +33,7 @@ static int failures, checks;
 static JdvMinute prev[JDV_MIN_PER_DAY], cur[JDV_MIN_PER_DAY];
 static JdvSession ses[32];
 static int nses;
+static int left_out;  // what the last jdv_derive_day() returned (F-26)
 
 // All minutes worn and moving a little (steps 1, so never "still").
 static void reset_day(void) {
@@ -63,7 +64,7 @@ static void derive_at(JdvDay *out, uint8_t *timeline, int now_min) {
     .sessions = ses, .n_sessions = nses, .steps_total = -1,
     .now_min = (int16_t)now_min, .vmc_still = JDV_VMC_UNCALIBRATED,
   };
-  jdv_derive_day(&in, out, NULL, timeline);
+  left_out = jdv_derive_day(&in, out, NULL, timeline);
 }
 
 static void derive(JdvDay *out, uint8_t *timeline) { derive_at(out, timeline, JDV_MIN_PER_DAY); }
@@ -84,6 +85,26 @@ static void test_helpers(void) {
   CHECK_EQ(y, 2026); CHECK_EQ(m, 12); CHECK_EQ(md, 8);
   CHECK_EQ(jdv_weekday(d), 1);  // Tuesday
   CHECK_EQ(jdv_weekday(0), 2);  // 2020-01-01 was a Wednesday
+
+  // Local days, 24 hours each for now (F-30).
+  CHECK_EQ(jdv_day_start(DAY0, 0), DAY0);
+  CHECK_EQ(jdv_day_start(DAY0, 1), DAY0 + 86400);
+  CHECK_EQ(jdv_day_start(DAY0, -7), DAY0 - 7 * 86400);
+  CHECK_EQ(jdv_days_back(DAY0, DAY0), 0);
+  CHECK_EQ(jdv_days_back(DAY0, DAY0 + 5000), 0);  // later than today's start: today
+  CHECK_EQ(jdv_days_back(DAY0, DAY0 - 1), 1);
+  CHECK_EQ(jdv_days_back(DAY0, DAY0 - 86400), 1);  // yesterday's midnight
+  CHECK_EQ(jdv_days_back(DAY0, DAY0 - 86401), 2);
+
+  // Sessions a day takes: those overlapping the day before or the day (F-31).
+  JdvSession a = { .type = JDV_ACT_SLEEP, .start = DAY0 - 86400 - 600, .end = DAY0 - 86400 };
+  CHECK(!jdv_session_for_day(&a, DAY0));  // ends as the day before starts
+  a.end += 60;
+  CHECK(jdv_session_for_day(&a, DAY0));
+  a = (JdvSession){ .type = JDV_ACT_WALK, .start = DAY0 + 86400, .end = DAY0 + 86400 + 600 };
+  CHECK(!jdv_session_for_day(&a, DAY0));  // starts as the next day starts
+  a.start -= 60;
+  CHECK(jdv_session_for_day(&a, DAY0));
 }
 
 static void test_sleep_periods(void) {
@@ -398,10 +419,12 @@ static void test_edges_day(void) {
   CHECK_EQ(day.time_in_bed_min, 480);
   CHECK_EQ(day.rhr_samples, 16);
   CHECK_EQ(day.rhr_bpm, 49);  // P10 of 16 = the 2nd lowest, from the evening before
-  // A session that starts 30 s after a whole minute (F-25: truncated toward zero).
+  // A session that starts 30 s after a whole minute is in that minute
+  // (F-25: rounded down; it was rounded toward zero, to -89).
   ses[0].start += 30;
   derive(&day, NULL);
-  CHECK_EQ(day.sleep_start, -89);
+  CHECK_EQ(day.sleep_start, -90);
+  CHECK_EQ(day.time_in_bed_min, 479);  // unchanged: 479.5 min, rounded down as before
 
   // Fixture 4: awake gaps inside a sleep period (F-05).
   reset_day();
@@ -458,6 +481,19 @@ static void test_edges_day(void) {
   CHECK_EQ(day.sleep_start, -600);
   CHECK_EQ(day.sleep_end, 210);  // the 24th session's end; the 25th ends at 245
   CHECK_EQ(day.est_sleep_min, 120);
+  CHECK_EQ(left_out, 1);  // and the build is told, to log it
+  // 17 sleep periods of 5 min, 80 min apart: the 17th is left out and counted.
+  reset_day();
+  for (int k = 0; k < 17; k++) add_sleep(80 * k, 80 * k + 5);
+  derive(&day, NULL);
+  CHECK_EQ(left_out, 1);
+  CHECK_EQ(day.sleep_end, 5);   // the first is the main sleep (none is longer)
+  CHECK_EQ(day.nap_min, 75);    // 15 naps; the 17th period's 5 min are not in it
+  // Real nights leave nothing out.
+  reset_day();
+  add_sleep(-60, 420);
+  derive(&day, NULL);
+  CHECK_EQ(left_out, 0);
 }
 
 static void test_edges_summary(void) {
@@ -657,6 +693,14 @@ static void test_text(void) {
   jdv_home_row(&l, JDV_METRIC_RHR, true, &r); CHECK_STR(r.value, "Range in 1 night");
   l.range_need = 18;
   CHECK_STR(jdv_glance_text(&l, false, false, true, b, sizeof(b)), "Learning your baseline");
+
+  // Texts built from the thresholds come out as before (F-29).
+  jdv_detail_text(&l, &td, JDV_METRIC_STEPS, false, &t);
+  CHECK_STR(t.footer, "Your zone: after 3 full days");
+  char note[112];
+  jdv_fmt_rhr_note(note, sizeof(note));
+  CHECK_STR(note, "Higher than your baseline for 3 nights. This often happens with illness, alcohol, "
+                  "short sleep or stress.");
 }
 
 int main(void) {

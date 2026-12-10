@@ -98,16 +98,19 @@ How to read it:
 - **Evidence:** only matters for a session that does not start on a whole minute; HealthService and the demo source give whole minutes, so no stored value changes today.
 - **Fix:** floor division in a small helper, and a fixture that pins it.
 - **Changes:** none expected (verified by the fixtures before and after).
+- **As applied (group 8):** `floor_div` in `derive.c` gives both `sleep_start` and `sleep_end`. Fixture 3's start 30 s after a whole minute now gives −90 (it was −89). Sources give whole minutes, so no stored value changes: a fresh 100-day demo build gives the same lines as HEAD.
 
 ### F-26 · Low · Silent caps in sleep periods and the zone window
 - **Where:** `sleep_periods` keeps at most 24 sleep sessions and 16 periods and drops the rest without a trace (`derive.c:143-175`); `jdv_apply_zone` collects into `int32_t s[16]` and relies on `zone_days` (10) ≤ 16 (`derive.c:316-318`).
 - **Fix:** bound the zone loop by the array's size as well as by `zone_days`, and log when a sleep cap is reached. No change with real data (24 sleep sessions in two days does not happen).
 - **Changes:** none.
+- **As applied (group 8):** `jdv_derive_day` now returns how many sleep sessions or periods the caps left out. `build_day` logs `derive: N sleep sessions over the cap left out`, with no date and no health values (F-02). Fixture 10 checks both caps and that a real night leaves nothing out. The zone loop also stops at the size of its array.
 
 ### F-29 · Low · Numbers that live outside the threshold table
 - **Where:** P10 of night HR (`derive.c:240`), P10–P90 of the usual range (`derive.c:488-489`), zone rounding to 100 (`derive.c:327-328`), spread rounding to 5 (`derive.c:438`); texts that repeat a threshold: "Your zone: after 3 full days" (`text.c:291`, = `zone_min_days`), the RHR note's "3 nights" (`pages.c:34-36`, = `rhr_elev_nights`).
 - **Fix:** move the numbers into `jdv_t` and build the two texts from them. The output stays byte for byte the same (pinned by `test_text`).
 - **Changes:** none.
+- **As applied (group 8):** new fields in `jdv_t`: `rhr_pct` (10), `range_lo_pct` (10), `range_hi_pct` (90), `zone_step` (100, also the lowest zone bound) and `spread_step_min` (5). The zone footer is formatted from `zone_min_days`. The note comes from the new `jdv_fmt_rhr_note`, into a 112-byte buffer in `pages.c`. `test_text` now pins both texts. On the emulator, the note (forced on in a scratch copy) wraps as before.
 
 Day index arithmetic, sessions across midnight and the minute index are bounded everywhere I looked (`derive.c:199-201`, `229-236`, `load_prev` guards day 0 at `model.c:135`). The 32-bit `time_t` (`-Dtime_t=long`) ends in 2038; nothing to do now.
 
@@ -373,6 +376,7 @@ No findings. Only `setItem`, `getItem` and `removeItem` are used (`index.js:84-9
 - **Where:** `model.c:517` then again in `model_resummarize` (`model.c:594`), called at `model.c:538`.
 - **Fix:** call `model_resummarize()` before `store_put_days` and drop the first loop (no persist access moves, D-100).
 - **Changes:** none.
+- **As applied (group 8):** the build's timing line now says `zones+days` instead of `days+zones`, because that interval now includes the summary (a few ms).
 
 ### F-28 · Low · The menu re-summarises during a build
 - **Where:** `menu.c:217` calls `model_resummarize()` even when the build is still running; the phone path checks `g_model->ready` first (`main.c:88`).
@@ -384,11 +388,13 @@ No findings. Only `setItem`, `getItem` and `removeItem` are used (`index.js:84-9
 - **Where:** `model.c:122-125`, `source_demo.c:31-33`, `sync_pack.c:140`, `menu.c:121-123`, `wake.c:35-38`.
 - **Fix:** one helper `jdv_day_start(today_start, today, day)` in derive.c (pure, host-tested). Plan step 5 (DST, F-08) then changes one function.
 - **Changes:** none.
+- **As applied (group 8), two differences:** the helper takes an offset, `jdv_day_start(start, days)`, not `(today_start, today, day)`, because `wake.c` has no day index. A second helper, `jdv_days_back(today_start, t)`, does the reverse for `menu.c` and the build plan (`store.c`). Both sit together in `derive.c`. They also replace the other places that added or took off a day: the cursor reset, the Health check in `model_build`, and `source_watch.c`'s day end and previous day. Still 24-hour days: `derive.c`'s 1,440-minute days are left for F-08.
 
 ### F-31 · Low · Two helpers exist twice
 - **Where:** `block_len` (`store.c:33-37`) and `block_bytes` (`model.c:140-143`); the session-overlap filter in `stored_sessions` (`model.c:167-178`) and `timeline_day` (`model.c:369-378`).
 - **Fix:** one of each.
 - **Changes:** none.
+- **As applied (group 8):** `store_block_len` is now public, and `model.c` uses it. The overlap test is `jdv_session_for_day` in `derive.c`. It also replaces a third copy in `source_demo.c`.
 
 ### F-36 · Low · One sign-conversion warning
 - **Where:** `store.c:120`: `s_tmp + i * sizeof(JdvSession)` mixes `int` and `size_t`.

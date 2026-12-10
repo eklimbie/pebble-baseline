@@ -13,11 +13,15 @@ const JdvThresholds jdv_t = {
   .week_min_days = 4,
   .rhr_min_nights = 3,
   .rhr_min_samples = 12,
+  .rhr_pct = 10,
+  .range_lo_pct = 10,
+  .range_hi_pct = 90,
   .usual_min_days = 14,
   .zone_min_days = 3,
   .zone_days = 10,
   .zone_pct = 60,
   .zone_half_width = 500,
+  .zone_step = 100,
   .zone_cap = 10000,
   .zone_cap_60 = 8000,
   .long_spell_min = 60,
@@ -29,6 +33,7 @@ const JdvThresholds jdv_t = {
   .sleep_trend_min = 20,
   .still_trend_pct = 20,
   .still_trend_x10 = 3,
+  .spread_step_min = 5,
   .spread_little_min = 30,
   .spread_lot_min = 60,
   .rhr_elev_bpm = 5,
@@ -46,6 +51,12 @@ static bool is_worn(const JdvMinute *m) {
 
 static int div_round(int32_t a, int32_t b) {  // b > 0
   return (int)(a >= 0 ? (a + b / 2) / b : -((-a + b / 2) / b));
+}
+
+// a / b rounded down, also below zero, where C's / rounds toward zero:
+// -89.5 minutes is in minute -90, not -89 (F-25). b > 0.
+static int32_t floor_div(int32_t a, int32_t b) {
+  return a >= 0 ? a / b : -((-a + b - 1) / b);
 }
 
 static uint32_t isqrt(uint32_t v) {
@@ -128,6 +139,20 @@ void jdv_civil(uint16_t day_index, int *year, int *month, int *mday) {
 
 int jdv_weekday(uint16_t day_index) { return (day_index + 2) % 7; }  // 2020-01-01 = Wed
 
+uint32_t jdv_day_start(uint32_t start, int days) {
+  if (days >= 0) return start + (uint32_t)days * JDV_DAY_SECONDS;
+  return start - (uint32_t)(-days) * JDV_DAY_SECONDS;
+}
+
+int jdv_days_back(uint32_t today_start, uint32_t t) {
+  if (t >= today_start) return 0;
+  return (int)((today_start - t + JDV_DAY_SECONDS - 1) / JDV_DAY_SECONDS);  // rounded up
+}
+
+bool jdv_session_for_day(const JdvSession *s, uint32_t day_start) {
+  return s->end > jdv_day_start(day_start, -1) && s->start < jdv_day_start(day_start, 1);
+}
+
 const JdvDay *jdv_find_day(const JdvDay *days, int n, uint16_t day_index) {
   int lo = 0, hi = n - 1;
   while (lo <= hi) {
@@ -147,11 +172,14 @@ typedef struct {
   uint32_t start, end, sleep_s;
 } Period;
 
-static int sleep_periods(const JdvSession *ses, int n, Period *out) {
+// Sessions and periods past the caps are left out and counted in *left_out
+// (F-26), so the build can log that it happened.
+static int sleep_periods(const JdvSession *ses, int n, Period *out, int *left_out) {
   uint32_t st[MAX_SLEEP], en[MAX_SLEEP];
   int k = 0;
-  for (int i = 0; i < n && k < MAX_SLEEP; i++) {
+  for (int i = 0; i < n; i++) {
     if (!(ses[i].type & JDV_ACT_SLEEP) || ses[i].end <= ses[i].start) continue;
+    if (k == MAX_SLEEP) { (*left_out)++; continue; }
     // insertion sort by start
     int j = k - 1;
     while (j >= 0 && st[j] > ses[i].start) { st[j + 1] = st[j]; en[j + 1] = en[j]; j--; }
@@ -169,6 +197,8 @@ static int sleep_periods(const JdvSession *ses, int n, Period *out) {
       }
     } else if (np < MAX_PERIODS) {
       out[np++] = (Period){ st[i], en[i], en[i] - st[i] };
+    } else {
+      (*left_out)++;
     }
   }
   return np;
@@ -176,8 +206,8 @@ static int sleep_periods(const JdvSession *ses, int n, Period *out) {
 
 // ------------------------------------------------------------ day derivation
 
-void jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp_out,
-                    uint8_t *timeline) {
+int jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp_out,
+                   uint8_t *timeline) {
   memset(out, 0, sizeof(*out));
   out->day_index = in->day_index;
   out->algo_version = JDV_ALGO_VERSION;
@@ -203,7 +233,8 @@ void jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp_out,
 
   // Sleep periods ending on this date.
   Period per[MAX_PERIODS];
-  int np = sleep_periods(in->sessions, in->n_sessions, per);
+  int left_out = 0;
+  int np = sleep_periods(in->sessions, in->n_sessions, per, &left_out);
   int main_i = -1;
   uint32_t nap_s = 0;
   for (int i = 0; i < np; i++) {
@@ -218,8 +249,8 @@ void jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp_out,
   if (main_i >= 0) {
     const Period *p = &per[main_i];
     out->flags |= JDV_DF_MAIN_SLEEP;
-    out->sleep_start = (int16_t)(((int32_t)p->start - (int32_t)day_start) / 60);
-    out->sleep_end = (int16_t)(((int32_t)p->end - (int32_t)day_start) / 60);
+    out->sleep_start = (int16_t)floor_div((int32_t)p->start - (int32_t)day_start, 60);
+    out->sleep_end = (int16_t)floor_div((int32_t)p->end - (int32_t)day_start, 60);
     out->time_in_bed_min = (uint16_t)((p->end - p->start) / 60);
     out->est_sleep_min = (uint16_t)(p->sleep_s / 60);
 
@@ -237,7 +268,7 @@ void jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp_out,
     }
     out->rhr_samples = (uint8_t)(nhr > 255 ? 255 : nhr);
     if (nhr >= jdv_t.rhr_min_samples) {
-      out->rhr_bpm = (uint8_t)jdv_percentile_u8(hr, nhr, 10);
+      out->rhr_bpm = (uint8_t)jdv_percentile_u8(hr, nhr, jdv_t.rhr_pct);
       out->flags |= JDV_DF_RHR_VALID;
     }
   }
@@ -296,6 +327,7 @@ void jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp_out,
   out->long_still_spells = (uint8_t)(spells > 255 ? 255 : spells);
   out->longest_spell_min = (uint16_t)longest;
   if (worn_awake >= jdv_t.valid_worn_min) out->flags |= JDV_DF_VALID;
+  return left_out;
 }
 
 // ------------------------------------------------------------ adaptive zone (§4.1)
@@ -314,8 +346,9 @@ void jdv_apply_zone(JdvDay *days, int n, int idx, const JdvConfig *cfg) {
     return;
   }
   int32_t s[16];
+  const int room = (int)(sizeof(s) / sizeof(s[0]));  // whatever zone_days is set to (F-26)
   int k = 0;
-  for (int i = idx - 1; i >= 0 && k < jdv_t.zone_days; i--) {
+  for (int i = idx - 1; i >= 0 && k < jdv_t.zone_days && k < room; i--) {
     if ((days[i].flags & JDV_DF_VALID) && !(days[i].flags & JDV_DF_PARTIAL)) {
       s[k++] = (int32_t)days[i].steps;
     }
@@ -324,9 +357,9 @@ void jdv_apply_zone(JdvDay *days, int n, int idx, const JdvConfig *cfg) {
   int goal = (int)percentile_i32(s, k, jdv_t.zone_pct);
   int cap = cfg->age60 ? jdv_t.zone_cap_60 : jdv_t.zone_cap;
   if (goal > cap) goal = cap;
-  int lo = round_to(goal - jdv_t.zone_half_width, 100);
-  int hi = round_to(goal + jdv_t.zone_half_width, 100);
-  if (lo < 100) lo = 100;
+  int lo = round_to(goal - jdv_t.zone_half_width, jdv_t.zone_step);
+  int hi = round_to(goal + jdv_t.zone_half_width, jdv_t.zone_step);
+  if (lo < jdv_t.zone_step) lo = jdv_t.zone_step;  // 0 would mean "no zone"
   d->zone_low = (uint16_t)lo;
   d->zone_high = (uint16_t)hi;
 }
@@ -435,7 +468,7 @@ void jdv_summarize(const JdvDay *days, int n, uint16_t today, const JdvConfig *c
     }
     uint32_t sd = isqrt(ss / (uint32_t)(nights * nights * nights));
     o->spread_ok = true;
-    o->wake_spread_min = round_to((int)sd, 5);
+    o->wake_spread_min = round_to((int)sd, jdv_t.spread_step_min);
   }
 
   // SRI: today's 8-day window if valid, else yesterday's.
@@ -485,8 +518,8 @@ void jdv_summarize(const JdvDay *days, int n, uint16_t today, const JdvConfig *c
     int32_t tmp[28];
     memcpy(tmp, uv, sizeof(int32_t) * (size_t)nu);
     o->range_ok = true;
-    o->range_lo = (int)percentile_i32(tmp, nu, 10);
-    o->range_hi = (int)percentile_i32(tmp, nu, 90);
+    o->range_lo = (int)percentile_i32(tmp, nu, jdv_t.range_lo_pct);
+    o->range_hi = (int)percentile_i32(tmp, nu, jdv_t.range_hi_pct);
     if (o->rhr_ok) {
       o->rhr_trend = o->rhr_bpm < o->range_lo ? JDV_TREND_LESS
                    : o->rhr_bpm > o->range_hi ? JDV_TREND_MORE : JDV_TREND_USUAL;

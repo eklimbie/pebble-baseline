@@ -4,6 +4,8 @@
 #include "model.h"
 #include "store.h"
 
+#include <stddef.h>
+
 #define COOKIE_DAILY 1
 #define COOKIE_TEST 2
 #define LAST_KEY ((uint32_t)JDV_KIND_WAKE << 24)  // §5
@@ -14,6 +16,9 @@ typedef struct {
   uint8_t outcome;  // JdvWakeOutcome
   uint8_t test;     // 1: the test wakeup
 } LastRun;
+// Stored as the struct's bytes (§5): these pin the layout (F-24).
+_Static_assert(offsetof(LastRun, secs) == 4 && offsetof(LastRun, outcome) == 6 &&
+               offsetof(LastRun, test) == 7 && sizeof(LastRun) == 8, "last run: 8 bytes as in §5");
 
 static WakeupId s_id = -1;
 
@@ -32,10 +37,10 @@ void wake_schedule(void) {
     APP_LOG(APP_LOG_LEVEL_INFO, "wake: off");
     return;
   }
-  // Prototype: assumes 24-hour days (an hour off on the night of a DST change).
   time_t now = time(NULL);
-  time_t t = time_start_of_today() + g_settings.wake_min * 60;
-  if (t < now + 60) t += 24 * 60 * 60;
+  time_t today_start = time_start_of_today();
+  time_t t = today_start + g_settings.wake_min * 60;
+  if (t < now + 60) t = (time_t)jdv_day_start((uint32_t)today_start, 1) + g_settings.wake_min * 60;
   s_id = schedule(t, COOKIE_DAILY);
   if (s_id < 0) {
     APP_LOG(APP_LOG_LEVEL_WARNING, "wake: could not schedule (%d)", (int)s_id);

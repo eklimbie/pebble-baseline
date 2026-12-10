@@ -148,7 +148,7 @@ static int pack_minutes(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf, 
   if (it->day < 0) { it->day = a; it->block = 0; }
   const int rec_max = 4 + JDV_MIN_PER_BLOCK * (int)sizeof(JdvMinute);
   while (it->day <= b && len + rec_max <= cap && *budget > 0) {
-    uint32_t day_start = it->today_start - (uint32_t)(it->today - it->day) * JDV_DAY_SECONDS;
+    uint32_t day_start = jdv_day_start(it->today_start, it->day - it->today);
     (*budget)--;
     int n = store_get_minute_block(st, (uint16_t)it->day, day_start, it->block,
                                    (JdvMinute *)(buf + len + 4));
