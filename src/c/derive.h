@@ -1,4 +1,4 @@
-// derive.h: pure metric derivation, algorithm version 1 (DESIGN.md §4, §5).
+// derive.h: pure metric derivation, algorithm version 2 (DESIGN.md §4, §5).
 //
 // No Pebble API calls in derive.c: it compiles under host gcc for the unit
 // tests in test/. Everything here works on plain arrays of records.
@@ -16,7 +16,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define JDV_ALGO_VERSION 1
+// Stored in every day record (D-11). 2: still time and the valid day leave
+// out whole sleep periods (F-05); 1: sleep sessions only.
+#define JDV_ALGO_VERSION 2
 #define JDV_MIN_PER_DAY 1440
 #define JDV_BMP_BYTES 180
 #define JDV_DAY_SECONDS 86400

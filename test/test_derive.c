@@ -426,28 +426,48 @@ static void test_edges_day(void) {
   CHECK_EQ(day.sleep_start, -90);
   CHECK_EQ(day.time_in_bed_min, 479);  // unchanged: 479.5 min, rounded down as before
 
-  // Fixture 4: awake gaps inside a sleep period (F-05).
+  // Fixture 4: awake gaps inside a sleep period are asleep for still time,
+  // the valid day and the timeline (F-05, algorithm version 2; version 1
+  // counted the 40-minute gap as still time and the 60-minute one as a spell).
   reset_day();
   add_sleep(-60, 120);
   add_sleep(160, 420);  // a 40-minute gap, merged into one period
   set_range(120, 160, still);
   derive(&day, tl);
+  CHECK_EQ(day.algo_version, 2);
   CHECK_EQ(day.time_in_bed_min, 480);
   CHECK_EQ(day.est_sleep_min, 440);
-  CHECK_EQ(day.still_minutes, 40);
+  CHECK_EQ(day.still_minutes, 0);
   CHECK_EQ(day.long_still_spells, 0);
-  CHECK_EQ(tl[130], JDV_TL_STILL);
+  CHECK_EQ(tl[130], JDV_TL_SLEEP);
+  // The stored sleep bitmap stays session by session (SRI, §4.4).
+  JdvDayBitmaps bm;
+  JdvDayInput in = { .day_index = 100, .day_start = DAY0, .mins = cur, .prev_mins = prev,
+                     .sessions = ses, .n_sessions = nses, .steps_total = -1,
+                     .now_min = JDV_MIN_PER_DAY, .vmc_still = JDV_VMC_UNCALIBRATED };
+  jdv_derive_day(&in, &day, &bm, NULL);
+  CHECK(jdv_bit(bm.sleep, 100));
+  CHECK(!jdv_bit(bm.sleep, 130));
   reset_day();
   add_sleep(-60, 120);
   add_sleep(180, 420);  // a 60-minute gap: still merged (≤ 60 min)
   set_range(120, 180, still);
   derive(&day, tl);
   CHECK_EQ(day.time_in_bed_min, 480);
-  CHECK_EQ(day.still_minutes, 60);
+  CHECK_EQ(day.still_minutes, 0);
+  CHECK_EQ(day.long_still_spells, 0);
+  CHECK_EQ(day.longest_spell_min, 0);
+  CHECK_EQ(tl[150], JDV_TL_SLEEP);
+  reset_day();
+  add_sleep(-60, 120);
+  add_sleep(181, 420);  // a 61-minute gap: two periods, so the gap is awake
+  set_range(120, 181, still);
+  derive(&day, tl);
+  CHECK_EQ(day.still_minutes, 61);
   CHECK_EQ(day.long_still_spells, 1);
-  CHECK_EQ(day.longest_spell_min, 60);
+  CHECK_EQ(day.longest_spell_min, 61);
   CHECK_EQ(tl[150], JDV_TL_LONG);
-  // The gap's worn minutes count toward the 10 h of a valid day.
+  // The gap's worn minutes do not count toward the 10 h of a valid day.
   reset_day();
   set_range(0, JDV_MIN_PER_DAY, (JdvMinute){ .flags = JDV_MF_INVALID });
   add_sleep(-60, 120);
@@ -456,6 +476,9 @@ static void test_edges_day(void) {
   set_range(600, 1160, (JdvMinute){ .steps = 1, .vmc = 300 });  // 560 worn awake minutes
   derive(&day, NULL);
   CHECK_EQ(day.worn_minutes, 600);
+  CHECK(!(day.flags & JDV_DF_VALID));
+  set_range(1160, 1200, (JdvMinute){ .steps = 1, .vmc = 300 });  // 600 worn awake minutes
+  derive(&day, NULL);
   CHECK(day.flags & JDV_DF_VALID);
 
   // Fixture 5: today at 10:00.

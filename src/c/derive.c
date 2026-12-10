@@ -1,4 +1,4 @@
-// derive.c: pure metric derivation, algorithm version 1 (DESIGN.md §4).
+// derive.c: pure metric derivation, algorithm version 2 (DESIGN.md §4).
 // Overview, place in a launch and spec: derive.h.
 #include "derive.h"
 
@@ -213,7 +213,8 @@ int jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp_out,
   JdvDayBitmaps *bmp = bmp_out ? bmp_out : &local_bmp;
   memset(bmp, 0, sizeof(*bmp));
 
-  // Sleep bitmap: any sleep session (main or nap).
+  // Sleep bitmap: any sleep session (main or nap). Stored as it is, for SRI
+  // (§4.4), which compares minutes session by session.
   for (int i = 0; i < in->n_sessions; i++) {
     const JdvSession *s = &in->sessions[i];
     if (!(s->type & JDV_ACT_SLEEP)) continue;
@@ -268,6 +269,18 @@ int jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp_out,
   uint32_t nap_min = nap_s / 60;
   out->nap_min = (uint8_t)(nap_min > 255 ? 255 : nap_min);
 
+  // Asleep: every minute of a sleep period (§4.2: sessions merged across gaps
+  // of up to 60 min), so a short awake gap in the night is not still time and
+  // does not count toward a valid day (§4.6, F-05). The session bitmap is
+  // added for sessions past the period cap.
+  uint8_t asleep[JDV_BMP_BYTES];
+  memcpy(asleep, bmp->sleep, sizeof(asleep));
+  for (int i = 0; i < np; i++) {
+    uint32_t a = per[i].start > day_start ? per[i].start : day_start;
+    uint32_t b = per[i].end < day_end ? per[i].end : day_end;
+    for (uint32_t t = a; t < b; t += 60) set_bit(asleep, (int)((t - day_start) / 60));
+  }
+
   // Minutes: steps, wear, still spells (§4.6).
   uint32_t steps = 0;
   int worn = 0, worn_awake = 0, still = 0, spells = 0, longest = 0;
@@ -286,7 +299,7 @@ int jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp_out,
       bool w = is_worn(m);
       if (w) { worn++; set_bit(bmp->worn, i); }
       if (i >= in->now_min) state = JDV_TL_FUTURE;
-      else if (jdv_bit(bmp->sleep, i)) state = JDV_TL_SLEEP;
+      else if (jdv_bit(asleep, i)) state = JDV_TL_SLEEP;
       else if (!w) state = JDV_TL_NONE;
       else if (m->steps == 0 && m->vmc <= in->vmc_still) state = JDV_TL_STILL;
       else state = JDV_TL_MOVING;
