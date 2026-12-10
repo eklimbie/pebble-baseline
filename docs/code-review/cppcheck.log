@@ -1,0 +1,424 @@
+# cppcheck 2.22.0, 2026-12-10
+# pure files (host-compiled):
+src/c/derive.c:117:26: style: Condition 'z>=0' is always true [knownConditionTrueFalse]
+  const int32_t era = (z >= 0 ? z : z - 146096) / 146097;
+                         ^
+src/c/derive.c:116:51: note: Assignment 'z=(int32_t)day_index+18262+719468', assigned value is greater than 737729
+  int32_t z = (int32_t)day_index + JDV_EPOCH_DAYS + 719468;
+                                                  ^
+src/c/derive.c:117:26: note: Condition 'z>=0' is always true
+  const int32_t era = (z >= 0 ? z : z - 146096) / 146097;
+                         ^
+src/c/text.c:260:17: style: The scope of the variable 'num2' can be reduced. [variableScope]
+  char num[16], num2[16];
+                ^
+# watch files (with the SDK header):
+src/c/main.c:46:27: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'do_exit' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void do_exit(void *ctx) { window_stack_pop_all(false); }
+                          ^
+src/c/main.c:54:27: note: You might need to cast the function pointer here
+  app_timer_register(600, do_exit, NULL);
+                          ^
+src/c/main.c:46:27: note: Parameter 'ctx' can be declared as pointer to const
+static void do_exit(void *ctx) { window_stack_pop_all(false); }
+                          ^
+src/c/main.c:66:35: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'hello_wait_over' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void hello_wait_over(void *ctx) {
+                                  ^
+src/c/main.c:127:55: note: You might need to cast the function pointer here
+    s_hello_timer = app_timer_register(HELLO_WAIT_MS, hello_wait_over, NULL);
+                                                      ^
+src/c/main.c:66:35: note: Parameter 'ctx' can be declared as pointer to const
+static void hello_wait_over(void *ctx) {
+                                  ^
+src/c/main.c:72:30: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'time_limit' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void time_limit(void *ctx) {
+                             ^
+src/c/main.c:128:54: note: You might need to cast the function pointer here
+    s_limit_timer = app_timer_register(WAKE_EXIT_MS, time_limit, NULL);
+                                                     ^
+src/c/main.c:72:30: note: Parameter 'ctx' can be declared as pointer to const
+static void time_limit(void *ctx) {
+                             ^
+src/c/model.c:429:24: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'tick' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void tick(void *ctx) {
+                       ^
+src/c/model.c:679:36: note: You might need to cast the function pointer here
+  b->timer = app_timer_register(1, tick, NULL);
+                                   ^
+src/c/model.c:429:24: note: Parameter 'ctx' can be declared as pointer to const
+static void tick(void *ctx) {
+                       ^
+src/c/model.c:482:34: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'tick_timelines' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void tick_timelines(void *ctx) {
+                                 ^
+src/c/model.c:550:38: note: You might need to cast the function pointer here
+    b->timer = app_timer_register(5, tick_timelines, NULL);
+                                     ^
+src/c/model.c:482:34: note: Parameter 'ctx' can be declared as pointer to const
+static void tick_timelines(void *ctx) {
+                                 ^
+src/c/model.c:618:14: style: Variable 'lt' can be declared as pointer to const [constVariablePointer]
+  struct tm *lt = localtime(&now);
+             ^
+src/c/sync.c:397:8: style: The scope of the variable 'ago' can be reduced. [variableScope]
+  char ago[20];
+       ^
+src/c/sync.c:200:14: style: Variable 'lt' can be declared as pointer to const [constVariablePointer]
+  struct tm *lt = localtime(&now);
+             ^
+src/c/sync.c:285:48: style: Parameter 'it' can be declared as pointer to const. However it seems that 'inbox_received' is a callback function, if 'it' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void inbox_received(DictionaryIterator *it, void *ctx) {
+                                               ^
+src/c/sync.c:323:39: note: You might need to cast the function pointer here
+  app_message_register_inbox_received(inbox_received);
+                                      ^
+src/c/sync.c:285:48: note: Parameter 'it' can be declared as pointer to const
+static void inbox_received(DictionaryIterator *it, void *ctx) {
+                                               ^
+src/c/sync.c:310:58: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'inbox_dropped' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void inbox_dropped(AppMessageResult reason, void *ctx) {
+                                                         ^
+src/c/sync.c:324:38: note: You might need to cast the function pointer here
+  app_message_register_inbox_dropped(inbox_dropped);
+                                     ^
+src/c/sync.c:310:58: note: Parameter 'ctx' can be declared as pointer to const
+static void inbox_dropped(AppMessageResult reason, void *ctx) {
+                                                         ^
+src/c/sync.c:314:47: style: Parameter 'it' can be declared as pointer to const. However it seems that 'outbox_failed' is a callback function, if 'it' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void outbox_failed(DictionaryIterator *it, AppMessageResult reason, void *ctx) {
+                                              ^
+src/c/sync.c:325:38: note: You might need to cast the function pointer here
+  app_message_register_outbox_failed(outbox_failed);
+                                     ^
+src/c/sync.c:314:47: note: Parameter 'it' can be declared as pointer to const
+static void outbox_failed(DictionaryIterator *it, AppMessageResult reason, void *ctx) {
+                                              ^
+src/c/sync.c:314:82: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'outbox_failed' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void outbox_failed(DictionaryIterator *it, AppMessageResult reason, void *ctx) {
+                                                                                 ^
+src/c/sync.c:325:38: note: You might need to cast the function pointer here
+  app_message_register_outbox_failed(outbox_failed);
+                                     ^
+src/c/sync.c:314:82: note: Parameter 'ctx' can be declared as pointer to const
+static void outbox_failed(DictionaryIterator *it, AppMessageResult reason, void *ctx) {
+                                                                                 ^
+src/c/ui/detail.c:19:32: style: Parameter 'layer' can be declared as pointer to const. However it seems that 'page_update' is a callback function, if 'layer' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void page_update(Layer *layer, GContext *ctx) {
+                               ^
+src/c/ui/detail.c:49:39: note: You might need to cast the function pointer here
+    layer_set_update_proc(s_pages[i], page_update);
+                                      ^
+src/c/ui/detail.c:19:32: note: Parameter 'layer' can be declared as pointer to const
+static void page_update(Layer *layer, GContext *ctx) {
+                               ^
+src/c/ui/home.c:215:9: style: The if condition is the same as the previous if condition [duplicateCondition]
+    if (rows) menu_layer_set_click_config_onto_window(s_menu, s_win);
+        ^
+src/c/ui/home.c:214:9: note: First condition
+    if (rows) menu_layer_set_selected_index(s_menu, (MenuIndex){ 0, 0 }, MenuRowAlignTop, false);
+        ^
+src/c/ui/home.c:215:9: note: Second condition
+    if (rows) menu_layer_set_click_config_onto_window(s_menu, s_win);
+        ^
+src/c/ui/home.c:72:37: style: Parameter 'm' can be declared as pointer to const. However it seems that 'num_rows' is a callback function, if 'm' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static uint16_t num_rows(MenuLayer *m, uint16_t section, void *ctx) {
+                                    ^
+src/c/ui/home.c:226:21: note: You might need to cast the function pointer here
+    .get_num_rows = num_rows,
+                    ^
+src/c/ui/home.c:72:37: note: Parameter 'm' can be declared as pointer to const
+static uint16_t num_rows(MenuLayer *m, uint16_t section, void *ctx) {
+                                    ^
+src/c/ui/home.c:72:64: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'num_rows' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static uint16_t num_rows(MenuLayer *m, uint16_t section, void *ctx) {
+                                                               ^
+src/c/ui/home.c:226:21: note: You might need to cast the function pointer here
+    .get_num_rows = num_rows,
+                    ^
+src/c/ui/home.c:72:64: note: Parameter 'ctx' can be declared as pointer to const
+static uint16_t num_rows(MenuLayer *m, uint16_t section, void *ctx) {
+                                                               ^
+src/c/ui/home.c:76:34: style: Parameter 'm' can be declared as pointer to const. However it seems that 'cell_h' is a callback function, if 'm' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static int16_t cell_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return s_row_h[idx->row]; }
+                                 ^
+src/c/ui/home.c:227:24: note: You might need to cast the function pointer here
+    .get_cell_height = cell_h,
+                       ^
+src/c/ui/home.c:76:34: note: Parameter 'm' can be declared as pointer to const
+static int16_t cell_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return s_row_h[idx->row]; }
+                                 ^
+src/c/ui/home.c:76:48: style: Parameter 'idx' can be declared as pointer to const. However it seems that 'cell_h' is a callback function, if 'idx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static int16_t cell_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return s_row_h[idx->row]; }
+                                               ^
+src/c/ui/home.c:227:24: note: You might need to cast the function pointer here
+    .get_cell_height = cell_h,
+                       ^
+src/c/ui/home.c:76:48: note: Parameter 'idx' can be declared as pointer to const
+static int16_t cell_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return s_row_h[idx->row]; }
+                                               ^
+src/c/ui/home.c:76:59: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'cell_h' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static int16_t cell_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return s_row_h[idx->row]; }
+                                                          ^
+src/c/ui/home.c:227:24: note: You might need to cast the function pointer here
+    .get_cell_height = cell_h,
+                       ^
+src/c/ui/home.c:76:59: note: Parameter 'ctx' can be declared as pointer to const
+static int16_t cell_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return s_row_h[idx->row]; }
+                                                          ^
+src/c/ui/home.c:77:33: style: Parameter 'm' can be declared as pointer to const. However it seems that 'sep_h' is a callback function, if 'm' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static int16_t sep_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return 0; }
+                                ^
+src/c/ui/home.c:228:29: note: You might need to cast the function pointer here
+    .get_separator_height = sep_h,
+                            ^
+src/c/ui/home.c:77:33: note: Parameter 'm' can be declared as pointer to const
+static int16_t sep_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return 0; }
+                                ^
+src/c/ui/home.c:77:47: style: Parameter 'idx' can be declared as pointer to const. However it seems that 'sep_h' is a callback function, if 'idx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static int16_t sep_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return 0; }
+                                              ^
+src/c/ui/home.c:228:29: note: You might need to cast the function pointer here
+    .get_separator_height = sep_h,
+                            ^
+src/c/ui/home.c:77:47: note: Parameter 'idx' can be declared as pointer to const
+static int16_t sep_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return 0; }
+                                              ^
+src/c/ui/home.c:77:58: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'sep_h' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static int16_t sep_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return 0; }
+                                                         ^
+src/c/ui/home.c:228:29: note: You might need to cast the function pointer here
+    .get_separator_height = sep_h,
+                            ^
+src/c/ui/home.c:77:58: note: Parameter 'ctx' can be declared as pointer to const
+static int16_t sep_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return 0; }
+                                                         ^
+src/c/ui/home.c:79:67: style: Parameter 'idx' can be declared as pointer to const. However it seems that 'draw_row' is a callback function, if 'idx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *idx, void *data) {
+                                                                  ^
+src/c/ui/home.c:229:17: note: You might need to cast the function pointer here
+    .draw_row = draw_row,
+                ^
+src/c/ui/home.c:79:67: note: Parameter 'idx' can be declared as pointer to const
+static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *idx, void *data) {
+                                                                  ^
+src/c/ui/home.c:91:37: style: Parameter 'm' can be declared as pointer to const. However it seems that 'select_click' is a callback function, if 'm' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void select_click(MenuLayer *m, MenuIndex *idx, void *ctx) {
+                                    ^
+src/c/ui/home.c:230:21: note: You might need to cast the function pointer here
+    .select_click = select_click,
+                    ^
+src/c/ui/home.c:91:37: note: Parameter 'm' can be declared as pointer to const
+static void select_click(MenuLayer *m, MenuIndex *idx, void *ctx) {
+                                    ^
+src/c/ui/home.c:91:51: style: Parameter 'idx' can be declared as pointer to const. However it seems that 'select_click' is a callback function, if 'idx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void select_click(MenuLayer *m, MenuIndex *idx, void *ctx) {
+                                                  ^
+src/c/ui/home.c:230:21: note: You might need to cast the function pointer here
+    .select_click = select_click,
+                    ^
+src/c/ui/home.c:91:51: note: Parameter 'idx' can be declared as pointer to const
+static void select_click(MenuLayer *m, MenuIndex *idx, void *ctx) {
+                                                  ^
+src/c/ui/home.c:91:62: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'select_click' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void select_click(MenuLayer *m, MenuIndex *idx, void *ctx) {
+                                                             ^
+src/c/ui/home.c:230:21: note: You might need to cast the function pointer here
+    .select_click = select_click,
+                    ^
+src/c/ui/home.c:91:62: note: Parameter 'ctx' can be declared as pointer to const
+static void select_click(MenuLayer *m, MenuIndex *idx, void *ctx) {
+                                                             ^
+src/c/ui/home.c:96:36: style: Parameter 'm' can be declared as pointer to const. However it seems that 'select_long' is a callback function, if 'm' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void select_long(MenuLayer *m, MenuIndex *idx, void *ctx) { menu_push(); }
+                                   ^
+src/c/ui/home.c:231:26: note: You might need to cast the function pointer here
+    .select_long_click = select_long,
+                         ^
+src/c/ui/home.c:96:36: note: Parameter 'm' can be declared as pointer to const
+static void select_long(MenuLayer *m, MenuIndex *idx, void *ctx) { menu_push(); }
+                                   ^
+src/c/ui/home.c:96:50: style: Parameter 'idx' can be declared as pointer to const. However it seems that 'select_long' is a callback function, if 'idx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void select_long(MenuLayer *m, MenuIndex *idx, void *ctx) { menu_push(); }
+                                                 ^
+src/c/ui/home.c:231:26: note: You might need to cast the function pointer here
+    .select_long_click = select_long,
+                         ^
+src/c/ui/home.c:96:50: note: Parameter 'idx' can be declared as pointer to const
+static void select_long(MenuLayer *m, MenuIndex *idx, void *ctx) { menu_push(); }
+                                                 ^
+src/c/ui/home.c:96:61: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'select_long' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void select_long(MenuLayer *m, MenuIndex *idx, void *ctx) { menu_push(); }
+                                                            ^
+src/c/ui/home.c:231:26: note: You might need to cast the function pointer here
+    .select_long_click = select_long,
+                         ^
+src/c/ui/home.c:96:61: note: Parameter 'ctx' can be declared as pointer to const
+static void select_long(MenuLayer *m, MenuIndex *idx, void *ctx) { menu_push(); }
+                                                            ^
+src/c/ui/home.c:111:34: style: Parameter 'layer' can be declared as pointer to const. However it seems that 'header_update' is a callback function, if 'layer' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void header_update(Layer *layer, GContext *ctx) {
+                                 ^
+src/c/ui/home.c:240:35: note: You might need to cast the function pointer here
+  layer_set_update_proc(s_header, header_update);
+                                  ^
+src/c/ui/home.c:111:34: note: Parameter 'layer' can be declared as pointer to const
+static void header_update(Layer *layer, GContext *ctx) {
+                                 ^
+src/c/ui/home.c:154:33: style: Parameter 'layer' can be declared as pointer to const. However it seems that 'state_update' is a callback function, if 'layer' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void state_update(Layer *layer, GContext *ctx) {
+                                ^
+src/c/ui/home.c:244:34: note: You might need to cast the function pointer here
+  layer_set_update_proc(s_state, state_update);
+                                 ^
+src/c/ui/home.c:154:33: note: Parameter 'layer' can be declared as pointer to const
+static void state_update(Layer *layer, GContext *ctx) {
+                                ^
+src/c/ui/home.c:176:54: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'state_select' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void state_select(ClickRecognizerRef r, void *ctx) {
+                                                     ^
+src/c/ui/home.c:182:52: note: You might need to cast the function pointer here
+  window_long_click_subscribe(BUTTON_ID_SELECT, 0, state_select, NULL);
+                                                   ^
+src/c/ui/home.c:176:54: note: Parameter 'ctx' can be declared as pointer to const
+static void state_select(ClickRecognizerRef r, void *ctx) {
+                                                     ^
+src/c/ui/home.c:252:28: style: Parameter 'w' can be declared as pointer to const. However it seems that 'appear' is a callback function, if 'w' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void appear(Window *w) { home_redraw(); }
+                           ^
+src/c/ui/home.c:272:79: note: You might need to cast the function pointer here
+  window_set_window_handlers(s_win, (WindowHandlers){ .load = load, .appear = appear,
+                                                                              ^
+src/c/ui/home.c:252:28: note: Parameter 'w' can be declared as pointer to const
+static void appear(Window *w) { home_redraw(); }
+                           ^
+src/c/ui/menu.c:20:41: style: Parameter 'm' can be declared as pointer to const. However it seems that 'num_sections' is a callback function, if 'm' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static uint16_t num_sections(MenuLayer *m, void *ctx) { return 2; }
+                                        ^
+src/c/ui/menu.c:227:25: note: You might need to cast the function pointer here
+    .get_num_sections = num_sections,
+                        ^
+src/c/ui/menu.c:20:41: note: Parameter 'm' can be declared as pointer to const
+static uint16_t num_sections(MenuLayer *m, void *ctx) { return 2; }
+                                        ^
+src/c/ui/menu.c:20:50: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'num_sections' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static uint16_t num_sections(MenuLayer *m, void *ctx) { return 2; }
+                                                 ^
+src/c/ui/menu.c:227:25: note: You might need to cast the function pointer here
+    .get_num_sections = num_sections,
+                        ^
+src/c/ui/menu.c:20:50: note: Parameter 'ctx' can be declared as pointer to const
+static uint16_t num_sections(MenuLayer *m, void *ctx) { return 2; }
+                                                 ^
+src/c/ui/menu.c:22:37: style: Parameter 'm' can be declared as pointer to const. However it seems that 'num_rows' is a callback function, if 'm' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static uint16_t num_rows(MenuLayer *m, uint16_t section, void *ctx) {
+                                    ^
+src/c/ui/menu.c:228:21: note: You might need to cast the function pointer here
+    .get_num_rows = num_rows,
+                    ^
+src/c/ui/menu.c:22:37: note: Parameter 'm' can be declared as pointer to const
+static uint16_t num_rows(MenuLayer *m, uint16_t section, void *ctx) {
+                                    ^
+src/c/ui/menu.c:22:64: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'num_rows' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static uint16_t num_rows(MenuLayer *m, uint16_t section, void *ctx) {
+                                                               ^
+src/c/ui/menu.c:228:21: note: You might need to cast the function pointer here
+    .get_num_rows = num_rows,
+                    ^
+src/c/ui/menu.c:22:64: note: Parameter 'ctx' can be declared as pointer to const
+static uint16_t num_rows(MenuLayer *m, uint16_t section, void *ctx) {
+                                                               ^
+src/c/ui/menu.c:33:36: style: Parameter 'm' can be declared as pointer to const. However it seems that 'header_h' is a callback function, if 'm' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static int16_t header_h(MenuLayer *m, uint16_t section, void *ctx) {
+                                   ^
+src/c/ui/menu.c:229:26: note: You might need to cast the function pointer here
+    .get_header_height = header_h,
+                         ^
+src/c/ui/menu.c:33:36: note: Parameter 'm' can be declared as pointer to const
+static int16_t header_h(MenuLayer *m, uint16_t section, void *ctx) {
+                                   ^
+src/c/ui/menu.c:33:63: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'header_h' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static int16_t header_h(MenuLayer *m, uint16_t section, void *ctx) {
+                                                              ^
+src/c/ui/menu.c:229:26: note: You might need to cast the function pointer here
+    .get_header_height = header_h,
+                         ^
+src/c/ui/menu.c:33:63: note: Parameter 'ctx' can be declared as pointer to const
+static int16_t header_h(MenuLayer *m, uint16_t section, void *ctx) {
+                                                              ^
+src/c/ui/menu.c:37:34: style: Parameter 'm' can be declared as pointer to const. However it seems that 'cell_h' is a callback function, if 'm' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static int16_t cell_h(MenuLayer *m, MenuIndex *idx, void *ctx) {
+                                 ^
+src/c/ui/menu.c:230:24: note: You might need to cast the function pointer here
+    .get_cell_height = cell_h,
+                       ^
+src/c/ui/menu.c:37:34: note: Parameter 'm' can be declared as pointer to const
+static int16_t cell_h(MenuLayer *m, MenuIndex *idx, void *ctx) {
+                                 ^
+src/c/ui/menu.c:46:33: style: Parameter 'm' can be declared as pointer to const. However it seems that 'sep_h' is a callback function, if 'm' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static int16_t sep_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return 0; }
+                                ^
+src/c/ui/menu.c:231:29: note: You might need to cast the function pointer here
+    .get_separator_height = sep_h,
+                            ^
+src/c/ui/menu.c:46:33: note: Parameter 'm' can be declared as pointer to const
+static int16_t sep_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return 0; }
+                                ^
+src/c/ui/menu.c:46:47: style: Parameter 'idx' can be declared as pointer to const. However it seems that 'sep_h' is a callback function, if 'idx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static int16_t sep_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return 0; }
+                                              ^
+src/c/ui/menu.c:231:29: note: You might need to cast the function pointer here
+    .get_separator_height = sep_h,
+                            ^
+src/c/ui/menu.c:46:47: note: Parameter 'idx' can be declared as pointer to const
+static int16_t sep_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return 0; }
+                                              ^
+src/c/ui/menu.c:46:58: style: Parameter 'ctx' can be declared as pointer to const. However it seems that 'sep_h' is a callback function, if 'ctx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static int16_t sep_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return 0; }
+                                                         ^
+src/c/ui/menu.c:231:29: note: You might need to cast the function pointer here
+    .get_separator_height = sep_h,
+                            ^
+src/c/ui/menu.c:46:58: note: Parameter 'ctx' can be declared as pointer to const
+static int16_t sep_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return 0; }
+                                                         ^
+src/c/ui/menu.c:55:33: style: Parameter 'idx' can be declared as pointer to const [constParameterPointer]
+static void row_text(MenuIndex *idx, const char **title, const char **sub, int *toggle) {
+                                ^
+src/c/ui/menu.c:111:20: style: Variable 't' can be declared as pointer to const [constVariablePointer]
+        struct tm *t = localtime(&s_test_at);
+                   ^
+src/c/ui/menu.c:124:20: style: Variable 't' can be declared as pointer to const [constVariablePointer]
+        struct tm *t = localtime(&s_last_at);
+                   ^
+src/c/ui/menu.c:178:45: style: Parameter 'idx' can be declared as pointer to const. However it seems that 'select' is a callback function, if 'idx' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void select(MenuLayer *m, MenuIndex *idx, void *ctx) {
+                                            ^
+src/c/ui/menu.c:234:21: note: You might need to cast the function pointer here
+    .select_click = select,
+                    ^
+src/c/ui/menu.c:178:45: note: Parameter 'idx' can be declared as pointer to const
+static void select(MenuLayer *m, MenuIndex *idx, void *ctx) {
+                                            ^
+src/c/ui/pages.c:202:8: style: Variable 's' can be declared as const array [constVariable]
+  char s[2] = { ui_day_letter(di), 0 };
+       ^
+src/c/ui/saving.c:37:27: style: Parameter 'layer' can be declared as pointer to const. However it seems that 'update' is a callback function, if 'layer' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void update(Layer *layer, GContext *ctx) {
+                          ^
+src/c/ui/saving.c:62:34: note: You might need to cast the function pointer here
+  layer_set_update_proc(s_layer, update);
+                                 ^
+src/c/ui/saving.c:37:27: note: Parameter 'layer' can be declared as pointer to const
+static void update(Layer *layer, GContext *ctx) {
+                          ^
+src/c/ui/saving.c:54:26: style: Parameter 'w' can be declared as pointer to const. However it seems that 'load' is a callback function, if 'w' is declared with const you might also need to cast function pointer(s). [constParameterCallback]
+static void load(Window *w) {
+                         ^
+src/c/ui/saving.c:76:63: note: You might need to cast the function pointer here
+  window_set_window_handlers(s_win, (WindowHandlers){ .load = load, .unload = unload });
+                                                              ^
+src/c/ui/saving.c:54:26: note: Parameter 'w' can be declared as pointer to const
+static void load(Window *w) {
+                         ^
+# phone: n/a (JS)

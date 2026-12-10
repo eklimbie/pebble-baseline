@@ -1,0 +1,325 @@
+[16:43:34] ocess_manager.c:497> Heap Usage for App <Joie de vi: Total Size <72616B> Used <52756B> Still allocated <88B>
+[16:43:35] draw.c:44> text size 2: Large
+[16:43:35] prof.c:95> HEAP low 57312 at model
+[16:43:35] essage_outbox.c:71> app_message_open() called with app_message_outbox_size_maximum().
+[16:43:35] essage_outbox.c:72> This consumes 8200 bytes of heap memory, potentially more in the future!
+[16:43:35] prof.c:95> HEAP low 47968 at home
+[16:43:35] wake.c:46> wake: next at 04:00, in 676 min
+[16:43:35] prof.c:95> HEAP low 24356 at builder alloc
+[16:43:35] prof.c:95> HEAP low 21472 at watch src
+[16:43:35] main.c:137> prof init: 7 ms: ui 0 set 1 sync 2 win 1 wake 1 build 2
+[16:43:35] prof.c:72> prof init: persist 15 rd 1 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[16:43:35] prof.c:76> prof init: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 1 0 ms
+[16:43:35] prof.c:81> prof init: rd by ms 0:14 1:1 2-3:0 4-7:0 8-31:0 32+:0
+[16:43:35] prof.c:84> prof init: slow rd 11000000 1@1 00000000 0@0 00000000 0@0
+[16:43:35] home.c:159> prof first frame: 9 ms (loading)
+[16:43:35] pkjs> sync: ready; 100 days stored, cursor 2534
+[16:43:35] source_watch.c:57> prof minute history: 4 rec from 16:40 in 0 ms @36
+[16:43:35] prof.c:95> HEAP low 19500 at build tick
+[16:43:35] model.c:537> plan: first 2436, source from 2534, derive from 2528; 2 source days, 1 minute values wr
+[16:43:35] model.c:542> prof ready: at 40 ms; days+zones 1 ms, prune 0 ms, state 0 ms
+[16:43:35] prof.c:72> prof build: persist 17 rd 2 ms, 23 absent 4 ms, 4 wr 1 ms, 0 del 0 ms
+[16:43:35] prof.c:76> prof build: health min 1 calls 4 rec 0 ms, ses 2 0 ms, sum 2 0 ms
+[16:43:35] prof.c:81> prof build: rd by ms 0:15 1:2 2-3:0 4-7:0 8-31:0 32+:0
+[16:43:35] prof.c:84> prof build: slow rd 0409df00 1@28 0109e717 1@35 00000000 0@0
+[16:43:35] sync.c:289> sync: phone ready (protocol 2)
+[16:43:35] model.c:504> prof timelines: done at 77 ms
+[16:43:35] prof.c:72> prof timelines: persist 0 rd 0 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[16:43:35] prof.c:76> prof timelines: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[16:43:35] model.c:570> 12-03 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:43:35] model.c:575> 12-03 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:43:35] model.c:570> 12-04 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:43:35] model.c:575> 12-04 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:43:35] model.c:570> 12-05 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:43:35] model.c:575> 12-05 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:43:35] model.c:570> 12-06 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:43:35] model.c:575> 12-06 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:43:35] model.c:570> 12-07 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:43:35] model.c:575> 12-07 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:43:35] model.c:570> 12-08 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:43:35] model.c:575> 12-08 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:43:35] model.c:570> 12-09 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:43:35] model.c:575> 12-09 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:43:35] model.c:570> 12-10 fl 20 steps 0 worn 4 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:43:35] model.c:575> 12-10 wear: 0 min with HR, 3 min no movement, longest 3 min
+[16:43:35] model.c:579> built 100 days (source 2) in 34 ms; heap free 45996
+[16:43:35] model.c:581> steps 0 ok 0, 0/0 in zone 0-0, trend 0
+[16:43:35] model.c:584> sleep 0 min (bed 0) ok 0, sri 0 band 0, spread 0, trend 0
+[16:43:35] model.c:587> rhr 0 ok 0, range 0-0 ok 0, trend 0; still x10 0 ok 0 trend 0
+[16:43:35] sync.c:215> sync: start; outbox 8200 B, heap free 37840
+[16:43:35] sync.c:255> sync: the phone has days before 2534
+[16:43:35] pkjs> sync: done in 141 ms: 2 days, 1 bitmaps, 0 session days, 1 minute blocks; 31964 characters stored
+[16:43:35] sync.c:267> sync: done; 5 messages, 715 B in 142 ms: 2 days, 1 bitmaps, 0 session days, 1 minute bl
+[16:43:35] prof.c:72> prof sync: persist 6 rd 1 ms, 23 absent 6 ms, 1 wr 0 ms, 0 del 0 ms
+[16:43:35] prof.c:76> prof sync: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[16:43:35] prof.c:81> prof sync: rd by ms 0:5 1:1 2-3:0 4-7:0 8-31:0 32+:0
+[16:43:35] prof.c:84> prof sync: slow rd 0309e000 1@133 00000000 0@0 00000000 0@0
+[16:44:03] wake.c:55> wake: test wakeup in 90 s (id 1796917227)
+[16:44:06] ocess_manager.c:497> Heap Usage for App <Joie de vi: Total Size <72256B> Used <52756B> Still allocated <88B>
+[16:45:33] draw.c:44> text size 2: Large
+[16:45:33] prof.c:95> HEAP low 57312 at model
+[16:45:33] essage_outbox.c:71> app_message_open() called with app_message_outbox_size_maximum().
+[16:45:33] essage_outbox.c:72> This consumes 8200 bytes of heap memory, potentially more in the future!
+[16:45:33] main.c:125> wakeup run: cookie 2
+[16:45:33] prof.c:95> HEAP low 48600 at saving
+[16:45:33] wake.c:46> wake: next at 04:00, in 674 min
+[16:45:33] prof.c:95> HEAP low 24988 at builder alloc
+[16:45:33] prof.c:95> HEAP low 22104 at watch src
+[16:45:33] main.c:137> prof init: 9 ms: ui 1 set 1 sync 1 win 3 wake 1 build 2
+[16:45:33] prof.c:72> prof init: persist 15 rd 0 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[16:45:33] prof.c:76> prof init: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 1 1 ms
+[16:45:33] prof.c:81> prof init: rd by ms 0:15 1:0 2-3:0 4-7:0 8-31:0 32+:0
+[16:45:33] prof.c:84> prof init: slow rd 00000000 0@0 00000000 0@0 00000000 0@0
+[16:45:33] pkjs> sync: ready; 100 days stored, cursor 2534
+[16:45:33] source_watch.c:57> prof minute history: 6 rec from 16:40 in 1 ms @34
+[16:45:33] prof.c:95> HEAP low 20132 at build tick
+[16:45:33] model.c:537> plan: first 2436, source from 2534, derive from 2528; 2 source days, 1 minute values wr
+[16:45:33] model.c:542> prof ready: at 38 ms; days+zones 0 ms, prune 0 ms, state 0 ms
+[16:45:33] prof.c:72> prof build: persist 17 rd 1 ms, 23 absent 5 ms, 4 wr 0 ms, 0 del 0 ms
+[16:45:33] prof.c:76> prof build: health min 1 calls 6 rec 1 ms, ses 2 0 ms, sum 2 0 ms
+[16:45:33] prof.c:81> prof build: rd by ms 0:16 1:1 2-3:0 4-7:0 8-31:0 32+:0
+[16:45:33] prof.c:84> prof build: slow rd 0409df01 1@27 00000000 0@0 00000000 0@0
+[16:45:33] model.c:570> 12-03 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:45:33] model.c:570> 12-04 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:45:33] model.c:570> 12-05 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:45:33] model.c:570> 12-06 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:45:33] model.c:570> 12-07 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:45:33] model.c:570> 12-08 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:45:33] model.c:570> 12-09 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:45:33] model.c:575> 12-09 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:45:33] model.c:570> 12-10 fl 20 steps 0 worn 6 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:45:33] model.c:575> 12-10 wear: 0 min with HR, 5 min no movement, longest 5 min
+[16:45:33] model.c:579> built 100 days (source 2) in 29 ms; heap free 46628
+[16:45:33] model.c:581> steps 0 ok 0, 0/0 in zone 0-0, trend 0
+[16:45:33] model.c:584> sleep 0 min (bed 0) ok 0, sri 0 band 0, spread 0, trend 0
+[16:45:33] model.c:587> rhr 0 ok 0, range 0-0 ok 0, trend 0; still x10 0 ok 0 trend 0
+[16:45:33] sync.c:289> sync: phone ready (protocol 2)
+[16:45:33] sync.c:215> sync: start; outbox 8200 B, heap free 38472
+[16:45:33] sync.c:255> sync: the phone has days before 2534
+[16:45:33] pkjs> sync: done in 141 ms: 2 days, 1 bitmaps, 0 session days, 1 minute blocks; 31964 characters stored
+[16:45:33] sync.c:267> sync: done; 5 messages, 715 B in 175 ms: 2 days, 1 bitmaps, 0 session days, 1 minute bl
+[16:45:33] prof.c:72> prof sync: persist 7 rd 1 ms, 23 absent 5 ms, 1 wr 1 ms, 0 del 0 ms
+[16:45:33] prof.c:76> prof sync: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[16:45:33] prof.c:81> prof sync: rd by ms 0:6 1:1 2-3:0 4-7:0 8-31:0 32+:0
+[16:45:33] prof.c:84> prof sync: slow rd 0309e000 1@119 00000000 0@0 00000000 0@0
+[16:45:33] wake.c:77> wakeup run: sent to phone after 0 s (test)
+[16:45:33] ocess_manager.c:497> Heap Usage for App <Joie de vi: Total Size <72256B> Used <52124B> Still allocated <0B>
+[16:45:59] draw.c:44> text size 2: Large
+[16:45:59] prof.c:95> HEAP low 57312 at model
+[16:45:59] essage_outbox.c:71> app_message_open() called with app_message_outbox_size_maximum().
+[16:45:59] essage_outbox.c:72> This consumes 8200 bytes of heap memory, potentially more in the future!
+[16:45:59] prof.c:95> HEAP low 47968 at home
+[16:45:59] wake.c:46> wake: next at 04:00, in 674 min
+[16:45:59] prof.c:95> HEAP low 24356 at builder alloc
+[16:45:59] prof.c:95> HEAP low 21472 at watch src
+[16:45:59] main.c:137> prof init: 10 ms: ui 1 set 2 sync 1 win 2 wake 1 build 3
+[16:45:59] prof.c:72> prof init: persist 15 rd 1 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[16:45:59] prof.c:76> prof init: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 1 0 ms
+[16:45:59] prof.c:81> prof init: rd by ms 0:14 1:1 2-3:0 4-7:0 8-31:0 32+:0
+[16:45:59] prof.c:84> prof init: slow rd 03098000 1@9 00000000 0@0 00000000 0@0
+[16:45:59] home.c:159> prof first frame: 12 ms (loading)
+[16:45:59] pkjs> sync: ready; 100 days stored, cursor 2534
+[16:45:59] source_watch.c:57> prof minute history: 6 rec from 16:40 in 0 ms @40
+[16:45:59] prof.c:95> HEAP low 19500 at build tick
+[16:45:59] model.c:537> plan: first 2436, source from 2534, derive from 2528; 2 source days, 0 minute values wr
+[16:45:59] model.c:542> prof ready: at 43 ms; days+zones 0 ms, prune 0 ms, state 0 ms
+[16:45:59] prof.c:72> prof build: persist 17 rd 0 ms, 23 absent 5 ms, 1 wr 0 ms, 0 del 0 ms
+[16:45:59] prof.c:76> prof build: health min 1 calls 6 rec 0 ms, ses 2 0 ms, sum 2 0 ms
+[16:45:59] prof.c:81> prof build: rd by ms 0:17 1:0 2-3:0 4-7:0 8-31:0 32+:0
+[16:45:59] prof.c:84> prof build: slow rd 00000000 0@0 00000000 0@0 00000000 0@0
+[16:45:59] sync.c:289> sync: phone ready (protocol 2)
+[16:45:59] model.c:504> prof timelines: done at 80 ms
+[16:45:59] prof.c:72> prof timelines: persist 0 rd 0 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[16:45:59] prof.c:76> prof timelines: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[16:45:59] model.c:570> 12-03 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:45:59] model.c:575> 12-03 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:45:59] model.c:570> 12-04 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:45:59] model.c:575> 12-04 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:45:59] model.c:570> 12-05 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:45:59] model.c:575> 12-05 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:45:59] model.c:570> 12-06 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:45:59] model.c:575> 12-06 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:45:59] model.c:570> 12-07 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:45:59] model.c:575> 12-07 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:45:59] model.c:570> 12-08 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:45:59] model.c:575> 12-08 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:45:59] model.c:570> 12-09 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:45:59] model.c:575> 12-09 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:45:59] model.c:570> 12-10 fl 20 steps 0 worn 6 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:45:59] model.c:575> 12-10 wear: 0 min with HR, 5 min no movement, longest 5 min
+[16:45:59] model.c:579> built 100 days (source 2) in 35 ms; heap free 45996
+[16:45:59] model.c:581> steps 0 ok 0, 0/0 in zone 0-0, trend 0
+[16:45:59] model.c:584> sleep 0 min (bed 0) ok 0, sri 0 band 0, spread 0, trend 0
+[16:45:59] model.c:587> rhr 0 ok 0, range 0-0 ok 0, trend 0; still x10 0 ok 0 trend 0
+[16:45:59] sync.c:215> sync: start; outbox 8200 B, heap free 37840
+[16:45:59] sync.c:255> sync: the phone has days before 2534
+[16:45:59] pkjs> sync: done in 142 ms: 2 days, 1 bitmaps, 0 session days, 1 minute blocks; 31964 characters stored
+[16:45:59] sync.c:267> sync: done; 5 messages, 715 B in 143 ms: 2 days, 1 bitmaps, 0 session days, 1 minute bl
+[16:45:59] prof.c:72> prof sync: persist 6 rd 1 ms, 23 absent 13 ms, 1 wr 0 ms, 0 del 0 ms
+[16:45:59] prof.c:76> prof sync: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[16:45:59] prof.c:81> prof sync: rd by ms 0:5 1:1 2-3:0 4-7:0 8-31:0 32+:0
+[16:45:59] prof.c:84> prof sync: slow rd 0109e717 1@235 00000000 0@0 00000000 0@0
+[16:46:03] ocess_manager.c:497> Heap Usage for App <Joie de vi: Total Size <72256B> Used <52756B> Still allocated <88B>
+[16:46:16] draw.c:44> text size 2: Large
+[16:46:16] prof.c:95> HEAP low 57256 at model
+[16:46:16] essage_outbox.c:71> app_message_open() called with app_message_outbox_size_maximum().
+[16:46:16] essage_outbox.c:72> This consumes 8200 bytes of heap memory, potentially more in the future!
+[16:46:16] prof.c:95> HEAP low 47912 at home
+[16:46:16] wake.c:46> wake: next at 04:00, in 673 min
+[16:46:16] prof.c:95> HEAP low 24300 at builder alloc
+[16:46:16] prof.c:95> HEAP low 21416 at watch src
+[16:46:16] main.c:137> prof init: 9 ms: ui 1 set 1 sync 1 win 1 wake 2 build 3
+[16:46:16] prof.c:72> prof init: persist 15 rd 0 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[16:46:16] prof.c:76> prof init: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 1 1 ms
+[16:46:16] prof.c:81> prof init: rd by ms 0:15 1:0 2-3:0 4-7:0 8-31:0 32+:0
+[16:46:16] prof.c:84> prof init: slow rd 00000000 0@0 00000000 0@0 00000000 0@0
+[16:46:16] home.c:160> prof first frame: 12 ms (loading)
+[16:46:16] pkjs> sync: ready; 100 days stored, cursor 2534
+[16:46:16] source_watch.c:57> prof minute history: 7 rec from 16:40 in 1 ms @39
+[16:46:16] prof.c:95> HEAP low 19444 at build tick
+[16:46:16] model.c:537> plan: first 2436, source from 2534, derive from 2528; 2 source days, 1 minute values wr
+[16:46:16] model.c:542> prof ready: at 43 ms; days+zones 0 ms, prune 0 ms, state 0 ms
+[16:46:16] prof.c:72> prof build: persist 17 rd 1 ms, 23 absent 5 ms, 4 wr 0 ms, 0 del 0 ms
+[16:46:16] prof.c:76> prof build: health min 1 calls 7 rec 1 ms, ses 2 0 ms, sum 2 0 ms
+[16:46:16] prof.c:81> prof build: rd by ms 0:16 1:1 2-3:0 4-7:0 8-31:0 32+:0
+[16:46:16] prof.c:84> prof build: slow rd 0409df00 1@31 00000000 0@0 00000000 0@0
+[16:46:16] sync.c:289> sync: phone ready (protocol 2)
+[16:46:16] model.c:504> prof timelines: done at 80 ms
+[16:46:16] prof.c:72> prof timelines: persist 0 rd 0 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[16:46:16] prof.c:76> prof timelines: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[16:46:16] model.c:570> 12-03 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:46:16] model.c:575> 12-03 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:46:16] model.c:570> 12-04 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:46:16] model.c:575> 12-04 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:46:16] model.c:570> 12-05 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:46:16] model.c:575> 12-05 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:46:16] model.c:570> 12-06 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:46:16] model.c:575> 12-06 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:46:16] model.c:570> 12-07 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:46:16] model.c:575> 12-07 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:46:16] model.c:570> 12-08 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:46:16] model.c:575> 12-08 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:46:16] model.c:570> 12-09 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:46:16] model.c:575> 12-09 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:46:16] model.c:570> 12-10 fl 20 steps 0 worn 7 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:46:16] model.c:575> 12-10 wear: 0 min with HR, 6 min no movement, longest 6 min
+[16:46:16] model.c:579> built 100 days (source 2) in 35 ms; heap free 45940
+[16:46:16] model.c:581> steps 0 ok 0, 0/0 in zone 0-0, trend 0
+[16:46:16] model.c:584> sleep 0 min (bed 0) ok 0, sri 0 band 0, spread 0, trend 0
+[16:46:16] model.c:587> rhr 0 ok 0, range 0-0 ok 0, trend 0; still x10 0 ok 0 trend 0
+[16:46:16] sync.c:215> sync: start; outbox 8200 B, heap free 37784
+[16:46:16] sync.c:255> sync: the phone has days before 2534
+[16:46:17] pkjs> sync: done in 142 ms: 2 days, 1 bitmaps, 0 session days, 1 minute blocks; 31964 characters stored
+[16:46:17] sync.c:267> sync: done; 5 messages, 715 B in 1144 ms: 2 days, 1 bitmaps, 0 session days, 1 minute b
+[16:46:17] prof.c:72> prof sync: persist 6 rd 1 ms, 23 absent 6 ms, 1 wr 1 ms, 0 del 0 ms
+[16:46:17] prof.c:76> prof sync: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[16:46:17] prof.c:81> prof sync: rd by ms 0:5 1:1 2-3:0 4-7:0 8-31:0 32+:0
+[16:46:17] prof.c:84> prof sync: slow rd 0309e000 1@136 00000000 0@0 00000000 0@0
+[16:46:21] ocess_manager.c:497> Heap Usage for App <Joie de vi: Total Size <72200B> Used <52756B> Still allocated <0B>
+[16:46:36] draw.c:44> text size 2: Large
+[16:46:36] prof.c:95> HEAP low 57256 at model
+[16:46:36] essage_outbox.c:71> app_message_open() called with app_message_outbox_size_maximum().
+[16:46:36] essage_outbox.c:72> This consumes 8200 bytes of heap memory, potentially more in the future!
+[16:46:36] prof.c:95> HEAP low 47912 at home
+[16:46:36] wake.c:46> wake: next at 04:00, in 673 min
+[16:46:36] prof.c:95> HEAP low 24300 at builder alloc
+[16:46:36] prof.c:95> HEAP low 21416 at watch src
+[16:46:36] main.c:137> prof init: 7 ms: ui 0 set 1 sync 2 win 1 wake 1 build 2
+[16:46:36] prof.c:72> prof init: persist 15 rd 1 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[16:46:36] prof.c:76> prof init: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 1 0 ms
+[16:46:36] prof.c:81> prof init: rd by ms 0:14 1:1 2-3:0 4-7:0 8-31:0 32+:0
+[16:46:36] prof.c:84> prof init: slow rd 11000000 1@1 00000000 0@0 00000000 0@0
+[16:46:36] home.c:160> prof first frame: 9 ms (loading)
+[16:46:36] pkjs> sync: ready; 100 days stored, cursor 2534
+[16:46:36] source_watch.c:57> prof minute history: 7 rec from 16:40 in 1 ms @36
+[16:46:36] prof.c:95> HEAP low 19444 at build tick
+[16:46:36] model.c:537> plan: first 2436, source from 2534, derive from 2528; 2 source days, 0 minute values wr
+[16:46:36] model.c:542> prof ready: at 39 ms; days+zones 0 ms, prune 0 ms, state 1 ms
+[16:46:36] prof.c:72> prof build: persist 17 rd 0 ms, 23 absent 5 ms, 1 wr 1 ms, 0 del 0 ms
+[16:46:36] prof.c:76> prof build: health min 1 calls 7 rec 1 ms, ses 2 0 ms, sum 2 1 ms
+[16:46:36] prof.c:81> prof build: rd by ms 0:17 1:0 2-3:0 4-7:0 8-31:0 32+:0
+[16:46:36] prof.c:84> prof build: slow rd 00000000 0@0 00000000 0@0 00000000 0@0
+[16:46:36] sync.c:289> sync: phone ready (protocol 2)
+[16:46:36] model.c:504> prof timelines: done at 77 ms
+[16:46:36] prof.c:72> prof timelines: persist 0 rd 0 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[16:46:36] prof.c:76> prof timelines: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[16:46:36] model.c:570> 12-03 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:46:36] model.c:575> 12-03 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:46:36] model.c:570> 12-04 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:46:36] model.c:575> 12-04 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:46:36] model.c:570> 12-05 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:46:36] model.c:575> 12-05 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:46:36] model.c:570> 12-06 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:46:36] model.c:575> 12-06 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:46:36] model.c:570> 12-07 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:46:36] model.c:575> 12-07 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:46:36] model.c:570> 12-08 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:46:36] model.c:575> 12-08 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:46:36] model.c:570> 12-09 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:46:36] model.c:575> 12-09 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:46:36] model.c:570> 12-10 fl 20 steps 0 worn 7 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:46:36] model.c:575> 12-10 wear: 0 min with HR, 6 min no movement, longest 6 min
+[16:46:36] model.c:579> built 100 days (source 2) in 34 ms; heap free 45940
+[16:46:36] model.c:581> steps 0 ok 0, 0/0 in zone 0-0, trend 0
+[16:46:36] model.c:584> sleep 0 min (bed 0) ok 0, sri 0 band 0, spread 0, trend 0
+[16:46:36] model.c:587> rhr 0 ok 0, range 0-0 ok 0, trend 0; still x10 0 ok 0 trend 0
+[16:46:36] sync.c:215> sync: start; outbox 8200 B, heap free 37784
+[16:46:36] sync.c:255> sync: the phone has days before 2534
+[16:46:36] pkjs> sync: done in 141 ms: 2 days, 1 bitmaps, 0 session days, 1 minute blocks; 31964 characters stored
+[16:46:36] sync.c:267> sync: done; 5 messages, 715 B in 143 ms: 2 days, 1 bitmaps, 0 session days, 1 minute bl
+[16:46:36] prof.c:72> prof sync: persist 6 rd 2 ms, 23 absent 5 ms, 1 wr 0 ms, 0 del 0 ms
+[16:46:36] prof.c:76> prof sync: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[16:46:36] prof.c:81> prof sync: rd by ms 0:4 1:2 2-3:0 4-7:0 8-31:0 32+:0
+[16:46:36] prof.c:84> prof sync: slow rd 0309e000 1@132 0109e717 1@230 00000000 0@0
+[16:46:45] model.c:675> data source changed: clearing the store (100 days left)
+[16:46:45] model.c:440> store cleared
+[16:46:45] prof.c:95> HEAP low 18376 at demo src
+[16:46:50] model.c:537> plan: first 2436, source from 2436, derive from 2436; 100 source days, 1564 minute valu
+[16:46:50] model.c:542> prof ready: at 14293 ms; days+zones 56 ms, prune 83 ms, state 8 ms
+[16:46:50] prof.c:72> prof build: persist 0 rd 0 ms, 0 absent 0 ms, 1732 wr 8229 ms, 129 del 125 ms
+[16:46:50] prof.c:76> prof build: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[16:46:50] model.c:570> 12-03 fl 0f steps 8992 worn 1428 | sleep -6..429 435 min | rhr 56/142 | still 1
+[16:46:50] model.c:575> 12-03 wear: 265 min with HR, 32 min no movement, longest 1 min
+[16:46:50] model.c:570> 12-04 fl 0f steps 6355 worn 1428 | sleep -77..390 467 min | rhr 57/153 | still 1
+[16:46:50] model.c:575> 12-04 wear: 227 min with HR, 27 min no movement, longest 1 min
+[16:46:50] model.c:570> 12-05 fl 0f steps 9110 worn 1440 | sleep 79..472 393 min | rhr 53/143 | still 0
+[16:46:50] model.c:575> 12-05 wear: 247 min with HR, 16 min no movement, longest 1 min
+[16:46:50] model.c:570> 12-06 fl 0f steps 6596 worn 1440 | sleep -2..476 459 min | rhr 53/159 | still 0
+[16:46:50] model.c:575> 12-06 wear: 279 min with HR, 32 min no movement, longest 2 min
+[16:46:50] model.c:570> 12-07 fl 0f steps 8139 worn 1348 | sleep -72..386 458 min | rhr 51/152 | still 1
+[16:46:50] model.c:575> 12-07 wear: 228 min with HR, 33 min no movement, longest 2 min
+[16:46:50] model.c:570> 12-08 fl 0f steps 9703 worn 1428 | sleep -49..415 464 min | rhr 55/154 | still 1
+[16:46:50] model.c:575> 12-08 wear: 257 min with HR, 47 min no movement, longest 2 min
+[16:46:50] model.c:570> 12-09 fl 0f steps 10014 worn 1428 | sleep -75..400 475 min | rhr 54/152 | still 0
+[16:46:50] model.c:575> 12-09 wear: 231 min with HR, 40 min no movement, longest 2 min
+[16:46:50] model.c:570> 12-10 fl 2e steps 3222 worn 648 | sleep -1..408 391 min | rhr 52/141 | still 0
+[16:46:50] model.c:575> 12-10 wear: 165 min with HR, 23 min no movement, longest 2 min
+[16:46:50] model.c:579> built 100 days (source 0) in 4802 ms; heap free 45024
+[16:46:50] model.c:581> steps 8416 ok 1, 5/7 in zone 8500-9500, trend 1
+[16:46:50] model.c:584> sleep 444 min (bed 449) ok 1, sri 84 band 3, spread 35, trend 1
+[16:46:50] model.c:587> rhr 53 ok 1, range 51-56 ok 1, trend 1; still x10 6 ok 1 trend 2
+[16:46:54] pages.c:705> page steps week: header 28, text 52, chart 104 (min 70)
+[16:46:54] pages.c:705> page steps 12 weeks: header 28, text 24, chart 132 (min 60)
+[16:46:54] pages.c:721> detail 0: 4 pages
+[16:46:54] detail.c:37> detail: page 1 of 4
+[16:46:57] detail.c:37> detail: page 2 of 4
+[16:46:57] detail.c:37> detail: page 3 of 4
+[16:46:57] detail.c:37> detail: page 4 of 4
+[16:47:03] pages.c:705> page sleep week: header 28, text 52, chart 104 (min 84)
+[16:47:03] pages.c:705> page sleep 12 weeks: header 28, text 96, chart 60 (min 60)
+[16:47:03] pages.c:721> detail 1: 4 pages
+[16:47:03] detail.c:37> detail: page 1 of 4
+[16:47:05] detail.c:37> detail: page 2 of 4
+[16:47:06] detail.c:37> detail: page 3 of 4
+[16:47:06] detail.c:37> detail: page 4 of 4
+[16:47:12] pages.c:705> page resting HR: header 28, text 52, chart 104 (min 60)
+[16:47:12] pages.c:721> detail 2: 2 pages
+[16:47:12] detail.c:37> detail: page 1 of 2
+[16:47:14] detail.c:37> detail: page 2 of 2
+[16:47:21] pages.c:705> page still today: header 28, text 52, chart 124 (min 123)
+[16:47:21] pages.c:705> page still week: header 28, text 35, chart 121 (min 98)
+[16:47:21] pages.c:721> detail 3: 3 pages
+[16:47:21] detail.c:37> detail: page 1 of 3
+[16:47:23] detail.c:37> detail: page 2 of 3
+[16:47:23] detail.c:37> detail: page 3 of 3
+[16:47:29] ocess_manager.c:497> Heap Usage for App <Joie de vi: Total Size <72200B> Used <53824B> Still allocated <0B>

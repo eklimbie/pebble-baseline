@@ -1,0 +1,22 @@
+make: Entering directory '/home/ewout/src/pebble-joie-de-vivre/test'
+cc -std=c11 -Wall -Wextra -Werror -O1 -g -I../src/c ../src/c/derive.c ../src/c/text.c test_derive.c -o build/test_derive
+cc -std=c11 -Wall -Wextra -Werror -O1 -g -I../src/c ../src/c/store.c ../src/c/derive.c test_store.c -o build/test_store
+cc -std=c11 -Wall -Wextra -Werror -O1 -g -I../src/c ../src/c/sync_pack.c ../src/c/store.c ../src/c/derive.c test_sync.c -o build/test_sync
+./build/test_derive
+166 checks, 0 failures
+./build/test_store
+store: 197 checks, 0 failures
+./build/test_sync build/sync_dump.json
+  cap 8170:  42 messages (1 DAY, 2 BMP, 3 SES, 35 MIN), 0 AGAIN, max 56 reads, max 8012 B
+  cap  600: 567 messages (6 DAY, 24 BMP, 13 SES, 523 MIN), 0 AGAIN, max 12 reads, max 588 B
+  gap: 35 messages, 6 AGAIN, max 56 reads
+sync: 14551 checks, 0 failures
+python3 ../tools/make_plugin.py
+src/plugin/plugin.js up to date
+node test_pkjs.js build/sync_dump.json
+  full sync: 162 messages, 1270 keys, 423282 characters
+  archive parts at a 285,000-character limit: 10-25..10-31, 11-01..11-09, 11-10..11-18, 11-19..11-27, 11-28..11-30, 12-01..12-08
+pkjs: 215 checks, 0 failures
+python3 test_decode.py
+decode: 18 checks, 0 failures
+make: Leaving directory '/home/ewout/src/pebble-joie-de-vivre/test'

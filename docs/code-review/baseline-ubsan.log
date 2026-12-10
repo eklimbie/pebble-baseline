@@ -1,0 +1,20 @@
+# host tests with UBSan in trap mode (libubsan/libasan are not installed; ASan cannot run here)
+# gcc 16.2.1, flags: -std=c11 -Wall -Wextra -Werror -O1 -g -I../src/c -fsanitize=undefined -fsanitize-trap=all
+++ cc -std=c11 -Wall -Wextra -Werror -O1 -g -I../src/c -fsanitize=undefined -fsanitize-trap=all ../src/c/derive.c ../src/c/text.c test_derive.c -o <tmp>/test_derive
+++ <tmp>/test_derive
+166 checks, 0 failures
+++ echo 'exit 0'
+exit 0
+++ cc -std=c11 -Wall -Wextra -Werror -O1 -g -I../src/c -fsanitize=undefined -fsanitize-trap=all ../src/c/store.c ../src/c/derive.c test_store.c -o <tmp>/test_store
+++ <tmp>/test_store
+store: 197 checks, 0 failures
+++ echo 'exit 0'
+exit 0
+++ cc -std=c11 -Wall -Wextra -Werror -O1 -g -I../src/c -fsanitize=undefined -fsanitize-trap=all ../src/c/sync_pack.c ../src/c/store.c ../src/c/derive.c test_sync.c -o <tmp>/test_sync
+++ <tmp>/test_sync <tmp>/sync_dump.json
+  cap 8170:  42 messages (1 DAY, 2 BMP, 3 SES, 35 MIN), 0 AGAIN, max 56 reads, max 8012 B
+  cap  600: 567 messages (6 DAY, 24 BMP, 13 SES, 523 MIN), 0 AGAIN, max 12 reads, max 588 B
+  gap: 35 messages, 6 AGAIN, max 56 reads
+sync: 14551 checks, 0 failures
+++ echo 'exit 0'
+exit 0

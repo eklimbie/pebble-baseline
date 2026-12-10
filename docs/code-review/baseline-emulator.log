@@ -1,0 +1,70 @@
+[16:41:21] draw.c:44> text size 2: Large
+[16:41:21] essage_outbox.c:71> app_message_open() called with app_message_outbox_size_maximum().
+[16:41:21] essage_outbox.c:72> This consumes 8200 bytes of heap memory, potentially more in the future!
+[16:41:21] wake.c:46> wake: next at 04:00, in 678 min
+[16:41:21] main.c:137> prof init: 13 ms: ui 5 set 1 sync 1 win 3 wake 2 build 1
+[16:41:21] prof.c:72> prof init: persist 0 rd 0 ms, 2 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[16:41:21] prof.c:76> prof init: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 1 1 ms
+[16:41:21] home.c:158> prof first frame: 15 ms (loading)
+[16:41:21] source_watch.c:56> prof minute history: 2 rec from 16:40 in 1 ms @33
+[16:41:21] pkjs> sync: ready; 0 days stored, cursor 0
+[16:41:21] source_watch.c:56> prof minute history: 2 rec from 16:40 in 0 ms @41
+[16:41:21] sync.c:288> sync: phone ready (protocol 2)
+[16:41:21] source_watch.c:56> prof minute history: 2 rec from 16:40 in 1 ms @47
+[16:41:21] source_watch.c:56> prof minute history: 2 rec from 16:40 in 0 ms @53
+[16:41:22] model.c:535> plan: first 2436, source from 2436, derive from 2436; 100 source days, 1 minute values 
+[16:41:22] model.c:540> prof ready: at 686 ms; days+zones 10 ms, prune 0 ms, state 1 ms
+[16:41:22] prof.c:72> prof build: persist 0 rd 0 ms, 0 absent 0 ms, 75 wr 16 ms, 0 del 0 ms
+[16:41:22] prof.c:76> prof build: health min 100 calls 200 rec 33 ms, ses 100 10 ms, sum 100 1043 ms
+[16:41:22] model.c:568> 12-03 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:41:22] model.c:573> 12-03 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:41:22] model.c:568> 12-04 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:41:22] model.c:573> 12-04 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:41:22] model.c:568> 12-05 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:41:22] model.c:573> 12-05 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:41:22] model.c:568> 12-06 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:41:22] model.c:573> 12-06 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:41:22] model.c:568> 12-07 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:41:22] model.c:573> 12-07 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:41:22] model.c:568> 12-08 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:41:22] model.c:573> 12-08 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:41:22] model.c:568> 12-09 fl 00 steps 0 worn 0 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:41:22] model.c:573> 12-09 wear: 0 min with HR, 0 min no movement, longest 0 min
+[16:41:22] model.c:568> 12-10 fl 20 steps 0 worn 2 | sleep 0..0 0 min | rhr 0/0 | still 0
+[16:41:22] model.c:573> 12-10 wear: 0 min with HR, 1 min no movement, longest 1 min
+[16:41:22] model.c:577> built 100 days (source 2) in 671 ms; heap free 46356
+[16:41:22] model.c:579> steps 0 ok 0, 0/0 in zone 0-0, trend 0
+[16:41:22] model.c:582> sleep 0 min (bed 0) ok 0, sri 0 band 0, spread 0, trend 0
+[16:41:22] model.c:585> rhr 0 ok 0, range 0-0 ok 0, trend 0; still x10 0 ok 0 trend 0
+[16:41:22] sync.c:214> sync: start; outbox 8200 B, heap free 38200
+[16:41:22] sync.c:254> sync: the phone has days before 0
+[16:41:22] pkjs> sync: done in 140 ms: 100 days, 1 bitmaps, 0 session days, 1 minute blocks; 31979 characters stored
+[16:41:22] sync.c:266> sync: done; 5 messages, 3851 B in 142 ms: 100 days, 1 bitmaps, 0 session days, 1 minute
+[16:41:22] prof.c:72> prof sync: persist 74 rd 4 ms, 23 absent 4 ms, 1 wr 0 ms, 0 del 0 ms
+[16:41:22] prof.c:76> prof sync: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[16:41:22] prof.c:81> prof sync: rd by ms 0:70 1:4 2-3:0 4-7:0 8-31:0 32+:0
+[16:41:22] prof.c:84> prof sync: slow rd 03098000 1@735 0409d001 1@819 0409e200 1@820
+[16:41:56] pages.c:705> page steps week: header 28, text 52, chart 104 (min 70)
+[16:41:56] pages.c:705> page steps 12 weeks: header 28, text 24, chart 132 (min 60)
+[16:41:56] pages.c:721> detail 0: 4 pages
+[16:41:56] detail.c:36> detail: page 1 of 4
+[16:41:59] detail.c:36> detail: page 2 of 4
+[16:41:59] detail.c:36> detail: page 3 of 4
+[16:42:00] detail.c:36> detail: page 4 of 4
+[16:42:05] pages.c:705> page sleep week: header 28, text 52, chart 122 (min 84)
+[16:42:05] pages.c:705> page sleep 12 weeks: header 28, text 52, chart 104 (min 60)
+[16:42:05] pages.c:721> detail 1: 4 pages
+[16:42:05] detail.c:36> detail: page 1 of 4
+[16:42:09] detail.c:36> detail: page 2 of 4
+[16:42:09] detail.c:36> detail: page 3 of 4
+[16:42:09] detail.c:36> detail: page 4 of 4
+[16:42:15] pages.c:705> page resting HR: header 28, text 52, chart 104 (min 60)
+[16:42:15] pages.c:721> detail 2: 2 pages
+[16:42:15] detail.c:36> detail: page 1 of 2
+[16:42:18] detail.c:36> detail: page 2 of 2
+[16:42:25] pages.c:705> page still today: header 28, text 52, chart 124 (min 123)
+[16:42:25] pages.c:705> page still week: header 28, text 35, chart 121 (min 98)
+[16:42:25] pages.c:721> detail 3: 3 pages
+[16:42:25] detail.c:36> detail: page 1 of 3
+[16:42:28] detail.c:36> detail: page 2 of 3
+[16:42:28] detail.c:36> detail: page 3 of 3

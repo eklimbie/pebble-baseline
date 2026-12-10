@@ -1,0 +1,55 @@
+Setting top to                           : /home/ewout/src/pebble-joie-de-vivre 
+Setting out to                           : /home/ewout/src/pebble-joie-de-vivre/build 
+Checking for program 'webpack'           : /home/ewout/.local/share/pebble-sdk/SDKs/current/node_modules/.bin/webpack 
+Found Pebble SDK for emery in:           : /home/ewout/.local/share/pebble-sdk/SDKs/current/sdk-core/pebble/emery 
+Checking for program 'gcc, cc'           : /home/ewout/.local/share/pebble-sdk/SDKs/4.44/toolchain/arm-none-eabi/bin/arm-none-eabi-gcc 
+Checking for program 'ar'                : /home/ewout/.local/share/pebble-sdk/SDKs/4.44/toolchain/arm-none-eabi/bin/arm-none-eabi-ar 
+'configure' finished successfully (0.020s)
+Waf: Entering directory `/home/ewout/src/pebble-joie-de-vivre/build'
+[1/3] Creating message_key_json:  -> build/js/message_keys.json
+[2/3] Creating message_key_definitions:  -> build/src/message_keys.auto.c
+[3/3] Creating message_key_header:  -> build/include/message_keys.auto.h
+[ 4/35] Compiling emery | reso: resources/images/menu_icon.png -> build/emery/resources/images/menu_icon.png.IMAGE_MENU_ICON.reso
+[ 5/35] Creating emery | /home/ewout/src/pebble-joie-de-vivre/build/emery/appinfo.auto.c:  -> build/emery/appinfo.auto.c
+[ 6/35] Compiling emery | subst: ../../.local/share/pebble-sdk/SDKs/current/sdk-core/pebble/common/pebble_app.ld.template -> build/emery/pebble_app.ld.auto
+[ 7/35] Compiling emery | c: src/c/text.c -> build/src/c/text.c.9.o
+[ 8/35] Compiling emery | c: src/c/sync_pack.c -> build/src/c/sync_pack.c.9.o
+[ 9/35] Compiling emery | c: src/c/derive.c -> build/src/c/derive.c.9.o
+[10/35] Compiling emery | c: build/src/message_keys.auto.c -> build/src/message_keys.auto.c.9.o
+[11/35] Compiling emery | c: src/c/store.c -> build/src/c/store.c.9.o
+[12/35] Creating emery | /home/ewout/src/pebble-joie-de-vivre/build/appinfo.json:  -> build/appinfo.json
+[13/35] Compiling emery | resource_ball: build/emery/resources/images/menu_icon.png.IMAGE_MENU_ICON.reso -> build/emery/system_resources.resball
+[14/35] Compiling emery | generate_resource_id_definitions: build/emery/system_resources.resball -> build/emery/src/resource_ids.auto.c
+[15/35] Compiling emery | generate_pbpack: build/emery/system_resources.resball -> build/emery/app_resources.pbpack
+[16/35] Compiling emery | generate_resource_id_header: build/emery/system_resources.resball -> build/emery/src/resource_ids.auto.h
+[17/35] Compiling emery | c: build/emery/src/resource_ids.auto.c -> build/emery/src/resource_ids.auto.c.9.o
+[18/35] Compiling emery | c: src/c/model.c -> build/src/c/model.c.9.o
+[19/35] Compiling emery | c: src/c/sync.c -> build/src/c/sync.c.9.o
+[20/35] Compiling emery | c: src/c/source_demo.c -> build/src/c/source_demo.c.9.o
+[21/35] Compiling emery | c: src/c/ui/about.c -> build/src/c/ui/about.c.9.o
+[22/35] Compiling emery | c: src/c/source_watch.c -> build/src/c/source_watch.c.9.o
+[23/35] Compiling emery | c: src/c/store_pebble.c -> build/src/c/store_pebble.c.9.o
+[24/35] Compiling emery | c: src/c/ui/pages.c -> build/src/c/ui/pages.c.9.o
+[25/35] Compiling emery | c: src/c/ui/menu.c -> build/src/c/ui/menu.c.9.o
+[26/35] Compiling emery | c: src/c/ui/detail.c -> build/src/c/ui/detail.c.9.o
+[27/35] Compiling emery | c: src/c/wake.c -> build/src/c/wake.c.9.o
+[28/35] Compiling emery | c: build/emery/appinfo.auto.c -> build/emery/appinfo.auto.c.9.o
+[29/35] Compiling emery | c: src/c/ui/saving.c -> build/src/c/ui/saving.c.9.o
+[30/35] Compiling emery | c: src/c/ui/home.c -> build/src/c/ui/home.c.9.o
+[31/35] Compiling emery | c: src/c/main.c -> build/src/c/main.c.9.o
+[32/35] Compiling emery | c: src/c/ui/draw.c -> build/src/c/ui/draw.c.9.o
+[33/35] Compiling emery | c: src/c/prof.c -> build/src/c/prof.c.9.o
+[34/35] Linking emery | cprogram: build/src/c/derive.c.9.o build/src/c/main.c.9.o build/src/c/model.c.9.o build/src/c/prof.c.9.o build/src/c/source_demo.c.9.o build/src/c/source_watch.c.9.o build/src/c/store.c.9.o build/src/c/store_pebble.c.9.o build/src/c/sync.c.9.o build/src/c/sync_pack.c.9.o build/src/c/text.c.9.o build/src/c/ui/about.c.9.o build/src/c/ui/detail.c.9.o build/src/c/ui/draw.c.9.o build/src/c/ui/home.c.9.o build/src/c/ui/menu.c.9.o build/src/c/ui/pages.c.9.o build/src/c/ui/saving.c.9.o build/src/c/wake.c.9.o build/emery/appinfo.auto.c.9.o build/emery/src/resource_ids.auto.c.9.o build/src/message_keys.auto.c.9.o -> build/emery/pebble-app.elf
+[35/35] Processing emery | memory_usage_report: build/emery/pebble-app.elf build/emery/app_resources.pbpack
+-------------------------------------------------------
+EMERY APP MEMORY USAGE
+Total size of resources:        4278 bytes / 256.0KB
+Total footprint in RAM:         58449 bytes / 128.0KB
+Free RAM available (heap):      72623 bytes
+------------------------------------------------------- 
+[36/39] Compiling emery | /home/ewout/src/pebble-joie-de-vivre/build/emery/pebble-app.raw.bin: build/emery/pebble-app.elf -> build/emery/pebble-app.raw.bin
+[37/39] Processing merge_js: src/pkjs/export.js src/pkjs/index.js src/pkjs/settings_page.js -> build/pebble-js-app.js build/pebble-js-app.js.map
+[38/39] Processing emery | inject-metadata: build/emery/pebble-app.raw.bin build/emery/pebble-app.elf build/emery/app_resources.pbpack -> build/emery/pebble-app.bin
+[39/39] Compiling app_bundle: build/appinfo.json -> build/pebble-joie-de-vivre.pbw
+Waf: Leaving directory `/home/ewout/src/pebble-joie-de-vivre/build'
+'build' finished successfully (0.503s)
