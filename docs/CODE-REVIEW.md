@@ -219,6 +219,7 @@ Correct: `SETTINGS` checks the tuple type, length and every range before applyin
 - **Evidence:** a phone that sends a wrong cursor (a bug, or data restored from another watch) makes the watch believe the phone has minutes it never received; they go after 14 days.
 - **Fix:** a cursor after today is treated as 0 (send everything) and logged.
 - **Changes:** none with a correct phone script.
+- **As applied (group 4):** in `sync.c` (with the log line) and in `jdv_sync_begin`, which used to clamp such a cursor to today. One existing test pinned the old rule ("a cursor past today (clock went back) sends today"). It now expects everything (fixture 12, `test_bad_input`). Travel cannot trigger this: the cursor is yesterday, and a time-zone change moves the date back by one day at most. So only a clock fix of more than a day, a phone bug or restored data sends everything again.
 
 ### F-22 · Low · Tuple types are not checked, and an `ACK` without `Status` counts as OK
 - **Where:** `tuple_int` reads any tuple of length 1, 2 or 4 as an integer, whatever its type (`sync.c:104-113`); a missing `Status` defaults to `JDV_ACK_OK` (`sync.c:305`).
@@ -300,12 +301,14 @@ Finding: **F-33** (§4). Nothing else.
 - **Where:** `pack_days` reads DAY groups without counting them (`sync_pack.c:77-87`); `pack_bitmaps` counts 1 per day but reads 2 values (`sync_pack.c:95-97`). The tests report "max 56 reads".
 - **Fix:** count both against the budget.
 - **Changes:** messages may split at slightly different places; the records, their order and the protocol are unchanged.
+- **As applied (group 4):** DAY groups and both bitmap reads now count. A session day counts 2 when block 0 is full: block 1 is looked up at exactly 25 sessions too, which the old `n > 25` missed. With steps that cost 2, a pack can stop with 1 lookup left. The old "budget <= 0" check would then never fire, and `jdv_sync_next` would loop forever. So it now yields (`JDV_SYNC_AGAIN`) whenever it packed nothing and the command has more left. The tests now show at most 50 lookups per message (was 56), with the same message and AGAIN counts in every run. The dump the phone tests replay (162 messages) is byte-identical to the one before.
 
 ### F-21 · Low · `pack_days` would read `buf[-1]` with a buffer under 32 B
 - **Where:** `sync_pack.c:81-84`: when `max == 0`, `n == max` and `((JdvDay *)buf)[n − 1]` is read.
 - **Evidence:** the buffer is at least 2,000 B (`sync.c:326-331`), so it cannot happen today.
 - **Fix:** return 0 when `max == 0`.
 - **Changes:** none.
+- **As applied (group 4):** the guard sits at the top of `jdv_sync_next` instead: a buffer under `JDV_SYNC_MIN_CAP` (512 B) packs nothing and returns 0. With `max == 0` alone, the DAY command would never end. A buffer under 362 B could never hold a bitmap record either. Either way the packer would spin. Tested in fixture 12, along with a full sync at exactly 512 B.
 
 ### F-23 · Low · `META` reports app version 0.1 and a fixed 1 MB
 - **Where:** `APP_VERSION 0x0001` "0.1" (`sync.c:14`), while `package.json` says 0.2.0; `PERSIST_MAX` is a constant (`sync.c:13`), while §2 and §5 say to ask `persist_get_max_size()` (`pebble.h:3370`).

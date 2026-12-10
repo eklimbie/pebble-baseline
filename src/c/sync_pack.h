@@ -24,6 +24,7 @@ enum {
 enum { JDV_ACK_OK = 0, JDV_ACK_FULL = 1, JDV_ACK_ERROR = 2 };
 
 #define JDV_SYNC_AGAIN (-1)  // jdv_sync_next: nothing packed yet, call again
+#define JDV_SYNC_MIN_CAP 512  // smallest buffer that holds any record (a bitmap record is 362 B)
 #define JDV_SETTINGS_SIZE 7
 #define JDV_META_SIZE (18 + JDV_SETTINGS_SIZE)
 #define JDV_BMP_REC (2 + 2 * JDV_BMP_BYTES)
@@ -72,12 +73,14 @@ typedef struct {
 } JdvSyncIter;
 
 // Starts after the phone's cursor: every day >= from (from = 0: everything).
-// Sets hold to JDV_NO_DAY.
+// A cursor after today is not believed: from = 0 (F-15). Sets hold to
+// JDV_NO_DAY.
 void jdv_sync_begin(JdvSyncIter *it, uint16_t from, uint16_t today, uint32_t today_start);
 
-// Packs the next message into buf (at most cap bytes, cap >= 512) and returns
-// its command, 0 when finished, or JDV_SYNC_AGAIN when the lookup budget ran
-// out before anything was packed. Each call does at most ~50 store lookups.
+// Packs the next message into buf (at most cap bytes) and returns its
+// command, 0 when finished, or JDV_SYNC_AGAIN when the lookup budget ran out
+// before anything was packed. Each call does at most 50 store lookups (D-68).
+// A buffer under JDV_SYNC_MIN_CAP packs nothing: 0 (F-21).
 //   DAY:  n × 32-B day records
 //   BMP:  n × (u16 day, 180-B sleep bitmap, 180-B worn bitmap); days without wear are left out
 //   SES:  n × (u16 day, u8 count, count × 10-B sessions)

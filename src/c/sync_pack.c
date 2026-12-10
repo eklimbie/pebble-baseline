@@ -3,7 +3,7 @@
 
 #include <string.h>
 
-#define BUDGET 50  // store lookups per call: absent keys cost ~13 ms on the watch (S8b)
+#define BUDGET 50  // store lookups per call (D-68): absent keys cost ~13 ms on the watch (S8b)
 
 static void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 
@@ -52,7 +52,7 @@ int jdv_sync_meta(uint8_t *buf, const JdvStoreState *st, uint16_t today, int16_t
 void jdv_sync_begin(JdvSyncIter *it, uint16_t from, uint16_t today, uint32_t today_start) {
   memset(it, 0, sizeof(*it));
   it->cmd = JDV_CMD_DAY;
-  it->from = from > today ? today : from;
+  it->from = from > today ? 0 : from;
   it->today = today;
   it->today_start = today_start;
   it->day = -1;
@@ -75,14 +75,21 @@ static void next_cmd(JdvSyncIter *it) {
   it->block = 0;
 }
 
-static int pack_days(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf, int cap) {
+// Each DAY group read is one lookup, so it reads no more groups than the
+// budget has left (F-20). cap >= JDV_SYNC_MIN_CAP, so max >= 16 (F-21).
+static int pack_days(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf, int cap,
+                     int *budget) {
   int a, b;
   if (!range(it, st, JDV_KIND_DAY, &a, &b)) return 0;
   if (it->day < 0) it->day = a;
   int max = cap / (int)sizeof(JdvDay);
-  if (it->day > b) return 0;
-  int n = store_get_days(st, (uint16_t)it->day, (uint16_t)b, (JdvDay *)buf, max, NULL);
-  it->day = n == max ? ((JdvDay *)buf)[n - 1].day_index + 1 : b + 1;
+  if (it->day > b || *budget <= 0) return 0;
+  int group = it->day - it->day % JDV_DAYS_PER_BLOCK;
+  int to = group + *budget * JDV_DAYS_PER_BLOCK - 1;  // the last day of the last group it may read
+  if (to > b) to = b;
+  *budget -= (to - group) / JDV_DAYS_PER_BLOCK + 1;
+  int n = store_get_days(st, (uint16_t)it->day, (uint16_t)to, (JdvDay *)buf, max, NULL);
+  it->day = n == max ? ((JdvDay *)buf)[n - 1].day_index + 1 : to + 1;
   it->sent[0] = (uint16_t)(it->sent[0] + n);
   return n * (int)sizeof(JdvDay);
 }
@@ -93,7 +100,9 @@ static int pack_bitmaps(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf, 
   if (!range(it, st, JDV_KIND_BMP, &a, &b)) return 0;
   if (it->day < 0) it->day = a;
   static JdvDayBitmaps bm;
-  while (it->day <= b && len + JDV_BMP_REC <= cap && (*budget)-- > 0) {
+  // Two lookups a day: the sleep bitmap, then the worn one (F-20).
+  while (it->day <= b && len + JDV_BMP_REC <= cap && *budget >= 2) {
+    *budget -= 2;
     int d = it->day++;
     if (!store_get_bitmaps(st, (uint16_t)d, &bm)) continue;
     bool worn = false;
@@ -114,9 +123,10 @@ static int pack_sessions(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf,
   if (!range(it, st, JDV_KIND_SES, &a, &b)) return 0;
   if (it->day < 0) it->day = a;
   static JdvSession ses[JDV_SES_PER_BLOCK * JDV_SES_BLOCKS];
-  while (it->day <= b && *budget > 0) {
+  // One lookup a day, two when block 0 is full (block 1 is then looked up too, F-20).
+  while (it->day <= b && *budget >= 2) {
     int n = store_get_sessions(st, (uint16_t)it->day, ses, (int)(sizeof(ses) / sizeof(ses[0])));
-    *budget -= n > JDV_SES_PER_BLOCK ? 2 : 1;
+    *budget -= n >= JDV_SES_PER_BLOCK ? 2 : 1;
     int need = 3 + n * (int)sizeof(JdvSession);
     if (n > 0 && len + need > cap) break;  // this day goes in the next message
     if (n > 0) {
@@ -157,6 +167,7 @@ static int pack_minutes(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf, 
 int jdv_sync_next(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf, int cap, int *len) {
   int budget = BUDGET;
   *len = 0;
+  if (cap < JDV_SYNC_MIN_CAP) return 0;  // could not hold a bitmap record (F-21)
   while (it->cmd != 0) {
     int cmd = it->cmd;
     int n = 0;
@@ -164,7 +175,7 @@ int jdv_sync_next(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf, int ca
     int a, b;
     switch (cmd) {
       case JDV_CMD_DAY:
-        n = pack_days(it, st, buf, cap);
+        n = pack_days(it, st, buf, cap, &budget);
         more = range(it, st, JDV_KIND_DAY, &a, &b) && it->day <= b;
         break;
       case JDV_CMD_BMP:
@@ -190,7 +201,10 @@ int jdv_sync_next(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf, int ca
       *len = n;
       return cmd;
     }
-    if (more && budget <= 0) return JDV_SYNC_AGAIN;
+    // Nothing packed, and the command has more: its next step needs more
+    // lookups than the budget has left. (Checking budget <= 0 would spin
+    // when 1 is left and a bitmap day needs 2.)
+    if (more) return JDV_SYNC_AGAIN;
   }
   return 0;
 }

@@ -292,7 +292,7 @@ static void test_full(int cap) {
   run(&seen, 0, cap, -1, &it);
   check_complete(&seen, FIRST, true);
   CHECK(seen.max_len <= cap);
-  CHECK(seen.max_reads <= 60);
+  CHECK(seen.max_reads <= 50);  // D-68
   CHECK_EQ(jdv_sync_cursor(&it), TODAY - 1);
   printf("  cap %4d: %3d messages (%d DAY, %d BMP, %d SES, %d MIN), %d AGAIN, max %d reads, max %d B\n",
          cap, seen.n_msgs, seen.msgs[JDV_CMD_DAY], seen.msgs[JDV_CMD_BMP], seen.msgs[JDV_CMD_SES],
@@ -307,9 +307,6 @@ static void test_incremental(void) {
   CHECK_EQ(seen.done_counts[0], 2);
   CHECK_EQ(seen.again, 0);
   CHECK_EQ(jdv_sync_cursor(&it), TODAY - 1);
-  // A cursor past today (clock went back) sends today.
-  run(&seen, TODAY + 5, 8170, -1, &it);
-  check_complete(&seen, TODAY, true);
 }
 
 // The phone is full: no more minute blocks and the cursor stays.
@@ -325,6 +322,29 @@ static void test_skip_minutes(void) {
   int len, cmd, mins = 0;
   while ((cmd = jdv_sync_next(&it, &st, s_buf, 8170, &len)) != 0) mins += cmd == JDV_CMD_MIN;
   CHECK_EQ(mins, 0);
+}
+
+// Fixture 12 (F-15, F-21). A cursor after today is not believed (a phone
+// bug, or data from another watch): everything is sent again, and the
+// cursor afterwards is yesterday. A buffer too small for a bitmap record
+// packs nothing and reads nothing.
+static void test_bad_input(void) {
+  JdvSyncIter it;
+  jdv_sync_begin(&it, TODAY + 5, TODAY, T0);
+  CHECK_EQ(it.from, 0);
+  run(&seen, TODAY + 5, 8170, -1, &it);
+  check_complete(&seen, FIRST, true);
+  CHECK_EQ(jdv_sync_cursor(&it), TODAY - 1);
+
+  jdv_sync_begin(&it, 0, TODAY, T0);
+  int len = -1;
+  s_reads = 0;
+  CHECK_EQ(jdv_sync_next(&it, &st, s_buf, 16, &len), 0);
+  CHECK_EQ(len, 0);
+  CHECK_EQ(s_reads, 0);
+  CHECK_EQ(jdv_sync_next(&it, &st, s_buf, JDV_SYNC_MIN_CAP - 1, &len), 0);
+  CHECK_EQ(jdv_sync_next(&it, &st, s_buf, JDV_SYNC_MIN_CAP, &len), JDV_CMD_DAY);
+  CHECK_EQ(len, 16 * 32);
 }
 
 // A day the build could not store (F-01): the cursor stays at or before it,
@@ -353,7 +373,7 @@ static void test_gap(void) {
   run(&seen, 0, 8170, -1, &it);
   check_complete(&seen, FIRST, true);
   CHECK(seen.again > 0);
-  CHECK(seen.max_reads <= 60);
+  CHECK(seen.max_reads <= 50);  // D-68
   CHECK_EQ(seen.blocks[TODAY - 15][20], 0);
   printf("  gap: %d messages, %d AGAIN, max %d reads\n", seen.n_msgs, seen.again, seen.max_reads);
   s_gap = false;
@@ -378,9 +398,11 @@ int main(int argc, char **argv) {
   test_meta();
   test_full(8170);
   test_full(600);
+  test_full(JDV_SYNC_MIN_CAP);
   test_incremental();
   test_skip_minutes();
   test_hold();
+  test_bad_input();
   test_gap();
   if (argc > 1) {
     s_dump = fopen(argv[1], "w");

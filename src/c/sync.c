@@ -101,8 +101,9 @@ static void apply_settings(const Tuple *data) {
   if (s.settings_changed) s.settings_changed(&old);
 }
 
+// The integer in a tuple; fallback if it is missing or not an integer (F-22).
 static int32_t tuple_int(const Tuple *t, int32_t fallback) {
-  if (!t) return fallback;
+  if (!t || (t->type != TUPLE_INT && t->type != TUPLE_UINT)) return fallback;
   bool sig = t->type == TUPLE_INT;
   switch (t->length) {
     case 1: return sig ? t->value->int8 : t->value->uint8;
@@ -139,11 +140,16 @@ static void send_current(void) {
   DictionaryIterator *it;
   AppMessageResult r = app_message_outbox_begin(&it);
   if (r != APP_MSG_OK) { retry("outbox busy", r); return; }
-  dict_write_uint8(it, MESSAGE_KEY_Cmd, s.cmd);
-  dict_write_uint16(it, MESSAGE_KEY_Seq, s.seq);
-  dict_write_data(it, MESSAGE_KEY_Data, s.buf, (size_t)s.len);
-  if (s.cmd == JDV_CMD_DONE) dict_write_uint16(it, MESSAGE_KEY_Cursor, jdv_sync_cursor(&s.it));
-  dict_write_end(it);
+  // These fail only if the outbox is too small for them (DICT_OVERHEAD).
+  // Then nothing is sent: the phone must never ack a message without its
+  // data (F-18).
+  DictionaryResult d = dict_write_uint8(it, MESSAGE_KEY_Cmd, s.cmd);
+  if (d == DICT_OK) d = dict_write_uint16(it, MESSAGE_KEY_Seq, s.seq);
+  if (d == DICT_OK) d = dict_write_data(it, MESSAGE_KEY_Data, s.buf, (size_t)s.len);
+  if (d == DICT_OK && s.cmd == JDV_CMD_DONE) {
+    d = dict_write_uint16(it, MESSAGE_KEY_Cursor, jdv_sync_cursor(&s.it));
+  }
+  if (d != DICT_OK || dict_write_end(it) == 0) { retry("message not written", d); return; }
   r = app_message_outbox_send();
   if (r != APP_MSG_OK) { retry("send failed", r); return; }
   s.timer = app_timer_register(ACK_TIMEOUT_MS, ack_timeout, NULL);
@@ -248,6 +254,13 @@ static void on_ack(int seq, int status, int cursor) {
       return;
     }
     if (cursor < 0) cursor = 0;
+    // A cursor after today is not believed (a phone bug, or data from another
+    // watch): everything is sent, and the minutes are kept 45 days (F-15).
+    if (cursor > s.it.today) {
+      APP_LOG(APP_LOG_LEVEL_WARNING, "sync: the phone's cursor %d is after today; sending everything",
+              cursor);
+      cursor = 0;
+    }
     // A new phone, or one that lost its data, keeps the minutes longer (§5).
     if (cursor < s.st.synced_day) s.st.synced_day = (uint16_t)cursor;
     jdv_sync_begin(&s.it, (uint16_t)cursor, s.it.today, s.it.today_start);
@@ -303,7 +316,7 @@ static void inbox_received(DictionaryIterator *it, void *ctx) {
     apply_settings(dict_find(it, MESSAGE_KEY_Data));
   } else if (cmd == JDV_CMD_ACK) {
     on_ack((int)tuple_int(dict_find(it, MESSAGE_KEY_Seq), -1),
-           (int)tuple_int(dict_find(it, MESSAGE_KEY_Status), JDV_ACK_OK),
+           (int)tuple_int(dict_find(it, MESSAGE_KEY_Status), -1),  // none: an error (F-22)
            (int)tuple_int(dict_find(it, MESSAGE_KEY_Cursor), 0));
   }
 }
@@ -387,6 +400,7 @@ int sync_percent(void) {
     case JDV_CMD_MIN: {
       int lo = s.it.from, hi = s.it.today;
       if (s.st.oldest[JDV_KIND_MIN] != JDV_NO_DAY && s.st.oldest[JDV_KIND_MIN] > lo) lo = s.st.oldest[JDV_KIND_MIN];
+      if (hi < lo) return 20;  // no minute day up to today (the date moved back, F-14)
       int d = s.it.day < lo ? lo : s.it.day;
       return 20 + 78 * (d - lo) / (hi - lo + 1);
     }
