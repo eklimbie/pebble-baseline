@@ -7,6 +7,7 @@
 #include <pebble.h>
 
 #include "model.h"
+#include "prof.h"
 #include "sync.h"
 #include "text.h"
 #include "ui/ui.h"
@@ -90,24 +91,33 @@ static void on_phone_settings(const JdvSettings *old) {
   menu_redraw();
 }
 
+// During the build, and once more when the timelines are derived after it.
 static void on_progress(void) {
-  if (s_wakeup) saving_redraw();
-  else home_redraw();
+  if (s_wakeup) {
+    saving_redraw();
+    return;
+  }
+  home_redraw();
+  detail_refresh();  // once the data is ready
 }
 
 static void on_built(void) {
   on_progress();
-  if (!s_wakeup) detail_refresh();
   wake_check_exit();
 }
 
 static void init(void) {
+  prof_start();
   s_wakeup = launch_reason() == APP_LAUNCH_WAKEUP;
+  uint32_t t_ui = prof_ms();
   ui_init();  // the Text Size, read once (D-91)
   app_touch_navigation_enable(true);  // taps and swipes on menus and pages (D-98)
+  uint32_t t_set = prof_ms();
   settings_load();
   model_init();
+  uint32_t t_sync = prof_ms();
   sync_init(on_sync_changed, on_phone_settings);
+  uint32_t t_win = prof_ms();
   if (s_wakeup) {
     WakeupId id = 0;
     s_started = time(NULL);
@@ -119,9 +129,17 @@ static void init(void) {
   } else {
     home_push();
   }
+  uint32_t t_wake = prof_ms();
   wake_init();
   wake_schedule();  // always exactly one: the next daily wakeup (D-37)
+  uint32_t t_build = prof_ms();
   model_build(on_progress, on_built);
+  APP_LOG(APP_LOG_LEVEL_INFO, "prof init: %lu ms: ui %lu set %lu sync %lu win %lu wake %lu build %lu",
+          (unsigned long)prof_ms(), (unsigned long)(t_set - t_ui), (unsigned long)(t_sync - t_set),
+          (unsigned long)(t_win - t_sync), (unsigned long)(t_wake - t_win),
+          (unsigned long)(t_build - t_wake), (unsigned long)(prof_ms() - t_build));
+  prof_log(PROF_S_INIT, "init");
+  prof_section(PROF_S_OTHER);  // sync and the UI; the build sets its own
 }
 
 static void deinit(void) {

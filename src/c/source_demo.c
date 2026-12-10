@@ -94,8 +94,10 @@ static void sitting(int from, int to, int brk_lo, int brk_hi) {
   }
 }
 
-static int32_t demo_day(uint16_t di, time_t day_start, int16_t now_min, JdvMinute *mins,
-                        JdvSession *ses, int *n_ses, int max_ses, time_t *newest) {
+// Generates the whole day whatever `from` is: the same minutes as last time.
+static int32_t demo_day(uint16_t di, time_t day_start, time_t from, int16_t now_min,
+                        JdvMinute *mins, JdvSession *ses, int *n_ses, int max_ses, time_t *newest) {
+  (void)from;
   // Sessions overlapping the previous and this day.
   *n_ses = 0;
   for (int i = 0; i < s_n_all && *n_ses < max_ses; i++) {

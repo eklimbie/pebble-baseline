@@ -5,6 +5,7 @@
 // another time (§10.1, D-58). Records outside the day are dropped; the day
 // that holds them reads them itself.
 #include "model.h"
+#include "prof.h"
 
 #define CHUNK 240  // HealthMinuteData records per call (12 B each)
 
@@ -32,19 +33,30 @@ static bool activity_cb(HealthActivity activity, time_t start, time_t end, void 
   return true;
 }
 
-static int32_t watch_day(uint16_t di, time_t day_start, int16_t now_min, JdvMinute *mins,
-                         JdvSession *ses, int *n_ses, int max_ses, time_t *newest) {
+static int32_t watch_day(uint16_t di, time_t day_start, time_t from, int16_t now_min,
+                         JdvMinute *mins, JdvSession *ses, int *n_ses, int max_ses, time_t *newest) {
   (void)di;
   time_t day_end = day_start + JDV_DAY_SECONDS;
   time_t stop = now_min < JDV_MIN_PER_DAY ? day_start + (now_min + 1) * 60 : day_end;
-  time_t t = day_start;
+  // A whole day costs ≈ 280 ms (§10.1 S4): read only what the store lacks.
+  time_t t = from > day_start ? from : day_start;
   int last = -1;  // newest minute placed
   // A call may return fewer records than asked: loop until the day is covered.
   int calls = 0;
   while (t < stop && s_buf && calls < JDV_MIN_PER_DAY) {
     time_t a = t, b = stop;
     calls++;
+    uint32_t t0 = prof_ms();
     uint32_t n = health_service_get_minute_history(s_buf, CHUNK, &a, &b);
+    prof_add(PROF_HS_MIN, t0, (int)n);
+    static int s_logged;  // the first few calls of a launch
+    if (s_logged < 4) {
+      s_logged++;
+      struct tm *lt = localtime(&a);
+      APP_LOG(APP_LOG_LEVEL_INFO, "prof minute history: %lu rec from %02d:%02d in %lu ms @%lu",
+              (unsigned long)n, lt->tm_hour, lt->tm_min, (unsigned long)(prof_ms() - t0),
+              (unsigned long)t0);
+    }
     // Empty ranges usually return records from later on (or from another
     // day, dropped below); 0 records: look again two hours later.
     if (n == 0) { t += 2 * 3600; continue; }
@@ -77,11 +89,16 @@ static int32_t watch_day(uint16_t di, time_t day_start, int16_t now_min, JdvMinu
   s_n = 0;
   s_max = max_ses;
   // Every type (D-06): the store keeps walks and runs; derive uses sleep only.
+  uint32_t t0 = prof_ms();
   health_service_activities_iterate(HealthActivityMaskAll, day_start - JDV_DAY_SECONDS, day_end,
                                     HealthIterationDirectionFuture, activity_cb, NULL);
+  prof_add(PROF_HS_SES, t0, s_n);
   *n_ses = s_n;
 
-  return (int32_t)health_service_sum(HealthMetricStepCount, day_start, stop < day_end ? stop : day_end);
+  t0 = prof_ms();
+  int32_t total = (int32_t)health_service_sum(HealthMetricStepCount, day_start, stop < day_end ? stop : day_end);
+  prof_add(PROF_HS_SUM, t0, 1);
+  return total;
 }
 
 const JdvSourceImpl jdv_source_watch = {

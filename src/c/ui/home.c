@@ -5,6 +5,7 @@
 // takes touch. Row heights come from the measured text (D-91). The last row opens
 // the menu (D-93); a long press on Select is a shortcut to it.
 #include "ui.h"
+#include "../prof.h"
 
 #define M JDV_MARGIN
 
@@ -151,6 +152,12 @@ static void draw_loading(GContext *ctx, GRect b) {
 }
 
 static void state_update(Layer *layer, GContext *ctx) {
+  static bool s_drawn;
+  if (!s_drawn) {
+    s_drawn = true;
+    APP_LOG(APP_LOG_LEVEL_INFO, "prof first frame: %lu ms (%s)", (unsigned long)prof_ms(),
+            s_mode == MODE_LOADING ? "loading" : "data");
+  }
   GRect b = layer_get_bounds(layer);
   ui_rect(ctx, b, JDV_C_BG);
   if (s_mode == MODE_LOADING) {

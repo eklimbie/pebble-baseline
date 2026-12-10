@@ -2,6 +2,7 @@
 #include "sync.h"
 
 #include "model.h"
+#include "prof.h"
 #include "store.h"
 #include "sync_pack.h"
 
@@ -267,6 +268,7 @@ static void on_ack(int seq, int status, int cursor) {
             s.msgs, (unsigned long)s.bytes, (int)((t1 - s.t0) * 1000 + ms1 - s.ms0), s.it.sent[0],
             s.it.sent[1], s.it.sent[2], s.it.sent[3],
             s.it.minutes_skipped ? " (phone full: minutes skipped)" : "");
+    prof_log(PROF_S_OTHER, "sync");  // and anything else outside the build since launch
     end(SYNC_DONE);
     return;
   }

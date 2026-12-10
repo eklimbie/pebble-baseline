@@ -59,7 +59,9 @@ void settings_save(void);
 JdvConfig settings_config(void);
 
 // Builds g_model in the background (a few days per timer tick) and calls
-// done() when finished. progress() is called after each step.
+// done() when finished. progress() is called after each step, and once more
+// after done() when the last timelines (which wait for the data to be on
+// screen) are there.
 void model_build(void (*progress)(void), void (*done)(void));
 void model_resummarize(void);  // after a settings change
 void model_log(int elapsed_ms);  // summary to the app log
@@ -69,14 +71,15 @@ void model_deinit(void);
 // A source reads one local day (DESIGN.md §3 "ingest"). It overlays the
 // records it has onto mins (1440, minute 0 = local midnight, already holding
 // what the store has; minutes without a record are left untouched), placing
-// each record by the time the source reports for it (D-58). It fills ses with
-// the sessions of every type overlapping the previous and this day, sets
-// *newest to the end of the newest minute it placed (0 = none), and returns
-// the day's step total, or -1 to sum the minutes.
+// each record by the time the source reports for it (D-58). Minutes before
+// `from` are already stored: the source need not read them again. It fills
+// ses with the sessions of every type overlapping the previous and this day,
+// sets *newest to the end of the newest minute it placed (0 = none), and
+// returns the day's step total, or -1 to sum the minutes.
 typedef struct {
   void (*begin)(uint16_t first_day, uint16_t today, time_t today_start);
-  int32_t (*day)(uint16_t day_index, time_t day_start, int16_t now_min, JdvMinute *mins,
-                 JdvSession *ses, int *n_ses, int max_ses, time_t *newest);
+  int32_t (*day)(uint16_t day_index, time_t day_start, time_t from, int16_t now_min,
+                 JdvMinute *mins, JdvSession *ses, int *n_ses, int max_ses, time_t *newest);
   void (*end)(void);
   int days_per_tick;
 } JdvSourceImpl;

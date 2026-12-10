@@ -223,7 +223,7 @@ var html = page(p);
 check(/<input class="sw" type="checkbox" id="trends_only" checked>/.test(html), 'page: Trends only on');
 check(/id="paused">/.test(html), 'page: Pause insights off');
 check(/value="04:30"/.test(html), 'page: wake time');
-check(/Never above <span id="cap">8,000<\/span>/.test(html), 'page: the 60+ cap');
+check(/Never rises above <span id="cap">8,000<\/span>/.test(html), 'page: the 60+ cap');
 check(/100 days stored<\/span><span class="val">31 Aug – 8 Dec 2026/.test(html), 'page: days stored');
 check(/Last sync<\/span><span class="val">Today \d\d:\d\d/.test(html), 'page: last sync');
 check(html.indexOf('demo data') < 0 && html.indexOf('reach the watch') < 0, 'page: no notes');

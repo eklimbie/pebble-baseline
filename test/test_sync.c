@@ -82,7 +82,7 @@ static void fill_store(void) {
   for (int d = FIRST; d <= TODAY; d++) {
     JdvDay day = { .day_index = (uint16_t)d, .algo_version = 1, .flags = 1, .steps = (uint32_t)d * 3,
                    .utc_offset_q = 4, .sleep_start = -90, .sri_7d = JDV_SRI_NONE };
-    store_put_days(&st, &day, 1);
+    store_put_days(&st, &day, 1, NULL);
     JdvSession ses[30];
     for (int i = 0; i < ses_count(d); i++)
       ses[i] = (JdvSession){ .type = 4, .start = (uint32_t)d * 100 + (uint32_t)i, .end = (uint32_t)d };
@@ -99,7 +99,7 @@ static void fill_store(void) {
         mins[i] = block_empty(d, b) ? (JdvMinute){ .flags = JDV_MF_MISSING }
                                     : (JdvMinute){ .steps = (uint8_t)d, .vmc = (uint16_t)i };
       }
-      store_put_minutes(&st, (uint16_t)d, mins, 0);
+      store_put_minutes(&st, (uint16_t)d, mins, 0, 0);
     }
   }
   st.min_end = T0 + 600 * 60;  // ingested up to 10:00 today

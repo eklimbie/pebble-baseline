@@ -15,7 +15,7 @@ the mockups are in [design/mockups/](design/mockups/).
 | App Glance (§7.10): at ExtraLarge sleep in half hours so the line fits | done |
 | `store.c`: minute, session, day and bitmap records in persist; state, pruning, build plan (§5) | done, host-tested |
 | Ingest (§3): reads from the stored cursor (always today and yesterday), merges into the store, re-derives the last 8 days; first launch backfills up to 100 days | done; runs on the Time 2 with real data (first read ≈ 5 s, normal launch ≈ 1.1 s) |
-| Data | **demo** generator (default) or **this watch's** HealthService; switching clears the store |
+| Data | **this watch's** HealthService (default) or the **demo** generator; switching clears the store |
 | Sync (§6): `sync_pack.c` packs the store into messages, `sync.c` sends them one at a time with acks and retries, `src/pkjs/index.js` stores them in `localStorage` (§9.1) | done; packer and phone script host-tested together; runs on the emulator and with the iPhone |
 | Daily wakeup (§7.11): saving screen, build, sync if the phone answers, exit; the menu's Last wakeup row shows how the last run ended | done; tested on the emulator (with and without the phone); on the Time 2 a test wakeup ran with the Pebble app closed and the iPhone locked, without backlight or vibration, and a sync still reached the phone |
 | Phone settings page (§8, §9.2): `src/pkjs/settings_page.js`, opened from the gear in the Pebble app; settings go both ways in sync protocol 2 | done; works on the Time 2 with the iPhone (both directions) |

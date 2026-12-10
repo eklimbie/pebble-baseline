@@ -80,7 +80,7 @@ static int pack_days(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf, int
   if (it->day < 0) it->day = a;
   int max = cap / (int)sizeof(JdvDay);
   if (it->day > b) return 0;
-  int n = store_get_days(st, (uint16_t)it->day, (uint16_t)b, (JdvDay *)buf, max);
+  int n = store_get_days(st, (uint16_t)it->day, (uint16_t)b, (JdvDay *)buf, max, NULL);
   it->day = n == max ? ((JdvDay *)buf)[n - 1].day_index + 1 : b + 1;
   it->sent[0] = (uint16_t)(it->sent[0] + n);
   return n * (int)sizeof(JdvDay);

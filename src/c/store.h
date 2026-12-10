@@ -57,12 +57,15 @@ typedef struct JdvStoreState JdvStoreState;
 // stored day, after the newest, or blocks after the ingest cursor (min_end;
 // 0 = nothing stored), and returns a mask
 // of the blocks it found (bit b = block b). store_put_minutes takes that mask:
-// blocks known to be absent are written without a compare read, and
-// all-missing blocks are deleted only if present. Returns the number of
-// values written or deleted (unchanged blocks are left alone).
+// blocks not in it are written without a compare read (a caller that knows
+// a stored block changed leaves it out), and all-missing blocks are deleted
+// only if present. Blocks in skip are left alone (the caller knows they did
+// not change). Returns the number of values written or deleted (unchanged
+// blocks are left alone).
 uint64_t store_get_minutes(const JdvStoreState *st, uint16_t day, uint32_t day_start,
                            JdvMinute *mins);
-int store_put_minutes(JdvStoreState *st, uint16_t day, const JdvMinute *mins, uint64_t present);
+int store_put_minutes(JdvStoreState *st, uint16_t day, const JdvMinute *mins, uint64_t present,
+                      uint64_t skip);
 
 // Sessions that start on this local day (all activity types, D-06).
 // Replaces what was stored for the day. Returns the number stored (max 50).
@@ -70,14 +73,33 @@ int store_put_sessions(JdvStoreState *st, uint16_t day, const JdvSession *ses, i
 int store_get_sessions(const JdvStoreState *st, uint16_t day, JdvSession *out, int max);
 
 // Daily summaries, 8 per value (the key's day = first day of the group).
-void store_put_days(JdvStoreState *st, const JdvDay *days, int n);  // read-modify-write per group
+// A group as stored, kept by a caller so that writing it back needs no
+// second read (a read out of write order costs ≈ 30 ms, D-100).
+typedef struct {
+  uint16_t group;  // its first day, JDV_NO_DAY = none
+  bool found;      // stored (else days is all zero)
+  JdvDay days[JDV_DAYS_PER_BLOCK];
+} JdvDayGroup;
+// Read-modify-write per group; a group that known holds is not read again.
+void store_put_days(JdvStoreState *st, const JdvDay *days, int n, const JdvDayGroup *known);
 bool store_get_day(const JdvStoreState *st, uint16_t day, JdvDay *out);
-// Appends the stored days in [from, to] to out in day order; returns the count.
-int store_get_days(const JdvStoreState *st, uint16_t from, uint16_t to, JdvDay *out, int max);
+// Appends the stored days in [from, to] to out in day order; returns the
+// count. last (may be NULL) receives the group holding `to` as stored, or
+// none if max stopped the read before it.
+int store_get_days(const JdvStoreState *st, uint16_t from, uint16_t to, JdvDay *out, int max,
+                   JdvDayGroup *last);
 
 // Sleep and worn bitmaps: block 0 = sleep, block 1 = worn (D-59).
 void store_put_bitmaps(JdvStoreState *st, uint16_t day, const JdvDayBitmaps *b);
 bool store_get_bitmaps(const JdvStoreState *st, uint16_t day, JdvDayBitmaps *b);
+// Like store_put_bitmaps, without reading the stored bitmaps back: writes
+// the halves the caller knows changed (bit 0 = sleep, bit 1 = worn).
+#define JDV_BMP_SLEEP 1u
+#define JDV_BMP_WORN 2u
+void store_write_bitmaps(JdvStoreState *st, uint16_t day, const JdvDayBitmaps *b, unsigned halves);
+
+// FNV-1a over n bytes: what the state records of stored values (hash_*).
+uint32_t store_hash(const void *p, int n);
 
 // One stored minute block for sync: copies it to out (up to 42 minutes) and
 // returns its number of minutes, 0 if it is not stored (no lookup when the
@@ -98,9 +120,15 @@ struct __attribute__((packed)) JdvStoreState {
   uint16_t oldest[5];   // oldest stored day per kind (index = JDV_KIND_*), JDV_NO_DAY = none
   uint16_t newest[5];   // newest stored day per kind
   uint32_t last_sync;   // UTC time of the last completed sync, 0 = never
+  // What the last build stored for its newest source day (store_hash of the
+  // sessions and of each bitmap), so the next build tells what changed
+  // without reading them back (D-100). Only builds change those values.
+  uint16_t hash_day;    // that day, JDV_NO_DAY = none
+  uint32_t hash_ses, hash_sleep, hash_worn;
 };
 
-// The state grew from 28 to 32 bytes (last_sync); a 28-byte state still reads.
+// The state grew from 28 to 32 bytes (last_sync), then to 46 (hash_*); a
+// shorter state still reads, without hashes.
 #define JDV_STORE_STATE_V1_SIZE 28
 
 void store_state_init(JdvStoreState *st, uint8_t source);
@@ -124,13 +152,15 @@ int store_clear_days(const JdvStoreState *st);
 typedef struct {
   uint16_t first_day;    // oldest day the model holds
   uint16_t src_from;     // read days src_from..today from the source (HealthService)
-  uint16_t derive_from;  // re-derive days derive_from..today; older ones load from DAY
+  uint16_t derive_from;  // days derive_from..today have a timeline (and are derived if
+                         // from the source or without a stored DAY); older ones load from DAY
   uint16_t keep_min_from;  // store minutes for days >= this
   uint16_t keep_bmp_from;  // store bitmaps for days >= this
 } JdvBuildPlan;
 
 // history_days: days the model holds; backfill_days: how far back an empty
 // store reads from the source. Days before src_from are already ingested;
-// today and yesterday are always re-read (late records and sessions, D-10).
+// today and yesterday are always source days (late records and sessions,
+// D-10), though the source re-reads only minutes from near the cursor (D-100).
 void jdv_build_plan(const JdvStoreState *st, uint16_t today, uint32_t today_start,
                     int history_days, int backfill_days, JdvBuildPlan *p);

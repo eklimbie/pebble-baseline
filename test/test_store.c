@@ -26,7 +26,7 @@ static int failures, checks;
 #define FAKE_MAX 8192
 
 static struct { uint32_t key; int size; uint8_t data[256]; bool used; } s_kv[FAKE_MAX];
-static int s_writes, s_deletes, s_absent;
+static int s_writes, s_deletes, s_absent, s_reads;
 
 static int find(uint32_t key) {
   for (int i = 0; i < FAKE_MAX; i++) if (s_kv[i].used && s_kv[i].key == key) return i;
@@ -34,6 +34,7 @@ static int find(uint32_t key) {
 }
 
 int jdv_persist_read(uint32_t key, void *buf, int size) {
+  s_reads++;
   int i = find(key);
   if (i < 0) { s_absent++; return -1; }
   int n = s_kv[i].size < size ? s_kv[i].size : size;
@@ -82,8 +83,9 @@ static void test_keys(void) {
   CHECK_EQ(JDV_MIN_PER_BLOCK * JDV_MIN_BLOCKS >= JDV_MIN_PER_DAY, 1);
   CHECK_EQ(sizeof(JdvSession) * JDV_SES_PER_BLOCK, 250);
   CHECK_EQ(sizeof(JdvDay) * JDV_DAYS_PER_BLOCK, 256);
-  CHECK_EQ(sizeof(JdvStoreState), 32);
+  CHECK_EQ(sizeof(JdvStoreState), 46);
   CHECK_EQ(offsetof(JdvStoreState, last_sync), JDV_STORE_STATE_V1_SIZE);
+  CHECK_EQ(offsetof(JdvStoreState, hash_day), 32);
 }
 
 #define D100 1000000000u  // day 100's local midnight in these tests
@@ -104,7 +106,7 @@ static void test_minutes(void) {
                   : (JdvMinute){ .flags = JDV_MF_MISSING };
   }
   mins[600].flags = JDV_MF_INVALID;
-  int w = store_put_minutes(&st, 100, mins, 0);
+  int w = store_put_minutes(&st, 100, mins, 0, 0);
   // Blocks 11 (462–503) to 28 (1176–1217) hold data: 18 values.
   CHECK_EQ(w, 18);
   CHECK_EQ(count_kind(JDV_KIND_MIN), 18);
@@ -118,13 +120,13 @@ static void test_minutes(void) {
 
   // Same content: nothing rewritten.
   s_writes = 0;
-  CHECK_EQ(store_put_minutes(&st, 100, mins, mask), 0);
+  CHECK_EQ(store_put_minutes(&st, 100, mins, mask, 0), 0);
   CHECK_EQ(s_writes, 0);
 
   // One minute changes: one block rewritten. The last block (12 minutes) too.
   mins[700].steps = 99;
   mins[1435] = (JdvMinute){ .steps = 3 };
-  CHECK_EQ(store_put_minutes(&st, 100, mins, mask), 2);
+  CHECK_EQ(store_put_minutes(&st, 100, mins, mask, 0), 2);
   mask = store_get_minutes(&st, 100, D100, back);
   CHECK_EQ(back[700].steps, 99);
   CHECK_EQ(back[1435].steps, 3);
@@ -134,9 +136,33 @@ static void test_minutes(void) {
   // A block that becomes all missing is deleted.
   mins[1435] = (JdvMinute){ .flags = JDV_MF_MISSING };
   s_deletes = 0;
-  CHECK_EQ(store_put_minutes(&st, 100, mins, mask), 1);
+  CHECK_EQ(store_put_minutes(&st, 100, mins, mask, 0), 1);
   CHECK_EQ(s_deletes, 1);
   CHECK_EQ(count_kind(JDV_KIND_MIN), 18);
+
+  // Skipped blocks are neither compared nor written (an incremental read
+  // only changed the later ones).
+  mask = store_get_minutes(&st, 100, D100, back);
+  mins[500].steps = 1;   // block 11: left alone
+  mins[1100].steps = 2;  // block 26: written
+  s_writes = 0;
+  CHECK_EQ(store_put_minutes(&st, 100, mins, mask, (1ull << 20) - 1), 1);
+  CHECK_EQ(s_writes, 1);
+  store_get_minutes(&st, 100, D100, back);
+  CHECK(back[500].steps != 1);
+  CHECK_EQ(back[1100].steps, 2);
+  mins[500].steps = (uint8_t)(500 % 200);
+
+  // A stored block the caller knows changed (left out of present) is written
+  // without reading it back.
+  mask = store_get_minutes(&st, 100, D100, back);
+  mins[1101].steps = 7;  // block 26
+  s_writes = s_reads = 0;
+  CHECK_EQ(store_put_minutes(&st, 100, mins, mask & ~(1ull << 26), mask & ~(1ull << 26)), 1);
+  CHECK_EQ(s_writes, 1);
+  CHECK_EQ(s_reads, 0);
+  store_get_minutes(&st, 100, D100, back);
+  CHECK_EQ(back[1101].steps, 7);
 
   // Blocks after the ingest cursor and days before the oldest are not looked up.
   st.min_end = D100 + 600 * 60;  // 10:00: blocks 0..14 (block 14 starts 09:48)
@@ -149,8 +175,8 @@ static void test_minutes(void) {
   CHECK_EQ(store_get_minutes(&st, 101, D100 + 86400, back), 0);  // after the newest
 
   // An older day moves "oldest" back; a newer one does not.
-  store_put_minutes(&st, 98, mins, 0);
-  store_put_minutes(&st, 101, mins, 0);
+  store_put_minutes(&st, 98, mins, 0, 0);
+  store_put_minutes(&st, 101, mins, 0, 0);
   CHECK_EQ(st.oldest[JDV_KIND_MIN], 98);
   CHECK_EQ(st.newest[JDV_KIND_MIN], 101);
 }
@@ -194,34 +220,66 @@ static void test_days(void) {
   store_state_init(&st, 0);
   JdvDay d[20], out[40], one;
   for (int i = 0; i < 20; i++) d[i] = mkday((uint16_t)(2530 + i), 1000u * (uint32_t)i);
-  store_put_days(&st, d, 20);  // 2530..2549 spans groups 2528, 2536, 2544
+  store_put_days(&st, d, 20, NULL);  // 2530..2549 spans groups 2528, 2536, 2544
   CHECK_EQ(count_kind(JDV_KIND_DAY), 3);
   CHECK_EQ(st.oldest[JDV_KIND_DAY], 2530);
   CHECK(store_get_day(&st, 2535, &one));
   CHECK_EQ(one.steps, 5000);
   CHECK(!store_get_day(&st, 2529, &one));  // same group, empty slot
   CHECK(!store_get_day(&st, 2550, &one));
-  int n = store_get_days(&st, 2520, 2560, out, 40);
+  int n = store_get_days(&st, 2520, 2560, out, 40, NULL);
   CHECK_EQ(n, 20);
   CHECK_EQ(out[0].day_index, 2530);
   CHECK_EQ(out[19].day_index, 2549);
-  n = store_get_days(&st, 2533, 2540, out, 40);
+  n = store_get_days(&st, 2533, 2540, out, 40, NULL);
   CHECK_EQ(n, 8);
   CHECK_EQ(out[0].day_index, 2533);
-  CHECK_EQ(store_get_days(&st, 2520, 2560, out, 5), 5);
+  CHECK_EQ(store_get_days(&st, 2520, 2560, out, 5, NULL), 5);
 
   // Updating one day keeps its group neighbours.
   JdvDay u = mkday(2537, 77);
   s_writes = 0;
-  store_put_days(&st, &u, 1);
+  store_put_days(&st, &u, 1, NULL);
   CHECK_EQ(s_writes, 1);
   CHECK(store_get_day(&st, 2537, &one));
   CHECK_EQ(one.steps, 77);
   CHECK(store_get_day(&st, 2538, &one));
   CHECK_EQ(one.steps, 8000);
   s_writes = 0;
-  store_put_days(&st, &u, 1);
+  store_put_days(&st, &u, 1, NULL);
   CHECK_EQ(s_writes, 0);
+
+  // A group the caller read is compared in memory, not read again.
+  JdvDayGroup g;
+  CHECK_EQ(store_get_days(&st, 2536, 2540, out, 40, &g), 5);
+  CHECK_EQ(g.group, 2536);
+  CHECK(g.found);
+  CHECK_EQ(g.days[1].steps, 77);
+  s_writes = s_reads = 0;
+  store_put_days(&st, &u, 1, &g);  // unchanged
+  CHECK_EQ(s_writes, 0);
+  CHECK_EQ(s_reads, 0);
+  u.steps = 78;
+  store_put_days(&st, &u, 1, &g);
+  CHECK_EQ(s_writes, 1);
+  CHECK_EQ(s_reads, 0);
+  CHECK(store_get_day(&st, 2538, &one));  // its neighbours kept
+  CHECK_EQ(one.steps, 8000);
+  CHECK(store_get_day(&st, 2537, &one));
+  CHECK_EQ(one.steps, 78);
+  // Another group is read as before; an unstored group is written whole.
+  JdvDay far = mkday(2560, 5);
+  CHECK_EQ(store_get_days(&st, 2552, 2559, out, 40, &g), 0);
+  CHECK_EQ(g.group, 2552);
+  CHECK(!g.found);
+  s_writes = s_reads = 0;
+  store_put_days(&st, &far, 1, &g);
+  CHECK_EQ(s_writes, 1);
+  CHECK(store_get_day(&st, 2560, &far));
+  CHECK_EQ(far.steps, 5);
+  // Stopped by max before the last group: none.
+  CHECK_EQ(store_get_days(&st, 2520, 2560, out, 5, &g), 5);
+  CHECK_EQ(g.group, JDV_NO_DAY);
 }
 
 static void test_bitmaps_state(void) {
@@ -254,10 +312,47 @@ static void test_bitmaps_state(void) {
   CHECK_EQ(st2.synced_day, 77);
   CHECK_EQ(st2.min_end, 123456);
   CHECK_EQ(st2.last_sync, 0);
+  CHECK_EQ(st2.hash_day, JDV_NO_DAY);  // older states have no hashes
+  CHECK_EQ(st2.hash_ses, 0);
+  st.hash_day = 300;
+  st.hash_worn = 0x01020304;
+  jdv_persist_write(jdv_key(JDV_KIND_STATE, 0, 0), &st, 32);
+  CHECK(store_get_state(&st2, 1));
+  CHECK_EQ(st2.last_sync, 0xAABBCCDD);
+  CHECK_EQ(st2.hash_day, JDV_NO_DAY);
+  store_put_state(&st);
+  CHECK(store_get_state(&st2, 1));
+  CHECK_EQ(st2.hash_day, 300);
+  CHECK_EQ(st2.hash_worn, 0x01020304);
+  store_state_init(&st2, 1);
+  CHECK_EQ(st2.hash_day, JDV_NO_DAY);
+  CHECK(store_hash("ab", 2) != store_hash("ba", 2));
+  CHECK(store_hash("a", 1) != store_hash("a\0", 2));
   // Shorter or another version: start again.
   jdv_persist_write(jdv_key(JDV_KIND_STATE, 0, 0), &st, 20);
   CHECK(!store_get_state(&st2, 1));
   CHECK_EQ(st2.source, 1);
+  // Only the halves the caller says changed, without reading back.
+  {
+    JdvDayBitmaps a, stored;
+    memset(&a, 0, sizeof(a));
+    a.sleep[0] = 1;
+    a.worn[0] = 2;
+    store_write_bitmaps(&st, 300, &a, JDV_BMP_SLEEP | JDV_BMP_WORN);
+    CHECK(store_get_bitmaps(&st, 300, &stored));
+    CHECK(memcmp(&stored, &a, sizeof(a)) == 0);
+    a.worn[1] = 9;
+    s_writes = s_reads = 0;
+    store_write_bitmaps(&st, 300, &a, JDV_BMP_WORN);
+    CHECK_EQ(s_writes, 1);
+    CHECK_EQ(s_reads, 0);
+    store_write_bitmaps(&st, 300, &a, 0);
+    CHECK_EQ(s_writes, 1);
+    JdvDayBitmaps back;
+    CHECK(store_get_bitmaps(&st, 300, &back));
+    CHECK(memcmp(&back, &a, sizeof(a)) == 0);
+    CHECK_EQ(st.newest[JDV_KIND_BMP], 300);
+  }
 }
 
 static void test_prune_clear(void) {
@@ -270,11 +365,11 @@ static void test_prune_clear(void) {
   JdvSession s = { .type = 1, .start = 1, .end = 2 };
   uint16_t today = 1000;
   for (int d = 900; d <= today; d++) {
-    if (d > today - 50) store_put_minutes(&st, (uint16_t)d, mins, 0);
+    if (d > today - 50) store_put_minutes(&st, (uint16_t)d, mins, 0, 0);
     store_put_bitmaps(&st, (uint16_t)d, &b);
     store_put_sessions(&st, (uint16_t)d, &s, 1);
     JdvDay day = mkday((uint16_t)d, 1);
-    store_put_days(&st, &day, 1);
+    store_put_days(&st, &day, 1, NULL);
   }
   CHECK_EQ(count_kind(JDV_KIND_MIN), 50 * JDV_MIN_BLOCKS);
   CHECK_EQ(count_kind(JDV_KIND_BMP), 101 * 2);
@@ -321,7 +416,7 @@ static void test_prune_synced(void) {
   store_state_init(&st, 0);
   for (int i = 0; i < JDV_MIN_PER_DAY; i++) mins[i] = (JdvMinute){ .steps = 1 };
   const uint16_t today = 1000;
-  for (int d = today - 44; d <= today; d++) store_put_minutes(&st, (uint16_t)d, mins, 0);
+  for (int d = today - 44; d <= today; d++) store_put_minutes(&st, (uint16_t)d, mins, 0, 0);
   st.synced_day = today - 30;  // the phone has days up to today - 31
   store_prune(&st, today, 1000);
   CHECK_EQ(st.oldest[JDV_KIND_MIN], today - 30);
@@ -342,7 +437,7 @@ static void test_minute_block(void) {
   for (int i = 0; i < JDV_MIN_PER_DAY; i++)
     mins[i] = i < 100 ? (JdvMinute){ .steps = (uint8_t)i } : (JdvMinute){ .flags = JDV_MF_MISSING };
   mins[1439] = (JdvMinute){ .steps = 9 };
-  store_put_minutes(&st, 100, mins, 0);
+  store_put_minutes(&st, 100, mins, 0, 0);
   st.min_end = D100 + JDV_DAY_SECONDS;
   s_absent = 0;
   CHECK_EQ(store_get_minute_block(&st, 100, D100, 0, out), 42);
@@ -371,11 +466,11 @@ static void test_clear(void) {
   memset(&b, 1, sizeof(b));
   JdvSession s = { .type = 1, .start = 1, .end = 2 };
   for (int d = 970; d < 1000; d++) {
-    store_put_minutes(&st, (uint16_t)d, mins, 0);
+    store_put_minutes(&st, (uint16_t)d, mins, 0, 0);
     store_put_bitmaps(&st, (uint16_t)d, &b);
     store_put_sessions(&st, (uint16_t)d, &s, 1);
     JdvDay day = mkday((uint16_t)d, 1);
-    store_put_days(&st, &day, 1);
+    store_put_days(&st, &day, 1, NULL);
   }
   store_put_state(&st);
   CHECK_EQ(store_clear_days(&st), 30);
@@ -404,11 +499,11 @@ static void test_no_absent_lookups(void) {
       uint32_t t0 = D100 + (uint32_t)(d - 100) * JDV_DAY_SECONDS;
       uint64_t present = store_get_minutes(&st, (uint16_t)d, t0, mins);
       for (int i = 0; i < JDV_MIN_PER_DAY; i++) mins[i] = (JdvMinute){ .steps = (uint8_t)d };
-      store_put_minutes(&st, (uint16_t)d, mins, present);
+      store_put_minutes(&st, (uint16_t)d, mins, present, 0);
       store_put_sessions(&st, (uint16_t)d, &s, 1);
       store_put_bitmaps(&st, (uint16_t)d, &b);
       JdvDay day = mkday((uint16_t)d, 5);
-      store_put_days(&st, &day, 1);
+      store_put_days(&st, &day, 1, NULL);
     }
     CHECK_EQ(s_absent, 0);
     st.min_end = D100 + 110u * JDV_DAY_SECONDS;  // what the build saves at the end

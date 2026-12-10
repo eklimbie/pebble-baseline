@@ -169,6 +169,12 @@ static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *idx, void *dat
 
 static void rebuild_done(void) { home_redraw(); }
 
+// During the build, and once more when the timelines are derived after it.
+static void rebuild_progress(void) {
+  home_redraw();
+  detail_refresh();  // once the data is ready
+}
+
 static void select(MenuLayer *m, MenuIndex *idx, void *ctx) {
   bool rebuild = false;
   if (idx->section == 0) {
@@ -205,7 +211,7 @@ static void select(MenuLayer *m, MenuIndex *idx, void *ctx) {
   }
   settings_save();
   if (rebuild) {
-    model_build(home_redraw, rebuild_done);  // its sync sends META with the settings
+    model_build(rebuild_progress, rebuild_done);  // its sync sends META with the settings
   } else {
     sync_settings_changed();  // the phone's settings page shows them (§8)
     model_resummarize();
