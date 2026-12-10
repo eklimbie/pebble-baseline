@@ -29,7 +29,7 @@ static void glance_reload(AppGlanceReloadSession *session, size_t limit, void *c
   if (limit < 1 || !g_model || !g_model->ready) return;
   static char buf[48];
   bool learning = !g_model->health_ok;
-  const char *text = learning ? "Learning your usual"
+  const char *text = learning ? "Learning your baseline"
                               : jdv_glance_text(&g_model->sum, g_settings.trends_only,
                                                 g_settings.paused, ui_size() == 2, buf,
                                                 sizeof(buf));

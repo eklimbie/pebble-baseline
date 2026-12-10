@@ -396,7 +396,7 @@ static void test_text(void) {
   CHECK_STR(b, "Yesterday 07:07 · phone not reached");
   jdv_fmt_last_wake(b, sizeof(b), 3, 7, 12, 4, 1, JDV_WAKE_TIME_LIMIT); CHECK_STR(b, "7 Dec 04:01 · out of time");
   jdv_fmt_last_wake(b, sizeof(b), 40, 31, 1, 23, 59, JDV_WAKE_SYNC_FAILED);
-  CHECK_STR(b, "31 Jan 23:59 · sync broke off");
+  CHECK_STR(b, "31 Jan 23:59 · sync interrupted");
   CHECK_STR(jdv_wake_text(JDV_WAKE_DEMO), "demo, not sent");
   CHECK_STR(jdv_wake_text(JDV_WAKE_CLOSED), "closed early");
   CHECK_STR(jdv_wake_text(99), "unknown");
@@ -443,7 +443,7 @@ static void test_text(void) {
   jdv_detail_text(&s, &td, JDV_METRIC_STEPS, false, &t);
   CHECK_STR(t.headline, "≈7.4k a day"); CHECK_STR(t.sub, "5 of 7 days in your zone");
   jdv_detail_text(&s, &td, JDV_METRIC_STEPS, true, &t);
-  CHECK_STR(t.headline, "5 of 7 days"); CHECK_STR(t.sub, "in zone · around your usual");
+  CHECK_STR(t.headline, "5 of 7 days"); CHECK_STR(t.sub, "in zone · around your baseline");
   jdv_detail_text(&s, &td, JDV_METRIC_SLEEP, false, &t);
   CHECK_STR(t.headline, "≈7 h 15 m"); CHECK_STR(t.sub, "Fairly consistent timing");
   CHECK_STR(t.footer, "Wake time varied ±40 min");
@@ -468,11 +468,15 @@ static void test_text(void) {
   l.rhr_ok = true; l.rhr_bpm = 57; l.range_need = 18;
   jdv_home_header(&l, b, sizeof(b)); CHECK_STR(b, "3 days so far");
   jdv_home_row(&l, JDV_METRIC_STEPS, false, &r);
-  CHECK_STR(r.qualifier, "learning your usual"); CHECK_STR(r.value, "1 more day"); CHECK(r.value_words);
+  CHECK_STR(r.qualifier, "learning your baseline"); CHECK_STR(r.value, "1 more day"); CHECK(r.value_words);
   jdv_home_row(&l, JDV_METRIC_SLEEP, false, &r); CHECK_STR(r.value, "1 more night");
   jdv_home_row(&l, JDV_METRIC_RHR, false, &r);
   CHECK_STR(r.qualifier, "range in 18 nights"); CHECK_STR(r.value, "57 bpm"); CHECK(!r.value_words);
-  CHECK_STR(jdv_glance_text(&l, false, false, true, b, sizeof(b)), "Learning your usual");
+  jdv_home_row(&l, JDV_METRIC_RHR, true, &r); CHECK_STR(r.value, "Range in 18 nights");
+  l.range_need = 1;
+  jdv_home_row(&l, JDV_METRIC_RHR, true, &r); CHECK_STR(r.value, "Range in 1 night");
+  l.range_need = 18;
+  CHECK_STR(jdv_glance_text(&l, false, false, true, b, sizeof(b)), "Learning your baseline");
 }
 
 int main(void) {

@@ -120,18 +120,18 @@ function hide(cond) { return cond ? ' style="display:none"' : ''; }
 
 // The watch's texts (src/c/text.c: jdv_about_text, jdv_accuracy_text), for the phone.
 var ABOUT = [
-  'Four things that matter for your health over the years, each compared with your own usual.',
+  'Four things that matter for your health over the years, each compared with your personal baseline.',
   '<b>Steps:</b> a weekly average and a zone that adapts to you. Wrist step counts can be about 10% off, ' +
     'more when you push a pram or carry bags. Most of the benefit comes from moving out of the very low ' +
     'range, not from chasing 12k or more.',
-  '<b>Sleep:</b> how long, and how regular. Wrist trackers overestimate sleep and miss time awake, most ' +
+  '<b>Sleep:</b> how long, and how regular. Wrist trackers overestimate sleep and miss time awake, especially ' +
     'on restless nights. This shows timing and trends, not sleep quality. Deep sleep isn’t shown: the ' +
     'wrist can’t measure it reliably.',
   '<b>Resting heart rate:</b> from your lowest heart rates during sleep, so it is lower than a resting ' +
     'heart rate taken at a clinic. Compare it with your own trend, not with charts online.',
   '<b>Still time:</b> long spells of sitting still, estimated from wrist movement. Typing can look ' +
     'active, and pushing a trolley can look still. A long still spell is context, not a goal.',
-  'No scores, no streaks, no alerts. The watch rounds values because wrist sensors estimate; exports ' +
+  'No scores, no streaks, no alerts. The watch rounds values because wrist sensors only give estimates; exports ' +
     'keep the exact values.',
 ];
 
@@ -242,7 +242,7 @@ function pageMain(cfg) {
     if (cfg.part.index < cfg.part.count) {
       return ' Tap Save settings below, then open this page again for part ' + (cfg.part.index + 1) + '.';
     }
-    return ' Tap Save settings below to note it.';
+    return ' Tap Save settings below to mark it as saved.';
   }
   function exportFile(kind) {
     var csv = kind === 'csv';
@@ -301,7 +301,7 @@ function pageMain(cfg) {
   function folderError(e) {
     if (e && e.name === 'AbortError') return 'No folder chosen.';
     if (e && e.name === 'NotAllowedError') {
-      return 'Joie de vivre may not save files: allow “Write files” on its page in the Pebble app, then try again.';
+      return 'Joie de vivre isn’t allowed to save files: allow “Write files” on its page in the Pebble app, then try again.';
     }
     return 'Could not use that folder (' + ((e && (e.message || e.name)) || e) + ').';
   }
@@ -426,7 +426,7 @@ function aboutSection() {
 function html(st) {
   var v = st.values;
   var notes = '';
-  if (st.pending) notes += '<div class="note">Your last changes reach the watch the next time Joie de vivre is open on it.</div>';
+  if (st.pending) notes += '<div class="note">Your latest changes will reach the watch the next time you open Joie de vivre on it.</div>';
 
   var zoneHelpA = 'Sits just above a typical day of your last 10 days, so it stays within reach and rises as you do. ' +
                   'Never rises above ' +
@@ -438,7 +438,7 @@ function html(st) {
     notes +
     section('Display',
       sw('trends_only', 'Trends only', v.trends_only,
-         'Shows how you compare with your usual instead of numbers, on every watch screen. Exports keep exact values.', true) +
+         'Shows how you compare with your baseline instead of numbers, on every watch screen. Exports keep exact values.', true) +
       sw('paused', 'Pause insights', v.paused, 'Hides insights on the watch; data is still saved.')) +
     section('Steps target',
       '<div class="rw"><span>Target zone</span>' + seg('zone_mode', ['Adaptive', 'Fixed'], v.zone_fixed ? 1 : 0) + '</div>' +
@@ -456,7 +456,7 @@ function html(st) {
       sw('hide_nights', 'Hide individual nights', v.hide_nights, 'Weekly averages only, never last night alone.', true)) +
     section('Resting heart rate',
       sw('rhr_note', 'Note when higher than usual', v.rhr_note,
-         'After 3 nights at 5+ bpm above your usual. A line of text on the watch; no alerts.', true)) +
+         'After 3 nights at 5+ bpm above your baseline. A line of text on the watch; no alerts.', true)) +
     section('Daily save and sync',
       sw('wake_on', 'Wake once a day', v.wake_on,
          'The app opens by itself for up to a minute to save the day’s data and send it to this phone.', true) +

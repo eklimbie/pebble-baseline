@@ -66,7 +66,7 @@ const char *jdv_wake_text(int outcome) {
   switch (outcome) {
     case JDV_WAKE_SYNCED: return "sent to phone";
     case JDV_WAKE_NO_PHONE: return "phone not reached";
-    case JDV_WAKE_SYNC_FAILED: return "sync broke off";
+    case JDV_WAKE_SYNC_FAILED: return "sync interrupted";
     case JDV_WAKE_DEMO: return "demo, not sent";
     case JDV_WAKE_TIME_LIMIT: return "out of time";
     case JDV_WAKE_CLOSED: return "closed early";
@@ -84,8 +84,8 @@ void jdv_fmt_last_wake(char *buf, size_t n, int days, int mday, int mon, int hou
 
 // ------------------------------------------------------------ trend words (§4.7)
 
-static const char LEARNING[] = "learning your usual";
-static const char LEARNING_CAP[] = "Learning your usual";
+static const char LEARNING[] = "learning your baseline";
+static const char LEARNING_CAP[] = "Learning your baseline";
 
 const char *jdv_word_sri(JdvSriBand b) {
   switch (b) {
@@ -104,7 +104,7 @@ const char *jdv_word_spread(int spread_min) {
 
 const char *jdv_word_steps_trend(JdvTrend t) {
   switch (t) {
-    case JDV_TREND_USUAL: return "around your usual";
+    case JDV_TREND_USUAL: return "around your baseline";
     case JDV_TREND_LESS: return "less than usual";
     case JDV_TREND_MORE: return "more than usual";
     default: return LEARNING;
@@ -222,7 +222,8 @@ void jdv_home_row(const JdvSummary *s, JdvMetric m, bool trends_only, JdvHomeRow
         o->value_words = true;
       } else if (trends_only) {
         if (s->range_ok) COPY(o->value, rhr_word(s->rhr_trend, true));
-        else jdv_fmt_count(o->value, sizeof(o->value), s->range_need, "night to your range", "nights to your range");
+        else snprintf(o->value, sizeof(o->value), "Range in %d %s", s->range_need,
+                      s->range_need == 1 ? "night" : "nights");
         o->value_words = true;
       } else {
         if (s->range_ok) COPY(o->qualifier, rhr_word(s->rhr_trend, false));
@@ -384,7 +385,7 @@ const char *jdv_glance_text(const JdvSummary *s, bool trends_only, bool paused, 
                             char *buf, size_t n) {
   if (paused) return "Insights paused";
   if (trends_only) return NULL;
-  if (!s->steps_ok || !s->sleep_ok) return "Learning your usual";
+  if (!s->steps_ok || !s->sleep_ok) return LEARNING_CAP;
   char k[16], hm[16];
   jdv_fmt_k(k, sizeof(k), s->steps_mean);
   if (compact) jdv_fmt_half_h(hm, sizeof(hm), s->sleep_mean_min);
@@ -402,7 +403,7 @@ const char *jdv_accuracy_text(JdvMetric m) {
              "Most of the benefit comes from moving out of the very low range, not from "
              "chasing 12k or more.";
     case JDV_METRIC_SLEEP:
-      return "Wrist trackers overestimate sleep and miss time awake, most on restless nights.\n"
+      return "Wrist trackers overestimate sleep and miss time awake, especially on restless nights.\n"
              "This shows timing and trends, not sleep quality.\n"
              "Deep sleep isn’t shown: the wrist can’t measure it reliably.";
     case JDV_METRIC_RHR:
@@ -418,11 +419,11 @@ const char *jdv_accuracy_text(JdvMetric m) {
 
 const char *jdv_about_text(void) {
   return "Four things that matter for your health over the years, each compared with your "
-         "own usual.\n"
+         "personal baseline.\n"
          "Steps: a weekly average and a zone that adapts to you.\n"
          "Sleep: how long, and how regular.\n"
          "Resting heart rate: from your lowest heart rates at night.\n"
          "Still time: long spells of sitting still, as context.\n"
-         "No scores, no streaks, no alerts. Values are rounded because wrist sensors "
-         "estimate. Each metric ends with a page on how accurate it is.";
+         "No scores, no streaks, no alerts. Values are rounded because wrist sensors only "
+         "give estimates. Each metric ends with a page on how accurate it is.";
 }

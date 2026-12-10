@@ -1,8 +1,8 @@
 # Joie de vivre
 
-A Pebble Time 2 (`emery`) watchapp that shows four core health metrics (steps,
-sleep, resting heart rate, still time) as weekly trends compared with your own
-usual. The design and every decision behind it are in [DESIGN.md](DESIGN.md);
+A Pebble Time 2 (`emery`) watchapp that shows weekly trends for four core health
+metrics (steps, sleep, resting heart rate and still time) against your personal
+baseline. The design and every decision behind it are in [DESIGN.md](DESIGN.md);
 the mockups are in [design/mockups/](design/mockups/).
 
 ## Status: prototype (M1 to M6 on the emulator; M3, M4 and M5 also on the watch with the iPhone)
@@ -20,7 +20,7 @@ the mockups are in [design/mockups/](design/mockups/).
 | Daily wakeup (§7.11): saving screen, build, sync if the phone answers, exit; the menu's Last wakeup row shows how the last run ended | done; tested on the emulator (with and without the phone); on the Time 2 a test wakeup ran with the Pebble app closed and the iPhone locked, without backlight or vibration, and a sync still reached the phone |
 | Phone settings page (§8, §9.2): `src/pkjs/settings_page.js`, opened from the gear in the Pebble app; settings go both ways in sync protocol 2 | done; works on the Time 2 with the iPhone (both directions) |
 | Export (§9.3): `src/pkjs/export.js` builds the summary CSV and the full archive JSON; a phone plugin (`src/plugin/`) saves both in a folder you pick on the settings page (needs Pebble app 2.0 and the Write files permission); without it the page copies them (the archive in parts); `tools/decode_export.py` reads the archive | done; works on the iPhone (both files saved in a picked folder; Copy pastes); plugin and page also tested on the computer with fakes of the Pebble app's APIs |
-| S1 and S2 (DESIGN.md §10.1): what the settings page can save, and the phone's storage | run on the iPhone (no way of the page's own saves a file; pages up to 10 MB open; no storage limit up to 50 M characters); the test section is removed, and the phone deletes its saved results once |
+| S1 and S2 (DESIGN.md §10.1): what the settings page can save, and the phone's storage | run on the iPhone (none of the page's own ways of saving a file works; pages up to 10 MB open; no storage limit up to 50 M characters); the test section is removed, and the phone deletes its saved results once |
 | Health permission and app icon (§2, D-73, D-77): `usesPermissions: ["Health"]`, a 25×25 launcher icon, store icons in `design/icons/` | done; the iPhone lists the permission; the watch launcher shows the icon. The phone app needs the icon at a public URL (`images.list`, DESIGN.md D-79) |
 
 The menu (the Options row at the bottom of home, or hold Select) has a **Prototype** section that stands in

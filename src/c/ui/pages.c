@@ -32,7 +32,7 @@ static int s_n;
 #define PARA_GAP 6
 static const char ACC_TITLE[] = "How accurate is this?";
 static const char RHR_NOTE[] =
-    "Higher than your usual for 3 nights. This often happens with illness, alcohol, "
+    "Higher than your baseline for 3 nights. This often happens with illness, alcohol, "
     "short sleep or stress.";
 
 // Everything the pages draw, read from the model once per layout.
@@ -272,7 +272,7 @@ static int sleep_weeks_text(GContext *ctx, int y, int w) {
     y += ui_para(ctx, "until your weekly average", TX_SUB, M, y, w, LEFT, JDV_C_TEXT);
     return y - y0 + gap_below(TX_SUB);
   } else if (s_c.trends_only) {
-    y += ui_para(ctx, "Time in bed is longer than estimated sleep, as usual for wrist trackers.",
+    y += ui_para(ctx, "Time in bed is longer than estimated sleep, as is usual for wrist trackers.",
                  TX_SUB, M, y, w, LEFT, JDV_C_TEXT);
     return y - y0 + gap_below(TX_SUB);
   } else {

@@ -72,7 +72,7 @@ void jdv_detail_text(const JdvSummary *s, const JdvToday *today, JdvMetric m, bo
 // Trend words (§4.7).
 const char *jdv_word_sri(JdvSriBand b);           // "fairly consistent"
 const char *jdv_word_spread(int spread_min);      // "somewhat"
-const char *jdv_word_steps_trend(JdvTrend t);     // "around your usual"
+const char *jdv_word_steps_trend(JdvTrend t);     // "around your baseline"
 
 // App Glance subtitle (§7.10, D-34). Returns NULL for "no second line". compact: the
 // ExtraLarge form, sleep in half hours, so the launcher does not cut it (D-99).
