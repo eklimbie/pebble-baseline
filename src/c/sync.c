@@ -214,7 +214,7 @@ static void send_meta(bool only, SyncPhase after) {
   jdv_sync_begin(&s.it, 0, today, (uint32_t)time_start_of_today());
   JdvWireSettings set = wire_settings();
   s.cmd = JDV_CMD_META;
-  // The app's storage limit on this firmware (§2; spike S15 for the Time 2).
+  // The app's storage limit on this firmware (§2; 1 MiB on the Time 2, S8).
   uint32_t persist_max = (uint32_t)persist_get_max_size();
   s.len = jdv_sync_meta(s.buf, &s.st, today, off_min, persist_max,
                         (uint16_t)(JDV_VERSION_MAJOR << 8 | JDV_VERSION_MINOR), JDV_VERSION_PATCH, &set);

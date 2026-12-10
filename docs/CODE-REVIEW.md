@@ -467,6 +467,7 @@ Comments are accurate and explain *why* (the D-100 notes in `model.c:71-76` and 
 - §12 "The host tests cannot run with sanitizers": UBSan in trap mode runs.
 - §13 M0 says S7 is open on whether a closed Pebble app syncs; §13.1 step 1(b) says it was done on 10 Dec.
 - **Fix:** update those lines (plus whichever side you choose for F-03, F-05, F-06). **Changes:** DESIGN.md only; your approval, since it is the spec.
+- **As applied (F-37, the DESIGN.md commit, v1.16):** every line listed above, and the sides chosen for F-03 (B), F-05 (A) and F-06 (B). Also, so that the spec says what the code now does: algorithm version 2 (§4, §5, D-104); the failed-write rule and the held sync cursor (§5, §6, F-01); the ingest cursor in the future (§5, F-09); what the phone answers `ERROR` to (§6, F-11, F-34) and the check of its stored keys (§9.1, F-10); a phone cursor after today (§6, F-15); the glance (§7.10, F-07); `META` (§6, D-105, F-23); the log switch (§12, §13.1, D-103, F-02); spikes S13–S17 (§10). Decisions D-17, D-49 and D-57 say what changed and when; D-103 to D-105 are new. The comment in `sync.c` that sent the Time 2's storage limit to S15 now points to S8.
 
 **Documentation plan for Phase 2** (comments and one new file; no code changes):
 1. **A header block at the top of every file**: what it does; where it sits in the run sequence (§3: launch → ingest → derive → sync → UI → glance → wakeup); which DESIGN sections and D-numbers it implements; what it owns (memory it allocates and frees).
@@ -529,7 +530,7 @@ Not built, and not built in this review (ground rule: no features):
 |---|---|---|
 | S13 | Do `APP_LOG` lines leave the watch without a developer connection (PebbleOS logs, a support bundle from the phone app)? | F-02 severity and the switch's default |
 | S14 | Does the home tap recognizer leak on the watch too (heap "Still allocated" at exit, with and without the fix)? Does touch still work after the fix? | F-19 |
-| S15 | What does `persist_write_data` return when the app's storage is full, and what does `persist_get_max_size()` return on the Time 2? | F-01 test, F-23 |
+| S15 | What does `persist_write_data` return when the app's storage is full, and what does `persist_get_max_size()` return on the Time 2? | F-01 test, F-23. *The second question was already answered: S8 measured 1 MiB on the Time 2 (DESIGN §10.1). DESIGN §10 has S15 without it.* |
 | S16 | What exception (name, code) does the iPhone's `localStorage.setItem` throw when it fails? | F-10 (b) |
 | S17 | On a freshly reset watch, is sleep "available" to `health_service_metric_accessible` before the first night? | F-06 option A |
 | — | A wakeup run with a 45-day backlog: does it finish within 60 s (D-37)? | Already part of M6 |

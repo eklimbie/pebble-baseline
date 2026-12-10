@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Design v1.15: prototype with the watch UI (M2), store and ingest (M1), sync to the phone (M3), the phone settings page (M4), the export (M5) and the daily wakeup (M6) running on the emulator; store, ingest, sync, the settings page, the Health permission, the export (through a phone plugin, D-86) and a test wakeup also on the Time 2 with the iPhone (§10.1). Next steps: §13.1 |
-| **Date** | 9 December 2026 |
+| **Status** | Design v1.16: prototype with the watch UI (M2), store and ingest (M1), sync to the phone (M3), the phone settings page (M4), the export (M5) and the daily wakeup (M6) running on the emulator; store, ingest, sync, the settings page, the Health permission, the export (through a phone plugin, D-86) and a test wakeup also on the Time 2 with the iPhone (§10.1). Next steps: §13.1 |
+| **Date** | 10 December 2026 |
 | **Evidence base** | `pebble-health-evidence-brief.md` v1.1 (Pebble project). Section references like "brief §3.10" point there |
 | **SDK checked** | Pebble SDK 4.44 docs (HealthService, Preferences, PebbleKit JS, Storage, Wakeup, Background Worker, AppMessage), 8 December 2026 |
 | **Working name** | "Joie de vivre" (D-04). Code identifiers: project `joie-de-vivre`, prefix `jdv` |
@@ -31,6 +31,7 @@ This document is the design brief for a Claude Code build session. Every design 
 | 1.13 | 2026-12-10 | UI review (`design/UI-REVIEW.md`): a type scale that follows the Text Size, every layout from measured text (§7.13, D-90, D-91); home is a list with an "Options" row that opens the menu (§7.1, §7.2, D-92, D-93); detail pages move one screen at a time with an arrow while a page follows, and split when a chart or a paragraph does not fit (§7.1, D-94, D-95); motion is the system's only (§7.12, D-96); no action button (D-97); touch on (D-98); the glance at ExtraLarge (§7.10, D-99); dark mode follows the system once the SDK has it (D-48); spikes S10–S12 (§10). The build has no warnings: `wscript` silences the SDK's RWX-segment linker warning |
 | 1.14 | 2026-12-10 | Wording review (D-101): "baseline" replaces "usual" as a noun ("learning your baseline", "around your baseline", "compared with your personal baseline", "Higher than your baseline for 3 nights"); comparisons such as "fewer than usual", "usual range" and the one-word trend "usual" stay. Trends only home shows "Range in N nights" for resting HR, as its detail does (§7.8); the Last wakeup outcome "sync broke off" is now "sync interrupted" (§7.11); smaller grammar fixes in the accuracy and About texts and on the settings page |
 | 1.15 | 2026-12-10 | All watch text is black: labels, qualifiers, periods, menu subtitles, chart axes, day letters, footers and hints were dark grey, which reads light on the Time 2 in small regular type. Dark grey stays for the "asleep" marks and the pause icon (§7, D-102) |
+| 1.16 | 2026-12-10 | Code review (`docs/CODE-REVIEW.md`, F-numbers): algorithm version 2, in which still time, the valid day and the still-time timeline leave out whole sleep periods (§4, §4.6, F-05), and each exported day carries its own `algo_version` (§9.3, D-104); bands and trend words apply to the values as stored and shown (§4.4, §4.7, D-17, D-49, F-03); the first-run check tests steps only (§7.9, D-57, F-06); the glance keeps its last line when the app closes before its build has finished (§7.10, F-07); `META` has 27 bytes, with the app's version from `package.json` and the storage limit from `persist_get_max_size()` (§6, D-105, F-23); a day whose store writes failed is read again and holds the sync cursor (§5, §6, F-01); what the phone answers `ERROR` to, and the checks of its stored keys (§6, §9.1); health values in the app log only in a build with `JDV_LOG_HEALTH` (§12, D-103, F-02); the project layout, the store state and the status lines as built (§3, §5, §9.1, §12, §13, F-37); spikes S13–S17 (§10) |
 
 ---
 
@@ -58,7 +59,7 @@ The watch captures atomic data (per-minute records and activity sessions) and de
 | Measured on the Time 2 (§10.1): one `health_service_get_minute_history()` call returns a whole day (1,440 records) in ≈ 280 ms; a call for a range without data ≈ 7 ms | Re-reading history on every launch costs ≈ 0.3 s per day (100 days ≈ 30 s), so the store (D-07) is required. The first-run backfill runs in the background with a progress screen |
 | Measured on the Time 2 (probe v3): for a range without data the call returns the next stored records after the requested start, up to `max_records`, even past the requested end (asked for 1 Dec 12:00–13:00, got 3 Dec 12:23–13:23, the watch's oldest data). A call for today returned records up to the current minute (no lag; probe v2's empty last 45 minutes did not recur) | Ingest places every record by the `time_start` the call returns, drops records outside the day, and advances its cursor to the returned `time_end`, never to "now" (D-58) |
 | Measured on the Time 2: AppMessage inbox and outbox maximum are 8,200 B; watch → phone throughput 6 KB/s with 226-B messages, 13 KB/s with 482 B, 21 KB/s with 994 B, 52 KB/s with 8,170 B, no retries | Sync fills each message up to the outbox maximum (D-64): 45 days of minutes (≈ 400 KB) in ≈ 8 s |
-| Measured on the Time 2 and the emulator: for HR, `health_service_metric_accessible()` returns "not supported" (it checks whether a metric can be summed; HR is an instantaneous value); the averaged check (`HealthAggregationAvg`) returns "not supported" over today or last night and "available" only for "now"; `health_service_peek_current_value()` gives the current HR | The first-run check uses steps and sleep only; HR presence is read from the minute records (§7.9, D-57) |
+| Measured on the Time 2 and the emulator: for HR, `health_service_metric_accessible()` returns "not supported" (it checks whether a metric can be summed; HR is an instantaneous value); the averaged check (`HealthAggregationAvg`) returns "not supported" over today or last night and "available" only for "now"; `health_service_peek_current_value()` gives the current HR | The first-run check leaves HR out (it tests steps only); HR presence is read from the minute records (§7.9, D-57) |
 | New in the API: `health_service_peek_hrv_ppi_ms()`, `health_service_set_hrv_sample_period()` | Out of scope for v1 (D-22). The evidence brief §0.1 says HRV is unavailable and needs an update |
 | Persistent storage on Pebble 2 Duo / Time 2 / Round 2: 1 MB per app, 256 bytes per value. Call `persist_get_max_size()` at runtime | Room for ~45 days of minute data plus long derived history (§5) |
 | Preferences API offers `preferred_result_display_duration()`, `preferred_content_size()` and `quiet_time_is_active()`; there is **no app-facing dark mode or theme setting**: SDK 4.44 has no `dark_mode_service` (a system dark mode is only a PebbleOS pull request) | No dark mode in v1 (D-48). Colours are theme tokens so it can be added later |
@@ -88,7 +89,7 @@ The watch captures atomic data (per-minute records and activity sessions) and de
 └───────────────────────────────────────┬──────────────────────────────────┘
                                         │ atomic + derived records, settings
 ┌──────────────────── Phone (PebbleKit JS in Pebble app) ──────────────────┐
-│ index.js: sync receiver ──► storage.js (localStorage, forever)           │
+│ index.js: sync receiver ──► localStorage (forever)                       │
 │ showConfiguration ──► settings_page.js builds data: URL page             │
 │                         (settings + storage status + export payload)     │
 └──────────────────────────────────────────────────────────────────────────┘
@@ -96,49 +97,56 @@ The watch captures atomic data (per-minute records and activity sessions) and de
 
 **Run sequence on every launch** (user launch or wakeup):
 
+0. Schedule the next daily wakeup, before anything else, so a run cut short still leaves one (D-70).
 1. `ingest`: read minute history and activity sessions since the stored cursor; append to the watch store.
 2. `derive`: recompute the derived records for every day touched by new data, plus always the last 2 days (late sleep sessions, partial today) (D-10).
 3. `sync`: once the build has finished and the phone's JS has sent `HELLO`, stream everything from the phone's cursor on (§6, D-66).
 4. User launch: show UI. Wakeup launch: show the "Saving data" screen, exit when done or after 60 s (D-37).
-5. Update the App Glance and reschedule the next wakeup.
+5. As the app closes: update the App Glance, once the build has finished; before that the last line stays (§7.10).
 
-### Suggested project layout
+### Project layout (as built)
 
 ```
 joie-de-vivre/
-  package.json            # targetPlatforms ["emery"], capabilities ["health", "configurable"], usesPermissions ["Health"]
-  wscript
+  package.json            # targetPlatforms ["emery"], capabilities ["health", "configurable"], usesPermissions ["Health"]; version → META (§6)
+  wscript                 # builds the watch app and the plugin script; passes the version to the C build
   resources/images/menu_icon.png  # 25×25 launcher icon (D-77)
   src/c/
-    main.c                # launch handling, run sequence
-    ingest.{c,h}          # HealthService reads, cursors
-    store.{c,h}           # persist key layout, ring buffers, pruning
+    main.c                # launch handling, run sequence, App Glance (§7.10)
+    model.{c,h}           # settings (§8) and the build: ingest → store → derive, the summary the UI reads
+    source_watch.c        # ingest: one local day from HealthService
+    source_demo.c         # ingest: generated demo days (prototype, D-56)
+    store.{c,h}           # persist key layout, records, pruning, the build plan (§5); pure, host-tested
+    store_pebble.c        # the store's persist calls on the watch
     derive.{c,h}          # pure functions: steps, target zone, sleep periods, SRI, RHR, still spells, trends (§4.7)
-    sync.{c,h}            # AppMessage protocol
-    wake.{c,h}            # wakeup scheduling
-    glance.{c,h}          # App Glance
-    settings.{c,h}
+    text.{c,h}            # display wording and number formatting (§4.7, §7); pure
+    sync.{c,h}            # AppMessage, acks, retries (§6)
+    sync_pack.{c,h}       # the sync messages' contents (§6); pure, host-tested
+    wake.{c,h}            # wakeup scheduling and the last run (§7.11)
+    prof.{c,h}            # launch timing for the app log (prototype)
     theme.h               # colour tokens (D-31, D-48)
     ui/ home.c, detail.c (pager), pages.c (page layout, charts), menu.c, about.c, saving.c, draw.c (type scale, §7.13)
   src/pkjs/
-    index.js              # ready/appmessage/showConfiguration/webviewclosed
-    protocol.js           # message decode/encode
-    storage.js            # localStorage layout, capacity tracking
+    index.js              # ready/appmessage/showConfiguration/webviewclosed; sync receiver and localStorage (§6, §9.1)
     settings_page.js      # builds the data: URL HTML (settings + export)
     export.js             # CSV + JSON builders, part splitting
-  test/                   # host-compiled unit tests for derive.c with fixture days
+  src/plugin/             # the phone plugin that saves the export in a folder (D-86): main.js, joined with export.js into plugin.js
+  test/                   # host tests: derive and text, store, sync packer, phone script, decoder, settings page
   tools/decode_export.py  # reference decoder for the export file
   tools/make_icons.py     # draws the icons (D-77)
+  tools/make_plugin.py    # joins export.js and the plugin into src/plugin/plugin.js
 ```
 
 `derive.c` must be **pure** (no Pebble API calls) so it compiles and runs under host `gcc` with fixtures.
 
-## 4. Metric definitions (watch-side, algorithm version 1)
+## 4. Metric definitions (watch-side, algorithm version 2)
+
+Version 2 (v1.16, F-05): still time, the valid day and the still-time timeline leave out every minute of a sleep period (§4.2). Version 1 left out sleep-session minutes only, so an awake gap of up to 60 minutes inside a period counted as still time and toward the valid day. Every DAY record keeps the version it was derived with (D-11): a launch re-derives the last 8 days, so older records stay version 1, on the watch and on the phone.
 
 General rules:
 - **Local day** = local midnight to midnight. Day index = days since 2020-01-01 (local). The UTC offset is stored per day (D-09).
 - **Worn minute** = record present, `is_invalid == false`.
-- **Valid day** (for step averages and the target zone) = ≥ 600 worn minutes outside sleep (≥ 10 h), the usual accelerometry wear rule.
+- **Valid day** (for step averages, the target zone and still time) = ≥ 600 worn minutes outside sleep periods (§4.2) (≥ 10 h), the usual accelerometry wear rule.
 - **Last 7 days** = the 7 most recent complete local days (today excluded). Today appears only as a partial value inside detail screens (D-12).
 - **Your baseline** (for trends, §4.7) = the 28 days before the last 7 days. Needs ≥ 14 valid days (or nights) in that window, else the trend shows "learning your baseline".
 - **12-week trends** use ISO weeks (Mon–Sun).
@@ -161,7 +169,7 @@ General rules:
 - A period belongs to the **local date on which it ends** (wake date).
 - **Main sleep** for a date = the longest period ending on that date. Other periods are **naps**.
 - `time_in_bed` = main period end − start. `estimated_sleep` = sum of sleep-session minutes inside it.
-- **Sleep/wake bitmap** per local day: 1440 bits (180 bytes); bit *i* = minute *i* lies inside any sleep session (main or nap).
+- **Sleep/wake bitmap** per local day: 1440 bits (180 bytes); bit *i* = minute *i* lies inside any sleep session (main or nap). Sessions, not periods: SRI (§4.4) uses this bitmap, so it did not change with algorithm version 2.
 
 ### 4.3 Sleep duration
 - **Weekly value** = mean `estimated_sleep` of main sleep over the last 7 nights that have one. Needs ≥ 4 nights.
@@ -175,9 +183,10 @@ General rules:
   - `SRI < 71.6` → "variable"
   - `71.6 ≤ SRI < 83.2` → "fairly consistent"
   - `SRI ≥ 83.2` → "very consistent"
+  - The bands apply to the SRI as stored, rounded to a whole number (D-17, F-03): `< 72` variable, `72–83` fairly consistent, `≥ 84` very consistent.
 - Pebble's sleep detection is not GGIR (the method Windred used), so absolute SRI values are not directly comparable. The bands are a starting point to recalibrate after S9.
 - The SRI number is **not shown on the watch**; it is stored and exported.
-- **Wake-time spread** = standard deviation of main-sleep end times over the last 7 nights, rounded to 5 min → "Wake time varied ±40 min". Trends only: ≤ 30 min "a little", 30–60 min "somewhat", > 60 min "a lot" (§4.7).
+- **Wake-time spread** = standard deviation of main-sleep end times over the last 7 nights, rounded to 5 min from the exact value (halves up, F-04) → "Wake time varied ±40 min". Trends only, on the rounded value: ≤ 30 min "a little", 35–60 min "somewhat", > 60 min "a lot" (§4.7).
 
 ### 4.5 Resting heart rate
 - **Nightly RHR** = 10th percentile (nearest-rank) of `heart_rate_bpm > 0` samples from worn minutes inside the main sleep period. Needs ≥ 12 samples, else no value for that night (D-18).
@@ -205,9 +214,11 @@ Every metric has a **trend** that compares the last 7 days with your baseline (�
 | Resting HR | 7-night median vs usual range (§4.5) | "usual" / "lower than usual" / "higher than usual" | "Usual range" / "Lower than usual" / "Higher than usual" | same as home value / "vs the 4 weeks before" |
 | Still time | Weekly mean spells/day vs baseline: within ±20% or ±0.3 spells/day (whichever is larger) → usual, else fewer / more | "usual" / "fewer than usual" / "more than usual" | "Usual" / "Fewer than usual" / "More than usual" | same as home value / "long still spells (60+ min)" |
 
-Thresholds are provisional (Claude) and live in one table in `derive.c` so they can be tuned. Before the baseline exists, every trend shows "learning your baseline".
+Thresholds are provisional (Claude) and live in one table in `derive.c` (`jdv_t`) so they can be tuned. Before the baseline exists, every trend shows "learning your baseline".
 
-## 5. Watch storage layout (persist, algorithm/schema v1)
+Words are decided on the values as stored and shown, so a word never contradicts the number beside it (D-49, F-03): the SRI band on the whole-number SRI (§4.4), the wake-time words on the spread rounded to 5 min, and still time on the weekly mean and the baseline mean, each rounded to 0.1 spells a day. The still-time tolerance is 20 % of the rounded baseline, rounded down to 0.1, or 0.3, whichever is larger; a difference equal to the tolerance is "usual".
+
+## 5. Watch storage layout (persist, algorithm v2, store schema v1)
 
 Key = `uint32 (kind << 24) | (day_index << 8) | block`, where `day_index` is days since 2020-01-01.
 
@@ -217,13 +228,15 @@ Key = `uint32 (kind << 24) | (day_index << 8) | block`, where `day_index` is day
 | `0x02` SES | Activity sessions (all types), keyed by the local day they start on (D-60) | 10 B | 25 sessions; block 1 only while block 0 is full | Synced and > 90 days: pruned |
 | `0x03` DAY | Daily summary | 32 B | 8 days; the key's day is the group's first day (day_index rounded down to a multiple of 8) | 400 days |
 | `0x04` BMP | Sleep bitmap (block 0) and worn bitmap (block 1) (D-59) | 180 B | 1 bitmap | 30 days |
-| `0x10` | Settings | — | 1 value | — |
-| `0x11` | State: ingest cursor (`min_end`, D-58), oldest and newest stored day per kind, sync cursor and last sync; later the gap log | — | 1 value | — |
+| `0x10` | Settings (§8) | 18 B | 1 value | — |
+| `0x11` | State: ingest cursor (`min_end`, D-58), oldest and newest stored day per kind, sync cursor and last sync, hashes of the newest source day (D-100); later the gap log | 46 B | 1 value | — |
 | `0x12` | The last wakeup run (D-89): start time (u32), seconds it ran (u16), outcome (u8), test or daily (u8) | 8 B | 1 value | Replaced by the next run; kept when the data source changes |
 
 Worst case ≈ 45 × 8.6 KB + 18 KB + 13 KB + 10.8 KB ≈ 435 KB, below the 1 MB limit. Confirm the limit with `persist_get_max_size()` (S8).
 
 **Persist cost grows with the store** (§10.1 S8b): on the watch a write takes ≈ 1 ms in an empty store and ≈ 8 ms with 805 values stored (the emulator is ≈ 4× faster); a lookup of a key that does not exist is slow; reads of existing keys stay fast. So the store never looks up a key it can rule out (D-61): the state records the oldest and newest stored day per kind and the ingest cursor; minute blocks after the cursor are not looked up; a write first compares with the stored value only when that value can exist, and skips the write if nothing changed. Ingest merges: a minute the source did not return keeps its stored record (D-62).
+
+**Failed writes** (F-01): every store write is checked. If a write of a day's minutes, sessions or bitmaps fails, the ingest cursor moves back to that day's start (for a failed DAY group, to the first re-derived day's start) and the state's hashes are dropped, so the next launch reads from there again and writes it all; sync holds the phone's cursor at that day (§6). An ingest cursor more than a minute in the future (the clock was ahead and has been corrected) moves back to yesterday's start (F-09).
 
 **Build on launch** (`store.c`, `model.c`): days before the cursor's day are already ingested; the cursor's day, yesterday and today are read again from HealthService and merged into the store; the last 8 days are re-derived (the still-time timelines need their minutes) and older days load from their DAY records. An empty store reads up to 100 days back: DAY records for all of them, minutes for the last 45 (D-63).
 
@@ -239,14 +252,14 @@ Worst case ≈ 45 × 8.6 KB + 18 KB + 13 KB + 10.8 KB ≈ 435 KB, below the 1 MB
 
 **Session record (10 bytes):** u8 `type` (HealthActivity), u8 reserved, u32 `start` (UTC epoch), u32 `end`.
 
-**State (32 bytes, schema version 1):** u8 version, u8 source (prototype: demo or watch data), u16 `synced_day` (the phone has every day before it; 0 = never synced), u32 `min_end` (UTC end of the newest minute ingested; 0 = none), u16 oldest[5] and u16 newest[5] (stored days per kind, index = kind; 0xFFFF = none), u32 `last_sync` (UTC; 0 = never). The first 28 bytes are the layout before sync; a 28-byte state still reads, with the new fields 0.
+**State (46 bytes, schema version 1):** u8 version, u8 source (prototype: demo or watch data), u16 `synced_day` (the phone has every day before it; 0 = never synced), u32 `min_end` (UTC end of the newest minute ingested; 0 = none), u16 oldest[5] and u16 newest[5] (stored days per kind, index = kind; 0xFFFF = none), u32 `last_sync` (UTC; 0 = never), then u16 `hash_day` and u32 hashes of that day's stored sessions, sleep bitmap and worn bitmap (D-100; 0xFFFF = none). The first 28 bytes are the layout before sync and the first 32 the layout before the hashes; a shorter state still reads, with the new fields 0 and no hashes.
 
 **Daily summary (32 bytes):**
 
 | Offset | Type | Field |
 |---|---|---|
 | 0 | u16 | day_index |
-| 2 | u8 | algo_version (= 1) |
+| 2 | u8 | algo_version (= 2; 1 for days derived before v1.16, §4) |
 | 3 | u8 | flags: bit0 valid_day, bit1 has_main_sleep, bit2 rhr_valid, bit3 sri_valid, bit4 insights_paused, bit5 partial (today), bit6 zone_overridden |
 | 4 | u32 | steps |
 | 8 | u16 | worn_minutes |
@@ -275,10 +288,10 @@ Protocol 2, as built (`sync.c`, `sync_pack.c`, `src/pkjs/index.js`). Protocol 1 
 - **Start:** on `ready`, JS sends `HELLO` (retried every second, 5 times). The watch starts once it has `HELLO` **and** its build has finished (D-66): it sends `META`; the phone's `ACK` carries its `Cursor`, the day index from which it wants everything again (0 = everything). A build that starts during a sync stops it (D-66).
 - **Settings (D-74 to D-76):** `META` ends with the watch's settings (the 7 bytes of §8), so the settings page shows what the watch uses. With demo data or an empty store the watch sends `META` alone: the phone stores the settings and acknowledges without a cursor, and nothing else follows (D-67, D-75). A setting changed in the watch menu sends `META` alone right away when the phone is connected and no sync is running (after the running one otherwise). The page's settings go to the watch as `SETTINGS`; the watch applies and saves them, reschedules the wakeup if its time changed, and redraws. If the watch cannot be reached (3 tries), the phone keeps them as pending and sends them before `HELLO` on the next start; while they are pending, `META` does not replace them on the phone, and they are sent again after its ack.
 - **One message in flight:** the watch packs the next message only after the phone has acknowledged the previous one. The phone replies `ACK` with `Seq` and `Status` only after `localStorage.setItem()` has succeeded. All phone writes are upserts keyed by date (and block), so resends are harmless.
-- **Order:** `META` → `DAY` → `BMP` → `SES` → `MIN` → `DONE`, each over the days from the cursor to today that the store holds. `DONE` carries the new cursor: yesterday (D-65), so yesterday and today are always sent again (D-10); unchanged if the phone ran out of space.
-- **Watch cursor:** on the `DONE` ack the watch saves `synced_day` = that cursor and `last_sync` (§5); minutes before `synced_day` are pruned after 14 days instead of 45 (D-69). A phone whose cursor is lower than `synced_day` (a new phone, or cleared storage) lowers it.
+- **Order:** `META` → `DAY` → `BMP` → `SES` → `MIN` → `DONE`, each over the days from the cursor to today that the store holds. `DONE` carries the new cursor: yesterday (D-65), so yesterday and today are always sent again (D-10); unchanged if the phone ran out of space. If a store write failed (§5, F-01), the cursor is held at the first day with a failed write, and no minute block from that day on is sent until a later build has written it.
+- **Watch cursor:** on the `DONE` ack the watch saves `synced_day` = that cursor and `last_sync` (§5); minutes before `synced_day` are pruned after 14 days instead of 45 (D-69). A phone whose cursor is lower than `synced_day` (a new phone, or cleared storage) lowers it. A phone cursor after today (a clock fixed by more than a day, or damaged phone storage) is treated as 0: everything is sent again (F-15).
 - **Message size:** filled up to `app_message_outbox_size_maximum()` minus 48 B for the dictionary (8,200 B on the Time 2; S3: 52 KB/s, against 21 KB/s with 1-KB messages) (D-64). Packing a message does at most 50 store lookups (D-68); if they run out before anything is packed, the watch yields to the UI and continues.
-- **Failure:** a message not delivered, not acknowledged within 10 s, or acknowledged with `ERROR` is resent after 0.5, 1 and 2 s; then the session stops and the menu says "Phone did not answer". The next launch starts again from the phone's cursor. A `HELLO` during a session (the phone's JS restarted) starts a new session.
+- **Failure:** a message not delivered, not acknowledged within 10 s, or acknowledged with `ERROR` is resent after 0.5, 1 and 2 s; then the session stops and the menu says "Phone did not answer". The next launch starts again from the phone's cursor. A `HELLO` during a session (the phone's JS restarted) starts a new session. The phone answers `ERROR`, and stores nothing of the message, when its records do not fit its length (a minute block must hold exactly its minutes, a session record at most 50 sessions, F-11), when records come without a session, for a `DONE` without a valid cursor, and for an unknown command (F-34).
 - **Phone storage full:** a failed `setItem` sets `storage_full` on the phone; minute blocks are then answered `FULL` (summaries still `ERROR` if they fail). On `FULL` the watch sends no more `MIN` in this session and the cursor does not advance, so minutes stay on the watch for up to 45 days. Dropping older ones into a gap log (D-39) is not built yet.
 
 | Cmd | Direction | Payload |
@@ -350,13 +363,14 @@ Header: "Last 7 days" and the date range ("1–7 Dec"), in both modes; the range
 - **Saving (wakeup launch)**: "Saving today's data…", then exit.
 
 ### 7.9 First run
-Check `health_service_metric_accessible()` for steps and sleep (not HR: the accessibility calls do not report HR history as available even when minute records carry HR samples, D-57). If health is unavailable: "Turn on Pebble Health in the Pebble app to use Joie de vivre.", with the hint "Select: options" (D-93). Then show the Learning state.
+Check `health_service_metric_accessible()` for steps only (D-57). Not sleep: on a new watch sleep may not be available before the first night (S17). Not HR: the accessibility calls do not report HR history as available even when minute records carry HR samples. If health is unavailable: "Turn on Pebble Health in the Pebble app to use Joie de vivre.", with the hint "Select: options" (D-93). Then show the Learning state.
 
 ### 7.10 App Glance (D-34)
 - **Steps and sleep are shown only when** learning is done, Trends only is off and insights are not paused: "≈7.4k steps · ≈7 h 15 m" (last 7 days; "sleep" is dropped so the line fits the 200 px launcher row).
 - Learning: "Learning your baseline".
 - Insights paused: "Insights paused".
 - Trends only: no second line (app name only).
+- These hold in this order, also with Pebble Health off, which reads as "Learning your baseline" (F-07). The glance is set as the app closes, once its build has finished; an app closed earlier (a long first read, a wakeup run that ran out of time) leaves the last line as it was.
 - **At ExtraLarge** (D-99) the launcher's larger font cut the line to "≈7.4k steps · ≈7 h …"; there sleep is rounded to half hours, "≈7.4k steps · ≈7.5 h", which fits (checked in the emulator's launcher, selected and not). The app reads the Text Size when it starts, so after a size change the glance follows at the next launch.
 
 ### 7.11 Daily wakeup (D-36, D-37, D-70)
@@ -442,7 +456,7 @@ Phone-only items: storage status, last sync, last export, export buttons, "About
 ## 9. Phone side (PebbleKit JS)
 
 ### 9.1 Storage (D-41, D-42)
-As built (protocol 1); dates are the watch's local dates (day index 0 = 2020-01-01).
+As built (protocol 2); dates are the watch's local dates (day index 0 = 2020-01-01). When the phone script starts it checks every key it reads: a value of the wrong shape takes its default, with a log line, and a damaged `idx` also sets the cursor to 0, so the next sync brings back every day the watch still has (F-10).
 - `meta`: JSON: `schema`, `sync_day` (the cursor, §6), `last_sync` (ms), `chars_stored`, `storage_full`, `watch` (the last `META`: protocol, algo, schema, source, today, UTC offset, persist max, app version, app patch; the patch is `null` from a 25-byte `META`). Later: the gap log.
 - `settings`: JSON `{ values, pending }`: the settings the page shows (from the last `META`, or as saved on the page) and whether the page's are still to be delivered (§6).
 - `d:YYYY-MM-DD`: daily summary as JSON (decoded fields; `utc_offset_min` in minutes, `sri_7d` null when n/a).
@@ -474,7 +488,7 @@ As built (`src/pkjs/export.js`, pure; the plugin writes the files into a folder,
 {
   "format": "joie-de-vivre-export", "schema_version": 1,
   "exported_at": "2026-12-09T06:49:21+01:00",
-  "app_version": "0.2.0", "algo_version": 1,
+  "app_version": "0.2.0", "algo_version": 2,
   "watch": { "platform": "emery", "model": "…", "firmware": "4.9.0" },
   "settings": { "trends_only": false, "…": "…" },
   "part": { "index": 1, "count": 3, "from": "2026-09-01", "to": "2026-10-31" },
@@ -518,6 +532,11 @@ As built (`src/pkjs/export.js`, pure; the plugin writes the files into a folder,
 | **S10** | Touch on the Time 2: swipes on home, the pages and the menu; a tap on rows; is any gesture Back; accidental input | Use each screen for a day with touch on | Touch (D-98) |
 | **S11** | Text Size on the Time 2: readability at Medium, Large and ExtraLarge; the ExtraLarge glance in the real launcher | Each size for a day; photos of the screens | Type scale (D-90, D-91, D-99) |
 | **S12** | Paging on the Time 2: smoothness with the charts, and presses during a page change | Flip through every detail quickly with the app log | Paging (D-94, D-96) |
+| **S13** | Do `APP_LOG` lines leave the watch without a developer connection (PebbleOS logs, a support bundle sent from the phone app)? | Log a marker line with the developer connection off, then look for it in what the phone app can send | Whether health values may be logged outside a developer build (D-103) |
+| **S14** | Does the paused screen's tap recognizer still free its memory on the watch (heap "Still allocated" 0 B at exit), and do taps still work on the paused and health-off screens? | Open and close the paused screen with the log connected; tap it | Touch on the message screens (D-98, F-19) |
+| **S15** | What does `persist_write_data` return when the app's storage is full? (`persist_get_max_size()` is 1 MiB on the Time 2, S8) | A probe that fills its own storage | The test of failed store writes (§5, F-01) |
+| **S16** | What exception (name, code) does `localStorage.setItem` throw on the iPhone when it fails? | Hard to provoke: S2 found no limit up to 50 M characters | Whether only a failed `setItem` should set `storage_full` (§9.1, F-10) |
+| **S17** | On a freshly reset watch, is sleep "available" to `health_service_metric_accessible` before the first night? | Launch the app on a reset watch before its first night | Whether the first-run check may test sleep too (§7.9, D-57) |
 
 S3–S8 run from one throwaway watchapp, `spikes/probe/` (see its README). S1 and S2 ran from a **Tests (prototype)** section at the bottom of the settings page (D-80), removed in v1.11 once both had run on the iPhone:
 - *Saving a file:* a size, then Share as file, Download, Share as text and Copy in turn; each result was listed on the page and went to the phone with the next button that closed the page, with what the web view supports.
@@ -536,7 +555,7 @@ Pebble Time 2, 8 Dec 2026: probe v2, then probe v3 (which prints the time range 
 | S4 | Today's call returned records up to the current minute (v2's empty last 45 minutes did not recur) | No lag to design for; the cursor rule (D-58) stays, it costs nothing | — |
 | S4 | Retention: data from 3 Dec (5 days back) is still returned | Retention ≥ 5 days | Rerun after mid-January 2027 |
 | S5 | One night (7–8 Dec, 22:41–06:05, 444 min): 40 HR samples, all minutes valid, P10 = 60 bpm. Awake at rest (19:53–20:37) HR also came every 11 minutes | Default sampling ≈ 1 per 11 min, so a 5-h night gives ≈ 27 samples, above the 12-sample minimum (D-18) | 4 more nights |
-| S5 | HR accessibility (raw masks): sum check 4 (not supported); averaged check over today 4, over last night 4, "now" 1 (available); peek 69 bpm | First-run check uses steps and sleep only (§7.9, D-57) | — |
+| S5 | HR accessibility (raw masks): sum check 4 (not supported); averaged check over today 4, over last night 4, "now" 1 (available); peek 69 bpm | The first-run check leaves HR out (§7.9, D-57) | — |
 | S6 | Not run as a protocol. A 45-minute sample (19:53–20:37, activity not recorded; probably at the computer running the probe): steps 0 in 44 minutes; VMC median 610, quartiles 308–1,308, 0 in 4 minutes, max 2,716 (4,559 in the one minute with 13 steps) | A VMC threshold low enough to call this "still" must sit above ≈ 1,300–2,700; until S6, still = 0 steps (D-20) | Run the protocol |
 | S7 | Wakeup scheduled (id 1262304005). JS `ready` arrived 61 and 138 ms after launch (iPhone, app state unknown). Emulator, the app's own wakeup (§7.11): launch, build, `HELLO`, sync of 2 days and exit within ≈ 1 s; with the phone simulator paused it exits after 15 s. Time 2, 10 Dec: "Test wakeup" ran the saving run successfully (user). Again with the Pebble app closed (swiped away in the iOS app switcher) and the iPhone locked, started from the watch: the run completed, **no backlight, no vibration** (user: as wanted at night). A further test run at 07:07, again with the Pebble app closed: afterwards the menu's Sync row said "Last synced just now" (within 2 minutes) | The wakeup does not disturb at night: 04:00 stays the default (D-36). A closed Pebble app still answers the watch: a sync reached the phone, for the wakeup run or for the launch that read the row (opening the app syncs too, so the row cannot tell which). The menu's Last wakeup row now tells (D-89); on the emulator it read "sent to phone", and "phone not reached" with the phone simulator paused | The Last wakeup row after a night with the Pebble app closed; 7 nights (M6) |
 | S8 | Watch: `persist_get_max_size()` 1 MiB; 35 × 256-B writes 37 ms (≈ 1 ms each), reads 2 ms | §5 plan fits | — |
@@ -547,7 +566,7 @@ Pebble Time 2, 8 Dec 2026: probe v2, then probe v3 (which prints the time range 
 | S1 | iPhone, 10 Dec: the web view reports share no, share files no, download yes, clipboard no, **secure context no** (a `data:` page is not one, and Web Share and the async clipboard need one). Share as file and Share as text: "not available" at every size. Copy: "copied (older method)" at 0.1, 1, 2 and 5 MB (`execCommand('copy')` returned true; a paste into Notes showed the text arrives). Download: the web view shows the file (the CSV as a table, text as text) with no way to save it, and the page is gone. Page size: 1, 2, 5 and **10 MB** opened | No way of the page's own saves a file; the export goes through a plugin (D-86); copy stays as the fallback; download is dropped; parts may be up to 9.5 MB (D-81) | — |
 | App | Time 2 with the iPhone, 10 Dec, the plugin export (D-86): the Pebble app asked for Write files at install; the page reported "page API yes, plugin yes"; Save summary and archive asked for a folder once and saved both files there, visible in Files | M5 done | — |
 | S2 | iPhone, 10 Dec: **no limit found** up to 50,101,418 characters (2 s); the test keys were deleted | ≈ 4.6 M characters a year fit for 10 years or more; the 80 % warning has no capacity to work from (D-87) | — |
-| App | 4 and 7 Dec have 1,440 and 1,434 valid minutes but no sleep session for the nights before them. Either the watch was worn and Pebble did not detect sleep, or it lay off the wrist and Pebble still marks those minutes valid. In the second case worn time, valid days and still spells are overstated | If off-wrist minutes count as valid, define "worn" with HR samples nearby (the Time 2 samples HR every ≈ 11 min when worn) | The app log now prints per day: minutes with HR, minutes without movement, longest run |
+| App | 4 and 7 Dec have 1,440 and 1,434 valid minutes but no sleep session for the nights before them. Either the watch was worn and Pebble did not detect sleep, or it lay off the wrist and Pebble still marks those minutes valid. In the second case worn time, valid days and still spells are overstated | If off-wrist minutes count as valid, define "worn" with HR samples nearby (the Time 2 samples HR every ≈ 11 min when worn) | The app log prints per day: minutes with HR, minutes without movement, longest run (in a build with `JDV_LOG_HEALTH` set to 1, D-103) |
 
 ## 11. Decision log
 
@@ -571,7 +590,7 @@ Pebble Time 2, 8 Dec 2026: probe v2, then probe v3 (which prints the time range 
 | D-14 | Consistency shown as "X of 7 days in your zone"; no streaks | Claude | Broken streaks reduce engagement (Silverman & Barasch 2023; brief §6.3) | — |
 | D-15 | Sleep sessions merged across gaps ≤ 60 min; main sleep = longest period ending that date; naps excluded from duration but included in SRI | Claude | Pebble splits nights into sessions; SRI is defined over all sleep | S9 |
 | D-16 | Sleep duration as 7-night mean, rounded to 15 min, with time in bed beside it; band 7–9 h | Claude | AASM/SRS guideline; wrist overestimates sleep (brief §3.9) | — |
-| D-17 | Regularity as SRI over 8 days (≥ 120 h valid pairs), shown as three bands from Windred 2024 quintiles (< 71.6 / 71.6–83.2 / ≥ 83.2) plus wake-time spread; SRI number not shown on watch | Claude (provisional) | Brief §3.10 recommends regularity as the main sleep-quality signal, in plain bands; Windred's thresholds come from a different sleep-detection method | S9 |
+| D-17 | Regularity as SRI over 8 days (≥ 120 h valid pairs), shown as three bands from Windred 2024 quintiles (< 71.6 / 71.6–83.2 / ≥ 83.2) plus wake-time spread; SRI number not shown on watch. The bands apply to the stored whole-number SRI: < 72 / 72–83 / ≥ 84 (v1.16, F-03) | Claude (provisional) | Brief §3.10 recommends regularity as the main sleep-quality signal, in plain bands; Windred's thresholds come from a different sleep-detection method | S9 |
 | D-18 | Nightly RHR = P10 of in-sleep HR samples (≥ 12); display = median of last 7 nights (≥ 3 valid); usual range = P10–P90 of previous 28 valid nights (≥ 14) | Claude (provisional) | Brief §3.5: a robust low percentile, not the single minimum; self-referenced range instead of population norms | S5 |
 | D-19 | RHR elevation note opt-in, off by default: ≥ +5 bpm for 3 consecutive nights, neutral text only | Claude | Brief §3.5 (opt-in, neutral language); avoids health anxiety (brief §5.5) | — |
 | D-20 | Still minute = awake, worn, 0 steps, VMC ≤ threshold; long spell ≥ 60 min with single-minute tolerance; shown as context, no goal | Claude (provisional) | Brief §3.4; tolerance avoids fidgeting breaking spells | S6 |
@@ -603,7 +622,7 @@ Pebble Time 2, 8 Dec 2026: probe v2, then probe v3 (which prints the time range 
 | D-46 | Exports contain exact values; rounding and trend wording are display-only | Claude | Exports are for analysis; honest precision applies to what the user sees daily | — |
 | D-47 | No network access anywhere in v1 | Claude | Data stays on watch and phone until the user exports | — |
 | D-48 | No dark mode in v1; add it once PebbleOS exposes a system dark mode to apps. Colours go through theme tokens (`theme.c`) so a dark theme is a token swap | User (v1.1) / Claude (tokens) | SDK 4.44's Preferences API has no theme or dark-mode query; a system dark mode exists only as a PebbleOS pull request | An installed SDK has `dark_mode_service`: then follow the system's setting (user, v1.13) |
-| D-49 | Trend vocabulary and thresholds (§4.7): baseline = the 28 days before the last 7; steps ±10%, sleep length ±20 min, still time ±20% or ±0.3 spells/day; sleep trend combines length and timing ("Usual · consistent"); wake spread a little / somewhat / a lot at 30 and 60 min | User (sleep shows both, v1.1; "Usual duration" on the detail screen, v1.2) / Claude (provisional thresholds) | One shared vocabulary for the standard qualifiers, Trends only and the glance | After 4 weeks of real data |
+| D-49 | Trend vocabulary and thresholds (§4.7): baseline = the 28 days before the last 7; steps ±10%, sleep length ±20 min, still time ±20% or ±0.3 spells/day; sleep trend combines length and timing ("Usual · consistent"); wake spread a little / somewhat / a lot at 30 and 60 min. Words are decided on the values as stored and shown (v1.16, F-03) | User (sleep shows both, v1.1; "Usual duration" on the detail screen, v1.2) / Claude (provisional thresholds) | One shared vocabulary for the standard qualifiers, Trends only and the glance | After 4 weeks of real data |
 | D-50 | Still-time home row: qualifier is the trend ("usual" / "fewer than usual" / "more than usual"), and the unit moves into the value ("1.4 spells a day") | User (trend qualifier, v1.1) / Claude (value wording) | All four qualifiers now describe the trend, not the metric; the value must then carry its own unit | — |
 | D-51 | Window per metric: steps and still time use the 7 complete days before today; sleep and resting HR use the 7 nights that ended on today's date (last night included); "usual" is the 28 days or nights before those | Claude (prototype) | Last night's sleep is complete in the morning; today's steps are not | Device review |
 | D-52 | The steps detail chart draws each day's own zone band behind its bar, so a zone that changed during the week shows where it changed | Claude (prototype) | The adaptive zone moves daily; one band for the week would misplace days | Device review |
@@ -611,7 +630,7 @@ Pebble Time 2, 8 Dec 2026: probe v2, then probe v3 (which prints the time range 
 | D-54 | Text-heavy pages (accuracy, About) use Gothic 18; data screens keep the mockup sizes | Claude (prototype) | Gothic 14 paragraphs were hard to read on the emulator at 1× | Superseded in v1.13 by D-90 |
 | D-55 | Still-time timeline draws the dominant state of the minutes under each pixel; the one tolerated fidget minute counts toward the spell's length; spells split at local midnight | Claude (prototype) | 1,080 minutes on ~180 px: drawing every minute made the bar noisy; splitting at midnight keeps each spell in one day record | S6 |
 | D-56 | The watch menu has a temporary "Prototype" section (data source, age group, fixed zone, hide nights, resting-HR note) standing in for the phone settings page; a fresh install starts on "This watch", and the demos are picked there | Claude (prototype) | Lets every state be checked before M4 | Removed at M4 |
-| D-57 | First-run check tests steps and sleep accessibility only; HR presence is read from the minute records | Claude | The HR accessibility calls do not report HR history as available (§2, §10.1); the minute records are the ground truth | — |
+| D-57 | First-run check tests steps accessibility only (sleep too until v1.16, F-06); HR presence is read from the minute records | Claude | The HR accessibility calls do not report HR history as available (§2, §10.1); the minute records are the ground truth. Sleep may not be available on a new watch before its first night, which would wrongly say "Turn on Pebble Health" | S17 |
 | D-58 | Ingest places every minute record by the `time_start` the API returns (never by the requested start) and advances its cursor to the returned `time_end`; a range that returns no records leaves the cursor in place until a later range has data | Claude | Newest minutes lag, and ranges without data appear to return records from another time (§10.1) | Probe v3 |
 | D-59 | BMP stores the worn bitmap next to the sleep bitmap (two 180-B values per day) | Claude | SRI needs both for the 7 days before the first re-derived day; reading them back from minute blocks would cost 35 lookups a day | — |
 | D-60 | Sessions are stored per local day they start on (not in a sequence of chunks); the sync cursor for sessions becomes a day | Claude | The OS revises recent sessions; per-day values can be replaced as a whole when the last 2 days are re-read (D-10) | M3 |
@@ -657,6 +676,9 @@ Pebble Time 2, 8 Dec 2026: probe v2, then probe v3 (which prints the time range 
 | D-100 | A launch reads minutes from HealthService only from an hour before the ingest cursor (sessions and step totals of today and yesterday as before, D-10). Days before the source days load from their stored DAY record when it has the current algorithm version; the Still-time week timelines of those days are derived from the store after the data is on screen, and not in a wakeup run; sync starts once they are there. The build reads the store in write order: each kind in one pass in day order, a day's minutes before its sessions and bitmaps; a source day's stored sessions, bitmaps and the minute blocks the source can change are read once, before that day's writes, and compared in memory. For the newest source day, the state keeps hashes of its stored sessions and bitmaps instead; the DAY group read at the start is compared in memory when it is written back, and the store state is written without reading it back. The app log breaks each launch down (`prof` lines) | Claude | Launches took a couple of seconds on the Time 2: each read 2 whole days from HealthService (≈ 0.6 s, S4) and re-derived 6 more days from about 250 stored values before showing anything. With that changed, data showed 578–738 ms after the start; the rest was persist reads. PebbleOS keeps an app's persist values in one append-only file and finds a key by scanning on from the record it found last, wrapping to the start of the file at the end (`subsys/settings`); opening that file at a launch's first persist call scans it twice (≈ 97 ms on the watch). So reading a value written before the value read last costs ≈ 30–45 ms on the watch, reading on in write order ≈ 0, and a write, which first looks up the old copy, can cost as much. An absent key costs a whole pass (≈ 30 ms) after a key that was found, and ≈ 0 right after another absent one. With reads in write order, data showed 334–337 ms after the start (490 ms on the first launch after an install, when HealthService took 172 ms). 4 such jumps were left: the DAY records after the state, the SRI bitmaps after today's DAY group (rewritten every launch), today's sessions, and the DAY group read again to write it back. Sync's reads, interleaved with the timelines, caused 3 more. With the last two of the four and sync's gone, data shows 271–272 ms after the start on the watch and the week timelines are done at ≈ 425 ms (was ≈ 662). Of the 271 ms, opening the persist file takes 97, the two jumps left 65 and HealthService 25. Those two stay: the state is always the last value written, and the window days' records share today's DAY group. On its own, sync jumps back 4 times (≈ 130 ms in the background), because it sends each kind for all its days in turn, DAY records first. On the emulator the day records and summary come out identical | A build that reads today's DAY group last (window days after the source days) would save the SRI bitmaps' jump (≈ 35 ms). Every record in the file counts toward the open and each jump, dead ones too, until PebbleOS compacts the file |
 | D-101 | Wording: "baseline" is the noun for the 28 days or nights before the last 7 (§4, §4.7); "than usual", "usual range" and the one-word trend "usual" stay. Trends only home shows "Range in N nights" for resting HR, as its detail does | User (v1.14) | "Your usual" as a noun is not natural English; the comparisons and "usual range" are, and they keep the trend words short | — |
 | D-102 | All watch text is black; hierarchy comes from size and weight (bold values, regular labels). `GColorDarkGray` only for marks that are not text ("asleep" in the still-time timeline, the pause icon); light grey for bands and separators. Replaces the secondary text colour of D-31 | User (v1.15) | Dark grey (#555555, the only grey between light grey and black in the 64-colour palette) read as light grey on the watch, and it carried the trend qualifiers, the app's main message | Device review |
+| D-103 | Health values (per-day lines, the wear check, the summary) go to the app log only in a build with `JDV_LOG_HEALTH` set to 1 in `model.h`; off by default | User (default off, F-02) | The secure and private choice is the default, which limits the harm of a mistake; S5 and the wear check need it on in the user's own build | S13 |
+| D-104 | Algorithm version 2: still time and the valid day leave out whole sleep periods (§4, §4.6); older records keep version 1, and every exported day carries its own `algo_version` (§9.3) | User (F-05 option A; the export column) | §4.6 always said sleep periods; the code used sessions. Exports can then hold both versions, so each day says which | S6 |
+| D-105 | `META` carries the app version from `package.json` (major, minor and a u16 patch at the end; 11.19.6 must work) and `persist_get_max_size()`; protocol stays 2 | User (F-23) | It said 0.1 and a fixed 1 MB. The SDK keeps only major and minor in the app, so the wscript passes all three; appending the patch keeps a 25-byte reader working | — |
 
 ## 12. Open items (not blocking)
 
@@ -667,7 +689,7 @@ Decisions for the user:
 
 Needs data from the watch:
 - Recalibrate SRI bands (S9), `VMC_STILL` (S6), the RHR sample minimum (S5) and the trend thresholds (D-49) from real data.
-- Worn minutes: Pebble may count minutes off the wrist as valid (§10.1, 4 and 7 Dec); if so, use HR samples to decide wear. The app log prints the per-day numbers to decide this.
+- Worn minutes: Pebble may count minutes off the wrist as valid (§10.1, 4 and 7 Dec); if so, use HR samples to decide wear. The app log prints the per-day numbers to decide this, in a build with `JDV_LOG_HEALTH` set to 1 (D-103).
 - Without the plugin, the summaries in every archive part grow by ≈ 0.6 M characters a year (§9.3); at the measured 9.5 MB that leaves room for minutes for ≈ 15 years (D-85 keeps the page openable beyond that).
 
 Known limits of the prototype:
@@ -682,13 +704,13 @@ Known limits of the prototype:
 Elsewhere:
 - Dark mode: follow the system once an installed SDK has `dark_mode_service` (D-48).
 - Update the evidence brief to v1.2 for the new HRV API (brief §0.2 trigger).
-- The host tests cannot run with sanitizers on this computer (libasan and libubsan are not installed).
+- The host tests run with UBSan in trap mode (`make -C test ubsan`), which needs no runtime library; ASan and UBSan's reports (`make SAN=1`) need libasan and libubsan, which are not installed on this computer.
 
 ## 13. Milestones
 
 | # | Deliverable | Done when | Status (9 Dec 2026) |
 |---|---|---|---|
-| M0 | Spikes S1–S8 | Results recorded in this file; provisional decisions updated | Partly (§10.1): S1, S2, S3, S8, S8b done; S7 done but for whether a closed Pebble app still syncs; S4 and S5 waiting for more history; S6 open |
+| M0 | Spikes S1–S8 | Results recorded in this file; provisional decisions updated | Partly (§10.1): S1, S2, S3, S7, S8, S8b done (S7 on 10 Dec: a closed Pebble app still syncs); S4 and S5 waiting for more history; S6 open |
 | M1 | `ingest`, `store`, `derive` (incl. trends) + host unit tests | Fixture days produce the expected daily summaries, SRI, RHR and trend words | Done: `derive`, wording and `store` host-tested; ingest runs on the watch with real data (§10.1). Open: the wear definition (§12) |
 | M2 | Watch UI (home, four details, menu, states, Trends only) | Matches the mockup on the emery emulator | Done on the emulator, reworked after the UI review (v1.13) and checked at Medium, Large and ExtraLarge; device review pending (S10–S12) |
 | M3 | Sync + phone storage | 30 days of data sync loss-free; restart mid-sync resumes | Built: protocol host-tested (watch packer and phone script together); runs on the emulator and with the iPhone (the Sync row updates, the export holds the watch's days). Not yet checked: a restart mid-sync on the iPhone |
@@ -700,7 +722,7 @@ Elsewhere:
 
 In order. Steps 1 and 2 can run side by side: step 1 needs only the watch and a few minutes a day.
 
-1. **Confirm on the watch (no new code).** (a) Sync: the menu's Sync row says "Last synced …" (*done 10 Dec*); send the app log of one launch (sync, wear and wake lines). (b) S7: "Test wakeup", close the app (*done 10 Dec*: it ran with the Pebble app closed and the iPhone locked, no backlight, no vibration, and a sync reached the phone). (c) Leave the daily wakeup on for 7 nights to complete M6: each morning, the menu's "Last wakeup" row (D-89) says whether the 04:00 run reached the phone (opening the app does not change it; only the next wakeup does). (d) S5: the log of 4 more nights. (e) M2: a review of every screen on the watch against the mockups, at each Text Size and with touch (S10–S12).
+1. **Confirm on the watch (no new code).** (a) Sync: the menu's Sync row says "Last synced …" (*done 10 Dec*); send the app log of one launch (sync, wear and wake lines; the wear lines need `JDV_LOG_HEALTH` set to 1, D-103). (b) S7: "Test wakeup", close the app (*done 10 Dec*: it ran with the Pebble app closed and the iPhone locked, no backlight, no vibration, and a sync reached the phone). (c) Leave the daily wakeup on for 7 nights to complete M6: each morning, the menu's "Last wakeup" row (D-89) says whether the 04:00 run reached the phone (opening the app does not change it; only the next wakeup does). (d) S5: the log of 4 more nights (with `JDV_LOG_HEALTH` set to 1). (e) M2: a review of every screen on the watch against the mockups, at each Text Size and with touch (S10–S12).
 2. **S1 and S2 from the settings page** (small; unblocks steps 3 and 4). *Done 10 Dec (§10.1); the section removed in v1.11.* A temporary "Tests" section on the page: S1 tries a file of 0.1, 1, 2 and 5 MB with share(files), download and clipboard and shows what worked; S2 asks the phone script to fill `localStorage` with test keys until it fails, record the capacity in `meta.capacity_chars`, and delete the test keys. One run on the iPhone, results into §10.1.
 3. **M5 export.** *Done 10 Dec: through a plugin (D-86), on the iPhone.* Summary CSV first, then the full archive JSON with monthly parts, by the method S1 found; "Last full archive" and the export cursor; `tools/decode_export.py`; "About these metrics" on the page.
 4. **Storage (D-41, D-87).** S2 found no limit, so no percentage or warning; what is left is "Clear minute data for months already saved" behind a confirmation, which can wait until it is wanted.

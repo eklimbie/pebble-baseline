@@ -32,6 +32,7 @@ Two things help along the way:
   - the phone plugin's script.
 - [wscript](../wscript) is the build script that `pebble build` runs:
   - It compiles every `src/c/**/*.c` file into the watch app.
+  - It reads the app's version from `package.json` and passes it to the C code as `JDV_VERSION_MAJOR`, `_MINOR` and `_PATCH`, which `META` reports to the phone.
   - It bundles `src/pkjs/*.js` into the phone script, with [index.js](../src/pkjs/index.js) as its entry point.
   - It first joins [export.js](../src/pkjs/export.js) and [src/plugin/main.js](../src/plugin/main.js) into `src/plugin/plugin.js`, using [tools/make_plugin.py](../tools/make_plugin.py).
 - The result is `build/joie-de-vivre.pbw`, one file holding all three: the watch app, the phone script and the plugin. The Pebble app on the phone installs the watch part and keeps the scripts.
