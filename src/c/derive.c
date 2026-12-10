@@ -60,16 +60,6 @@ static int32_t floor_div(int32_t a, int32_t b) {
   return a >= 0 ? a / b : -((-a + b - 1) / b);
 }
 
-static uint32_t isqrt(uint32_t v) {
-  uint32_t r = 0, bit = 1u << 30;
-  while (bit > v) bit >>= 2;
-  while (bit) {
-    if (v >= r + bit) { v -= r + bit; r = (r >> 1) + bit; } else { r >>= 1; }
-    bit >>= 2;
-  }
-  return r;
-}
-
 int jdv_percentile_u8(const uint8_t *vals, int n, int pct) {
   if (n <= 0) return 0;
   uint16_t hist[256];
@@ -469,9 +459,19 @@ void jdv_summarize(const JdvDay *days, int n, uint16_t today, const JdvConfig *c
       int32_t dv = ends[i] * nights - esum;
       ss += (uint32_t)(dv * dv);
     }
-    uint32_t sd = isqrt(ss / (uint32_t)(nights * nights * nights));
+    // Rounded to the step from the exact SD (F-04): one more step while
+    // SD >= (k + 1/2) steps, compared squared in whole numbers:
+    // 4·ss >= ((2k + 1)·step)²·n³. Halves round up, as round_to does.
+    const int step = jdv_t.spread_step_min;
+    const uint64_t lhs = 4 * (uint64_t)ss, n3 = (uint64_t)(nights * nights * nights);
+    int k = 0;
+    for (;;) {
+      uint64_t edge = (uint64_t)((2 * k + 1) * step);
+      if (lhs < edge * edge * n3) break;
+      k++;
+    }
     o->spread_ok = true;
-    o->wake_spread_min = round_to((int)sd, jdv_t.spread_step_min);
+    o->wake_spread_min = k * step;
   }
 
   // SRI: today's 8-day window if valid, else yesterday's.

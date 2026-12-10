@@ -513,12 +513,17 @@ static void test_edges_summary(void) {
     CHECK_EQ(s.sri_band, bands[i].band);
   }
 
-  // Fixture 2: wake-time spread, rounded to 5 min (F-04).
+  // Fixture 2: wake-time spread, rounded to 5 min from the exact SD (F-04;
+  // it was floored first: 27.6 gave 25 and 32.6 gave 30, "a little").
   const struct { int16_t ends[7]; int spread; const char *word; } spreads[] = {
-    { { 386, 391, 402, 405, 433, 443, 466 }, 25, "a little" },  // SD 27.6
-    { { 368, 375, 402, 405, 408, 426, 465 }, 30, "a little" },  // SD 30.0
-    { { 376, 384, 395, 406, 418, 457, 467 }, 30, "a little" },  // SD 32.6
-    { { 342, 351, 396, 461, 469, 469, 508 }, 60, "somewhat" },  // SD 60.0
+    { { 386, 391, 402, 405, 433, 443, 466 }, 30, "a little" },  // SD 27.60
+    { { 362, 383, 388, 390, 403, 426, 451 }, 25, "a little" },  // SD 27.42
+    { { 368, 375, 402, 405, 408, 426, 465 }, 30, "a little" },  // SD 30.00
+    { { 347, 367, 376, 383, 394, 405, 457 }, 30, "a little" },  // SD 32.41
+    { { 347, 365, 379, 396, 418, 436, 437 }, 35, "somewhat" },  // SD 32.54
+    { { 376, 384, 395, 406, 418, 457, 467 }, 35, "somewhat" },  // SD 32.60
+    { { 342, 351, 396, 461, 469, 469, 508 }, 60, "somewhat" },  // SD 60.00
+    { { 400, 400, 403, 404, 404, 405, 407 }, 0, "a little" },   // SD 2.37
   };
   for (unsigned i = 0; i < sizeof(spreads) / sizeof(spreads[0]); i++) {
     make_days(41, 7400);
@@ -528,6 +533,16 @@ static void test_edges_summary(void) {
     CHECK_EQ(s.wake_spread_min, spreads[i].spread);
     CHECK_STR(jdv_word_spread(s.wake_spread_min), spreads[i].word);
   }
+  // Exactly half a step rounds up: 4 nights at 400, 400, 405, 405 have SD 2.5.
+  make_days(41, 7400);
+  const int16_t half[7] = { 400, 0, 400, 0, 405, 0, 405 };
+  for (int k = 0; k < 7; k++) {
+    if (half[k]) days[34 + k].sleep_end = half[k];
+    else days[34 + k].flags &= (uint8_t)~JDV_DF_MAIN_SLEEP;
+  }
+  jdv_summarize(days, 41, today, &cfg, &s);
+  CHECK(s.spread_ok);
+  CHECK_EQ(s.wake_spread_min, 5);
 
   // Fixture 6: the zone from exactly 3 valid, complete days; a partial day is left out.
   make_days(5, 7000);

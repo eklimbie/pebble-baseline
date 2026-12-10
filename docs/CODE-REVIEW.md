@@ -78,6 +78,7 @@ How to read it:
 - **Evidence:** a standard deviation of 32.6 min becomes 32, then "±30 min" and "a little" (≤ 30). §4.4 says "rounded to 5 min": ±35 and "somewhat". Wrong for any SD within 1 min below a 2.5-min boundary (27.5–28, 32.5–33, …).
 - **Fix:** round from the exact value: compare the variance with the squares of the midpoints (2.5, 7.5, 12.5 … min) in 64-bit integers, instead of rounding a floored square root. Pinned by a new fixture (§11).
 - **Changes:** the shown spread and its word, in those edge cases. Not stored, so `algo_version` stays 1.
+- **As applied (F-04 commit):** `jdv_summarize` finds the number of 5-minute steps from the exact variance. It adds a step while 4·ss ≥ ((2k + 1)·5)²·n³, all in whole numbers, so halves still round up. `isqrt` is gone. Fixture 2 now expects 30 for SD 27.60 (it was 25) and 35, "somewhat", for SD 32.60 (it was 30, "a little"). New cases: 27.42 → 25, 32.41 → 30, 32.54 → 35, 2.37 → 0, and exactly 2.5 (four nights) → 5. HEAD's code fails exactly the changed cases. On 199,939 random weeks of 4 to 7 nights, the result matches rounding done in floating point. The demo week still shows ±35 min. `algo_version` stays 1: the spread is not stored, and the exports do not include it.
 
 ### F-05 · High · Still minutes exclude sleep sessions, §4.6 says sleep periods
 - **Where:** a minute is "sleep" if the session bitmap says so (`derive.c:196-202`, `265`); the merged periods (`derive.c:206`) are not used for still time.
