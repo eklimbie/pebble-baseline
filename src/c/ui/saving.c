@@ -6,9 +6,11 @@
 static Window *s_win;
 static Layer *s_layer;
 static bool s_finishing;
+static int s_tw, s_bw;  // balanced widths of the title and the body (measured at load)
 
 static const char TITLE[] = "Saving today’s data…";
 static const char BODY[] = "Back to your watch face in a moment.";
+static const char BODY_LINE1[] = "Back to your watch face";  // mockup 5: "watch face" stays together
 
 // Build first (to 60%), then the sync.
 static int percent(void) {
@@ -33,32 +35,29 @@ static void draw_icon(GContext *ctx, int x, int y) {  // download: arrow into a 
 }
 
 static void update(Layer *layer, GContext *ctx) {
-  ui_rect(ctx, layer_get_bounds(layer), JDV_C_BG);
-  const int w = 200 - 24, gap = 8;
-  GSize tb = graphics_text_layout_get_content_size(TITLE, ui_font(F24B), GRect(0, 0, w, 228),
-                                                   GTextOverflowModeWordWrap, GTextAlignmentCenter);
-  const int bw = 150;  // breaks after "face", not before "moment"
-  GSize bb = graphics_text_layout_get_content_size(BODY, ui_font(F18), GRect(0, 0, bw, 228),
-                                                   GTextOverflowModeWordWrap, GTextAlignmentCenter);
-  int total = 32 + gap + tb.h + gap + 5 + gap + bb.h;
-  int y = (228 - total) / 2;
-  draw_icon(ctx, 84, y);
+  GRect b = layer_get_bounds(layer);
+  ui_rect(ctx, b, JDV_C_BG);
+  const int gap = 8, cx = b.size.w / 2;
+  int th = ui_height(TITLE, TX_HEADLINE_W, s_tw), bh = ui_height(BODY, TX_SUB, s_bw);
+  int y = (b.size.h - (32 + gap + th + gap + 5 + gap + bh)) / 2;
+  draw_icon(ctx, cx - 16, y);
   y += 32 + gap;
-  graphics_context_set_text_color(ctx, JDV_C_TEXT);
-  graphics_draw_text(ctx, TITLE, ui_font(F24B), GRect(12, y - 4, w, tb.h + 4),
-                     GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
-  y += tb.h + gap;
-  ui_outline(ctx, GRect(40, y, 120, 5), 1, JDV_C_TEXT);
+  y += ui_para(ctx, TITLE, TX_HEADLINE_W, cx - s_tw / 2, y, s_tw, GTextAlignmentCenter, JDV_C_TEXT) +
+       gap;
+  ui_outline(ctx, GRect(cx - 60, y, 120, 5), 1, JDV_C_TEXT);
   int fill = 118 * percent() / 100;
-  if (fill > 0) ui_rect(ctx, GRect(41, y + 1, fill, 3), JDV_C_ACCENT);
+  if (fill > 0) ui_rect(ctx, GRect(cx - 59, y + 1, fill, 3), JDV_C_ACCENT);
   y += 5 + gap;
-  graphics_context_set_text_color(ctx, JDV_C_SECONDARY);
-  graphics_draw_text(ctx, BODY, ui_font(F18), GRect((200 - bw) / 2, y - 3, bw, bb.h + 4),
-                     GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
+  ui_para(ctx, BODY, TX_SUB, cx - s_bw / 2, y, s_bw, GTextAlignmentCenter, JDV_C_SECONDARY);
 }
 
 static void load(Window *w) {
   Layer *root = window_get_root_layer(w);
+  const int cw = layer_get_bounds(root).size.w - 24;
+  s_tw = ui_balanced_w(TITLE, TX_HEADLINE_W, cw);  // wrapped lines come out even
+  s_bw = ui_balanced_w(BODY, TX_SUB, cw);
+  const int line1 = ui_width(BODY_LINE1, TX_SUB);
+  if (s_bw < line1 && line1 <= cw) s_bw = line1;
   s_layer = layer_create(layer_get_bounds(root));
   layer_set_update_proc(s_layer, update);
   layer_add_child(root, s_layer);

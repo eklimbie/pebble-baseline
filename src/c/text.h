@@ -14,6 +14,7 @@ typedef enum {
 // Rounded display values (D-25). Buffers of 16 bytes are enough.
 void jdv_fmt_k(char *buf, size_t n, uint32_t steps);        // 7412 -> "7.4k", 850 -> "800"
 void jdv_fmt_hm(char *buf, size_t n, int minutes, int step); // 435,15 -> "7 h 15 m"
+void jdv_fmt_half_h(char *buf, size_t n, int minutes);       // 444 -> "7.5 h", 420 -> "7 h"
 void jdv_fmt_zone(char *buf, size_t n, int lo, int hi);      // "7.0–8.0k"
 void jdv_fmt_spells(char *buf, size_t n, int x10);           // 14 -> "1.4"
 void jdv_fmt_date_range(char *buf, size_t n, uint16_t first, uint16_t last); // "1–7 Dec"
@@ -73,9 +74,10 @@ const char *jdv_word_sri(JdvSriBand b);           // "fairly consistent"
 const char *jdv_word_spread(int spread_min);      // "somewhat"
 const char *jdv_word_steps_trend(JdvTrend t);     // "around your usual"
 
-// App Glance subtitle (§7.10, D-34). Returns NULL for "no second line".
-const char *jdv_glance_text(const JdvSummary *s, bool trends_only, bool paused, char *buf,
-                            size_t n);
+// App Glance subtitle (§7.10, D-34). Returns NULL for "no second line". compact: the
+// ExtraLarge form, sleep in half hours, so the launcher does not cut it (D-99).
+const char *jdv_glance_text(const JdvSummary *s, bool trends_only, bool paused, bool compact,
+                            char *buf, size_t n);
 
 // "How accurate is this?" and other text pages.
 const char *jdv_accuracy_text(JdvMetric m);

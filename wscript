@@ -43,6 +43,10 @@ def build(ctx):
     for platform in ctx.env.TARGET_PLATFORMS:
         ctx.env = ctx.all_envs[platform]
         ctx.set_group(ctx.env.PLATFORM_NAME)
+        # SDK 4.44's linker script puts code and data in one RWX segment, so every build
+        # warns "LOAD segment with RWX permissions". That layout is the SDK's, and the
+        # firmware loads apps that way, so the warning is silenced to keep builds at zero.
+        ctx.env.append_unique('LINKFLAGS', ['-Wl,--no-warn-rwx-segments'])
         app_elf = '{}/pebble-app.elf'.format(ctx.env.BUILD_DIR)
         ctx.pbl_build(source=ctx.path.ant_glob('src/c/**/*.c'), target=app_elf, bin_type='app')
 

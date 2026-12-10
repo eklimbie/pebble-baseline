@@ -1,66 +1,144 @@
-// draw.c: shared drawing helpers.
+// draw.c: the type scale (D-90, §7.13) and shared drawing helpers.
 #include "ui.h"
 
-// Pebble draws a font's glyphs lower in its box than CSS does; dy moves the
-// box up so glyphs land where the mockup's line boxes put them.
-static const struct {
-  const char *key;
-  int8_t dy;
-} FONTS[F_COUNT] = {
-  [F14] = { FONT_KEY_GOTHIC_14, -1 },
-  [F14B] = { FONT_KEY_GOTHIC_14_BOLD, -1 },
-  [F18] = { FONT_KEY_GOTHIC_18, -3 },
-  [F18B] = { FONT_KEY_GOTHIC_18_BOLD, -3 },
-  [F24B] = { FONT_KEY_GOTHIC_24_BOLD, -4 },
-  [F28B] = { FONT_KEY_GOTHIC_28_BOLD, -5 },
+typedef enum { G14, G14B, G18, G18B, G24, G24B, G28, G28B, G_COUNT } Gothic;
+static const char *const KEYS[G_COUNT] = {
+  FONT_KEY_GOTHIC_14, FONT_KEY_GOTHIC_14_BOLD, FONT_KEY_GOTHIC_18, FONT_KEY_GOTHIC_18_BOLD, FONT_KEY_GOTHIC_24,
+  FONT_KEY_GOTHIC_24_BOLD, FONT_KEY_GOTHIC_28, FONT_KEY_GOTHIC_28_BOLD,
+};
+// A line is as tall as the font's size (measured with graphics_text_layout_get_content_size).
+static const uint8_t LINE_H[G_COUNT] = { 14, 14, 18, 18, 24, 24, 28, 28 };
+// Descenders (g, j, p, q, y) draw this far below the measured line, and each line has
+// empty room above its capitals: 5, 7, 10 and 10 px at 14, 18, 24 and 28 (measured on
+// the emulator, §7.13). Text that ends at a layer's or cell's edge needs DESC below it.
+static const uint8_t DESC[G_COUNT] = { 2, 2, 3, 3, 4, 4, 4, 4 };
+static const uint8_t CAP_TOP[G_COUNT] = { 5, 5, 7, 7, 10, 10, 10, 10 };  // capitals and digits
+
+// Font per role at Medium, Large and ExtraLarge. Modelled on the system's scale, which
+// apps cannot read; apps have no Gothic 36, so 28 is the largest (§7.13).
+static const uint8_t SCALE[TX_COUNT][3] = {
+  [TX_TITLE] = { G18B, G24B, G28B },
+  [TX_META] = { G18, G18, G24 },
+  [TX_LABEL] = { G18, G18, G24 },
+  [TX_VALUE] = { G24B, G28B, G28B },
+  [TX_WORDS] = { G24B, G24B, G28B },
+  [TX_HEADLINE] = { G28B, G28B, G28B },
+  [TX_HEADLINE_W] = { G24B, G28B, G28B },
+  [TX_SUB] = { G18, G18, G24 },
+  [TX_FOOTER] = { G18, G18, G24 },
+  [TX_CHART] = { G14, G18, G18 },
+  [TX_CHART_B] = { G14B, G18B, G18B },
+  [TX_BODY] = { G18, G24, G28 },
+  [TX_MENU_T] = { G24B, G24B, G28B },
+  [TX_MENU_S] = { G18, G24, G28 },
+  [TX_HINT] = { G18, G18, G24 },
 };
 
-GFont ui_font(JdvFont f) { return fonts_get_system_font(FONTS[f].key); }
+static int s_size = 1;
+static GFont s_fonts[TX_COUNT];
 
-void ui_text(GContext *ctx, const char *s, JdvFont f, int x, int y, int w, GTextAlignment a,
-             GColor c) {
-  graphics_context_set_text_color(ctx, c);
-  graphics_draw_text(ctx, s, ui_font(f), GRect(x, y + FONTS[f].dy, w, 40),
-                     GTextOverflowModeTrailingEllipsis, a, NULL);
+void ui_init(void) {
+  PreferredContentSize p = preferred_content_size();
+  s_size = p <= PreferredContentSizeMedium ? 0 : p == PreferredContentSizeLarge ? 1 : 2;
+  for (int r = 0; r < TX_COUNT; r++) s_fonts[r] = fonts_get_system_font(KEYS[SCALE[r][s_size]]);
+  APP_LOG(APP_LOG_LEVEL_INFO, "text size %d: %s", (int)p,
+          s_size == 0 ? "Medium" : s_size == 1 ? "Large" : "ExtraLarge");
 }
 
-int ui_para(GContext *ctx, const char *s, JdvFont f, int x, int y, int w, GColor c) {
-  GRect r = GRect(x, y + FONTS[f].dy, w, 228);
-  GSize sz = graphics_text_layout_get_content_size(s, ui_font(f), r, GTextOverflowModeWordWrap,
-                                                   GTextAlignmentLeft);
-  graphics_context_set_text_color(ctx, c);
-  graphics_draw_text(ctx, s, ui_font(f), r, GTextOverflowModeWordWrap, GTextAlignmentLeft, NULL);
-  return sz.h;
+int ui_size(void) { return s_size; }
+GFont ui_font(JdvTextRole r) { return s_fonts[r]; }
+int ui_line_h(JdvTextRole r) { return LINE_H[SCALE[r][s_size]]; }
+int ui_desc(JdvTextRole r) { return DESC[SCALE[r][s_size]]; }
+int ui_caps_mid(JdvTextRole r) {
+  Gothic g = SCALE[r][s_size];
+  return (CAP_TOP[g] + LINE_H[g]) / 2;  // the baseline is the line's last row
 }
 
-int ui_text_width(const char *s, JdvFont f) {
-  GSize sz = graphics_text_layout_get_content_size(s, ui_font(f), GRect(0, 0, 400, 40),
-                                                   GTextOverflowModeTrailingEllipsis,
-                                                   GTextAlignmentLeft);
-  return sz.w;
+int ui_width(const char *s, JdvTextRole r) {
+  return graphics_text_layout_get_content_size(s, s_fonts[r], GRect(0, 0, 1000, 100),
+                                               GTextOverflowModeTrailingEllipsis,
+                                               GTextAlignmentLeft).w;
 }
 
-void ui_header(GContext *ctx, const char *title, const char *right) {
-  ui_text(ctx, title, F18B, JDV_MARGIN, 3, 200 - 2 * JDV_MARGIN, GTextAlignmentLeft, JDV_C_TEXT);
-  if (right) {
-    ui_text(ctx, right, F14, JDV_MARGIN, 6, 200 - 2 * JDV_MARGIN, GTextAlignmentRight,
-            JDV_C_SECONDARY);
+int ui_height(const char *s, JdvTextRole r, int w) {
+  if (!s || !s[0]) return 0;
+  return graphics_text_layout_get_content_size(s, s_fonts[r], GRect(0, 0, w, 2000),
+                                               GTextOverflowModeWordWrap, GTextAlignmentLeft).h;
+}
+
+// The narrowest width that keeps the text's number of lines, so wrapped lines come out
+// about even ("Wake time varied / ±35 min", not "Wake time varied ±35 / min").
+int ui_balanced_w(const char *s, JdvTextRole r, int w) {
+  const int h = ui_height(s, r, w);
+  if (h <= ui_line_h(r)) return w;
+  int lo = w / 2, hi = w;
+  while (lo < hi) {
+    int mid = (lo + hi) / 2;
+    if (ui_height(s, r, mid) <= h) hi = mid;
+    else lo = mid + 1;
   }
+  return hi;
 }
 
-void ui_footer(GContext *ctx, const char *text, bool black, bool more) {
-  if (text && text[0]) {
-    ui_text(ctx, text, F14, JDV_MARGIN, JDV_FOOTER_Y, 200 - 2 * JDV_MARGIN - (more ? 14 : 0),
-            GTextAlignmentLeft, black ? JDV_C_TEXT : JDV_C_SECONDARY);
+// The box of `lines` lines: Pebble lays out only the lines that fit in it.
+static int lines_box(JdvTextRole r, int lines) { return lines * ui_line_h(r) + ui_line_h(r) / 2; }
+
+int ui_height_max(const char *s, JdvTextRole r, int w, int lines) {
+  if (!s || !s[0]) return 0;
+  return graphics_text_layout_get_content_size(s, s_fonts[r], GRect(0, 0, w, lines_box(r, lines)),
+                                               GTextOverflowModeTrailingEllipsis,
+                                               GTextAlignmentLeft).h;
+}
+
+// Boxes get room below the measured height for descenders.
+int ui_text(GContext *ctx, const char *s, JdvTextRole r, int x, int y, int w, GTextAlignment a,
+            GColor c) {
+  int h = ui_line_h(r);
+  if (ctx && s && s[0]) {
+    graphics_context_set_text_color(ctx, c);
+    graphics_draw_text(ctx, s, s_fonts[r], GRect(x, y, w, h + h / 2),
+                       GTextOverflowModeTrailingEllipsis, a, NULL);
   }
-  if (more) {  // "more pages" arrow (▾ is not in the system fonts)
-    GPoint pts[3] = { { 182, 205 }, { 192, 205 }, { 187, 211 } };
-    GPathInfo info = { .num_points = 3, .points = pts };
-    GPath *p = gpath_create(&info);
-    graphics_context_set_fill_color(ctx, JDV_C_TEXT);
-    gpath_draw_filled(ctx, p);
-    gpath_destroy(p);
+  return h;
+}
+
+int ui_para(GContext *ctx, const char *s, JdvTextRole r, int x, int y, int w, GTextAlignment a,
+            GColor c) {
+  int h = ui_height(s, r, w);
+  if (ctx && h > 0) {
+    graphics_context_set_text_color(ctx, c);
+    graphics_draw_text(ctx, s, s_fonts[r], GRect(x, y, w, h + ui_line_h(r) / 2),
+                       GTextOverflowModeWordWrap, a, NULL);
   }
+  return h;
+}
+
+int ui_para_max(GContext *ctx, const char *s, JdvTextRole r, int x, int y, int w, int lines,
+                GTextAlignment a, GColor c) {
+  int h = ui_height_max(s, r, w, lines);
+  if (ctx && h > 0) {
+    graphics_context_set_text_color(ctx, c);
+    graphics_draw_text(ctx, s, s_fonts[r], GRect(x, y, w, lines_box(r, lines)),
+                       GTextOverflowModeTrailingEllipsis, a, NULL);
+  }
+  return h;
+}
+
+int ui_header(GContext *ctx, int y, int w, const char *title, const char *meta) {
+  const int x = JDV_MARGIN;
+  int h = ui_para(ctx, title, TX_TITLE, x, y, w, GTextAlignmentLeft, JDV_C_TEXT);
+  JdvTextRole last = TX_TITLE;
+  if (meta && meta[0]) {
+    int mh = ui_line_h(TX_META);
+    if (h == ui_line_h(TX_TITLE) && ui_width(title, TX_TITLE) + 6 + ui_width(meta, TX_META) <= w) {
+      // Beside the title, bottoms aligned so the baselines roughly meet.
+      ui_text(ctx, meta, TX_META, x, y + h - mh, w, GTextAlignmentRight, JDV_C_SECONDARY);
+    } else {
+      h += ui_para(ctx, meta, TX_META, x, y + h, w, GTextAlignmentLeft, JDV_C_SECONDARY);
+      last = TX_META;
+    }
+  }
+  return h + ui_desc(last);  // the home header is its own layer: keep the descenders
 }
 
 void ui_rect(GContext *ctx, GRect r, GColor c) {

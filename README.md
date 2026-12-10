@@ -11,8 +11,8 @@ the mockups are in [design/mockups/](design/mockups/).
 | --- | --- |
 | `derive.c`: day derivation, adaptive zone, sleep periods, SRI, RHR, still spells, weekly summary and trends (§4) | done, host-tested |
 | `text.c`: all display wording and rounding (§4.7, §7) | done, host-tested |
-| Watch UI: home in every state, 4 details with all pages, menu, About, Trends only, paused, learning, first-run message (§7) | done, checked against the mockups on the emulator |
-| App Glance (§7.10) | done |
+| Watch UI: home in every state, 4 details with all pages, menu, About, Trends only, paused, learning, first-run message (§7); follows the Text Size with a type scale per size and layouts from measured text (§7.13); home is a list with an Options row; detail pages move one screen at a time (§7.1, §7.12) | done, checked on the emulator at Medium, Large and ExtraLarge (UI review: `design/UI-REVIEW.md`); touch is on but the emulator cannot test it (S10) |
+| App Glance (§7.10): at ExtraLarge sleep in half hours so the line fits | done |
 | `store.c`: minute, session, day and bitmap records in persist; state, pruning, build plan (§5) | done, host-tested |
 | Ingest (§3): reads from the stored cursor (always today and yesterday), merges into the store, re-derives the last 8 days; first launch backfills up to 100 days | done; runs on the Time 2 with real data (first read ≈ 5 s, normal launch ≈ 1.1 s) |
 | Data | **demo** generator (default) or **this watch's** HealthService; switching clears the store |
@@ -23,7 +23,7 @@ the mockups are in [design/mockups/](design/mockups/).
 | S1 and S2 (DESIGN.md §10.1): what the settings page can save, and the phone's storage | run on the iPhone (no way of the page's own saves a file; pages up to 10 MB open; no storage limit up to 50 M characters); the test section is removed, and the phone deletes its saved results once |
 | Health permission and app icon (§2, D-73, D-77): `usesPermissions: ["Health"]`, a 25×25 launcher icon, store icons in `design/icons/` | done; the iPhone lists the permission; the watch launcher shows the icon. The phone app needs the icon at a public URL (`images.list`, DESIGN.md D-79) |
 
-The menu (hold Select on home) has a **Prototype** section that stands in
+The menu (the Options row at the bottom of home, or hold Select) has a **Prototype** section that stands in
 for the phone settings page: data source (demo 100 days, demo first days, this
 watch), age group, fixed zone, hide nights, resting-HR note, **Daily save**
 (the 04:00 wakeup on or off), **Test wakeup** (a wakeup in 90 s: close the
@@ -48,6 +48,10 @@ python3 tools/decode_export.py joie-de-vivre-export-*.json --minutes minutes.csv
 
 `pebble screenshot` applies display colour correction by default, so the
 accent looks muted; add `--no-correction` to compare with the mockups.
+The app reads the Text Size when it starts: to check another size, run
+`pebble emu-set-content-size --emulator emery medium` (or `large`, `x-large`)
+and launch the app again. The build passes `--no-warn-rwx-segments` to the
+linker (in `wscript`) because SDK 4.44 links every app into one RWX segment.
 
 ## Layout
 
@@ -62,8 +66,8 @@ src/c/wake.{c,h}       the daily wakeup (§7.11)
 src/c/model.{c,h}      settings; the build: ingest from a source, store, derive, summary
 src/c/source_demo.c    generated minute records and sleep sessions
 src/c/source_watch.c   HealthService minute history and sleep sessions
-src/c/theme.h          colour tokens and layout constants
-src/c/ui/              home, detail pages, menu, About, saving screen, drawing helpers
+src/c/theme.h          colour tokens and the margin
+src/c/ui/              home (list), detail (pager) and pages (layout, charts), menu, About, saving screen; draw.c has the type scale (§7.13)
 src/c/main.c           launch (user or wakeup), App Glance
 src/pkjs/index.js      phone side of sync: decodes messages into localStorage (§9.1); settings (§8)
 src/pkjs/settings_page.js  the settings page: one HTML page opened as a data: URL (§9.2)

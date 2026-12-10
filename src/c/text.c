@@ -26,6 +26,12 @@ void jdv_fmt_hm(char *buf, size_t n, int minutes, int step) {
   else snprintf(buf, n, "%d m", m);
 }
 
+void jdv_fmt_half_h(char *buf, size_t n, int minutes) {
+  int halves = (minutes + 15) / 30;
+  if (halves % 2) snprintf(buf, n, "%d.5 h", halves / 2);
+  else snprintf(buf, n, "%d h", halves / 2);
+}
+
 void jdv_fmt_zone(char *buf, size_t n, int lo, int hi) {
   lo = (lo + 50) / 100;
   hi = (hi + 50) / 100;
@@ -374,14 +380,15 @@ void jdv_detail_text(const JdvSummary *s, const JdvToday *today, JdvMetric m, bo
 
 // ------------------------------------------------------------ glance (§7.10)
 
-const char *jdv_glance_text(const JdvSummary *s, bool trends_only, bool paused, char *buf,
-                            size_t n) {
+const char *jdv_glance_text(const JdvSummary *s, bool trends_only, bool paused, bool compact,
+                            char *buf, size_t n) {
   if (paused) return "Insights paused";
   if (trends_only) return NULL;
   if (!s->steps_ok || !s->sleep_ok) return "Learning your usual";
   char k[16], hm[16];
   jdv_fmt_k(k, sizeof(k), s->steps_mean);
-  jdv_fmt_hm(hm, sizeof(hm), s->sleep_mean_min, 15);
+  if (compact) jdv_fmt_half_h(hm, sizeof(hm), s->sleep_mean_min);
+  else jdv_fmt_hm(hm, sizeof(hm), s->sleep_mean_min, 15);
   snprintf(buf, n, "≈%s steps · ≈%s", k, hm);
   return buf;
 }

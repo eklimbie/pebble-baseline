@@ -1,4 +1,5 @@
-// about.c: "These metrics and their limits" (§7.7), a scrolling text page.
+// about.c: "These metrics and their limits" (§7.7), a scrolling text page (not
+// paged: nothing else uses Up/Down here).
 #include "ui.h"
 
 static Window *s_win;
@@ -12,18 +13,19 @@ static void load(Window *w) {
   scroll_layer_set_click_config_onto_window(s_scroll, w);
   scroll_layer_set_shadow_hidden(s_scroll, true);
 
-  s_title = text_layer_create(GRect(JDV_MARGIN, 0, b.size.w - 2 * JDV_MARGIN, 24));
+  const int cw = b.size.w - 2 * JDV_MARGIN, th = ui_height("About", TX_TITLE, cw) + 4;
+  s_title = text_layer_create(GRect(JDV_MARGIN, 0, cw, th + 4));
   text_layer_set_text(s_title, "About");
-  text_layer_set_font(s_title, ui_font(F18B));
+  text_layer_set_font(s_title, ui_font(TX_TITLE));
   scroll_layer_add_child(s_scroll, text_layer_get_layer(s_title));
 
-  s_body = text_layer_create(GRect(JDV_MARGIN, 24, b.size.w - 2 * JDV_MARGIN, 2000));
+  s_body = text_layer_create(GRect(JDV_MARGIN, th, cw, 4000));
   text_layer_set_text(s_body, jdv_about_text());
-  text_layer_set_font(s_body, ui_font(F18));
+  text_layer_set_font(s_body, ui_font(TX_BODY));
   GSize sz = text_layer_get_content_size(s_body);
-  text_layer_set_size(s_body, GSize(b.size.w - 2 * JDV_MARGIN, sz.h + 8));
+  text_layer_set_size(s_body, GSize(cw, sz.h + 8));
   scroll_layer_add_child(s_scroll, text_layer_get_layer(s_body));
-  scroll_layer_set_content_size(s_scroll, GSize(b.size.w, 24 + sz.h + 16));
+  scroll_layer_set_content_size(s_scroll, GSize(b.size.w, th + sz.h + 16));
   layer_add_child(root, scroll_layer_get_layer(s_scroll));
 }
 

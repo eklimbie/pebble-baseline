@@ -79,7 +79,7 @@
 | `content_indicator_create`, `_configure_direction`, `_set_content_available`; `ContentIndicatorConfig` (`times_out`, `alignment`) | yes | `pebble.h:7524`, `7537`, `7554`; `7511–7520` | Same |
 | `action_menu_open`, `action_menu_level_create`, `action_menu_level_add_action` | yes | `pebble.h:8872`, `8821`, `8835` | Not used (item 9) |
 | `app_touch_navigation_enable` | yes | `pebble.h:1045` | Touch (item 12) |
-| `window_set_touch_bridge_disabled` | yes | `pebble.h:6027` | Not needed (item 12) |
+| `window_set_touch_bridge_disabled` | yes | `pebble.h:6027` | Needed after all (Phase 2): a window's own recognizers get touches only with the bridge off, so home turns it off on the paused and health-off screens (item 12, D-98) |
 | `touch_service_is_enabled` | yes | `pebble.h:1037` | Not needed: no touch-specific UI (item 12) |
 | `tap_recognizer_create`, `window_attach_recognizer` | yes | `pebble.h:5821`, `6015` | A tap on the paused and health-off screens (item 12) |
 | `action_bar_layer_set_follows_orientation` | **missing** | not in `pebble.h` (SDK revision 114, C3) | Not needed: no action bar (item 13) |
@@ -394,7 +394,7 @@ Every missing API has a fallback, so none of the proposals needs `PBL_API_EXISTS
 | Paused, health-off | a tap opens the menu (a tap recognizer) | Select |
 | Loading, Saving | nothing | nothing |
 
-- No screen shows a touch-specific hint, so `touch_service_is_enabled()` and `window_set_touch_bridge_disabled()` aren't needed.
+- No screen shows a touch-specific hint, so `touch_service_is_enabled()` isn't needed. *Corrected in Phase 2:* `window_set_touch_bridge_disabled()` is needed, because the header says a window's own recognizers get touches only with the bridge off; home turns it off on the paused and health-off screens, where the tap recognizer works, and back on for the list.
 - Whether a gesture maps to Back, and how paging feels under a finger, can only be settled on the watch: spike S10.
 
 ### Item 13. Left-Handed Mode

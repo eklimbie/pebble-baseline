@@ -30,7 +30,8 @@ static void glance_reload(AppGlanceReloadSession *session, size_t limit, void *c
   bool learning = !g_model->health_ok;
   const char *text = learning ? "Learning your usual"
                               : jdv_glance_text(&g_model->sum, g_settings.trends_only,
-                                                g_settings.paused, buf, sizeof(buf));
+                                                g_settings.paused, ui_size() == 2, buf,
+                                                sizeof(buf));
   AppGlanceSlice slice = {
     .layout = { .icon = APP_GLANCE_SLICE_DEFAULT_ICON, .subtitle_template_string = text },
     .expiration_time = APP_GLANCE_SLICE_NO_EXPIRATION,
@@ -85,6 +86,7 @@ static void on_phone_settings(const JdvSettings *old) {
   if (old->wake_on != g_settings.wake_on || old->wake_min != g_settings.wake_min) wake_schedule();
   if (g_model->ready) model_resummarize();  // otherwise the build's end does it
   home_redraw();
+  detail_refresh();
   menu_redraw();
 }
 
@@ -95,11 +97,14 @@ static void on_progress(void) {
 
 static void on_built(void) {
   on_progress();
+  if (!s_wakeup) detail_refresh();
   wake_check_exit();
 }
 
 static void init(void) {
   s_wakeup = launch_reason() == APP_LAUNCH_WAKEUP;
+  ui_init();  // the Text Size, read once (D-91)
+  app_touch_navigation_enable(true);  // taps and swipes on menus and pages (D-98)
   settings_load();
   model_init();
   sync_init(on_sync_changed, on_phone_settings);

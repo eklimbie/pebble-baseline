@@ -381,6 +381,10 @@ static void test_text(void) {
   jdv_fmt_hm(b, sizeof(b), 478, 15); CHECK_STR(b, "8 h");
   jdv_fmt_hm(b, sizeof(b), 100, 5); CHECK_STR(b, "1 h 40 m");
   jdv_fmt_hm(b, sizeof(b), 40, 15); CHECK_STR(b, "45 m");
+  jdv_fmt_half_h(b, sizeof(b), 444); CHECK_STR(b, "7.5 h");
+  jdv_fmt_half_h(b, sizeof(b), 435); CHECK_STR(b, "7.5 h");
+  jdv_fmt_half_h(b, sizeof(b), 434); CHECK_STR(b, "7 h");
+  jdv_fmt_half_h(b, sizeof(b), 404); CHECK_STR(b, "6.5 h");
   jdv_fmt_zone(b, sizeof(b), 7000, 8000); CHECK_STR(b, "7.0–8.0k");
   jdv_fmt_ago(b, sizeof(b), 30); CHECK_STR(b, "just now");
   jdv_fmt_ago(b, sizeof(b), 5 * 60 + 10); CHECK_STR(b, "5 min ago");
@@ -451,9 +455,10 @@ static void test_text(void) {
   CHECK_STR(t.headline, "2 long spells"); CHECK_STR(t.sub, "60+ min · longest 1 h 40 m");
   CHECK_STR(t.footer, "This week: 1.4 spells a day");
 
-  CHECK_STR(jdv_glance_text(&s, false, false, b, sizeof(b)), "≈7.4k steps · ≈7 h 15 m");
-  CHECK(jdv_glance_text(&s, true, false, b, sizeof(b)) == NULL);
-  CHECK_STR(jdv_glance_text(&s, false, true, b, sizeof(b)), "Insights paused");
+  CHECK_STR(jdv_glance_text(&s, false, false, false, b, sizeof(b)), "≈7.4k steps · ≈7 h 15 m");
+  CHECK_STR(jdv_glance_text(&s, false, false, true, b, sizeof(b)), "≈7.4k steps · ≈7.5 h");
+  CHECK(jdv_glance_text(&s, true, false, false, b, sizeof(b)) == NULL);
+  CHECK_STR(jdv_glance_text(&s, false, true, false, b, sizeof(b)), "Insights paused");
 
   // Learning (mockup "Learning (first days)").
   JdvSummary l = { 0 };
@@ -467,7 +472,7 @@ static void test_text(void) {
   jdv_home_row(&l, JDV_METRIC_SLEEP, false, &r); CHECK_STR(r.value, "1 more night");
   jdv_home_row(&l, JDV_METRIC_RHR, false, &r);
   CHECK_STR(r.qualifier, "range in 18 nights"); CHECK_STR(r.value, "57 bpm"); CHECK(!r.value_words);
-  CHECK_STR(jdv_glance_text(&l, false, false, b, sizeof(b)), "Learning your usual");
+  CHECK_STR(jdv_glance_text(&l, false, false, true, b, sizeof(b)), "Learning your usual");
 }
 
 int main(void) {

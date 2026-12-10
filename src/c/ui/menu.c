@@ -1,6 +1,7 @@
-// menu.c: long-press Select on home (§7.7). Section 1 is the design's menu;
-// section 2 is prototype-only: settings that will live on the phone page (§8)
-// and the data source, so every state can be reviewed on the watch.
+// menu.c: the menu (§7.7), opened from home's Options row (D-93). Section 1 is the
+// design's menu; section 2 is prototype-only: settings that will live on the phone
+// page (§8) and the data source, so every state can be reviewed on the watch. Row
+// heights come from the measured text (D-91); subtitles wrap to two lines at most.
 #include "ui.h"
 
 #include "../sync.h"
@@ -22,15 +23,33 @@ static uint16_t num_rows(MenuLayer *m, uint16_t section, void *ctx) {
   return section == 0 ? R_MAIN_COUNT : P_COUNT;
 }
 
-static int16_t header_h(MenuLayer *m, uint16_t section, void *ctx) { return JDV_HEADER_H; }
-static int16_t cell_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return 44; }
+// Medium, Large, ExtraLarge. PAD_B is the room below the subtitle's descenders (ui_desc),
+// which the cell's edge would clip.
+static const int PAD_T[3] = { 3, 1, 1 }, PAD_B[3] = { 3, 0, 1 };
+#define TOGGLE_W 22  // the checkbox and its gap
+
+static void row_text(MenuIndex *idx, const char **title, const char **sub, int *toggle);
+
+static int16_t header_h(MenuLayer *m, uint16_t section, void *ctx) {
+  return ui_line_h(TX_TITLE) + 4;
+}
+
+static int16_t cell_h(MenuLayer *m, MenuIndex *idx, void *ctx) {
+  const char *title, *sub;
+  int toggle;
+  row_text(idx, &title, &sub, &toggle);
+  int w = layer_get_bounds(menu_layer_get_layer(m)).size.w - 2 * JDV_MARGIN;
+  return PAD_T[ui_size()] + ui_line_h(TX_MENU_T) + ui_height_max(sub, TX_MENU_S, w, 2) +
+         ui_desc(TX_MENU_S) + PAD_B[ui_size()];
+}
+
 static int16_t sep_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return 0; }
 
 static void draw_header(GContext *ctx, const Layer *cell, uint16_t section, void *data) {
   GRect b = layer_get_bounds(cell);
   ui_rect(ctx, b, JDV_C_BG);
-  ui_text(ctx, section == 0 ? "Joie de vivre" : "Prototype", F18B, JDV_MARGIN, 3, 184,
-          GTextAlignmentLeft, JDV_C_TEXT);
+  ui_text(ctx, section == 0 ? "Joie de vivre" : "Prototype", TX_TITLE, JDV_MARGIN, 0,
+          b.size.w - 2 * JDV_MARGIN, GTextAlignmentLeft, JDV_C_TEXT);
 }
 
 static void row_text(MenuIndex *idx, const char **title, const char **sub, int *toggle) {
@@ -128,19 +147,21 @@ static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *idx, void *dat
   const char *title, *sub;
   int toggle;
   row_text(idx, &title, &sub, &toggle);
-  int tw = toggle >= 0 ? 184 - 22 : 184;
-  ui_text(ctx, title, F24B, JDV_MARGIN, 4, tw, GTextAlignmentLeft, JDV_C_TEXT);
-  ui_text(ctx, sub, F14, JDV_MARGIN, 26, 184, GTextAlignmentLeft,
-          sel ? JDV_C_ON_ACCENT : JDV_C_SECONDARY);
-  if (toggle >= 0) {  // checkbox
-    GRect box = GRect(176, 9, 16, 16);
+  const int w = b.size.w - 2 * JDV_MARGIN, y = PAD_T[ui_size()], th = ui_line_h(TX_MENU_T);
+  ui_text(ctx, title, TX_MENU_T, JDV_MARGIN, y, toggle >= 0 ? w - TOGGLE_W : w,
+          GTextAlignmentLeft, JDV_C_TEXT);
+  ui_para_max(ctx, sub, TX_MENU_S, JDV_MARGIN, y + th, w, 2, GTextAlignmentLeft,
+              sel ? JDV_C_ON_ACCENT : JDV_C_SECONDARY);
+  if (toggle >= 0) {  // checkbox, centred on the title's capitals
+    const int x = b.size.w - JDV_MARGIN - 16, by = y + ui_caps_mid(TX_MENU_T) - 8;
+    GRect box = GRect(x, by, 16, 16);
     ui_rect(ctx, box, JDV_C_BG);
     ui_outline(ctx, box, 2, JDV_C_TEXT);
     if (toggle) {
       graphics_context_set_stroke_color(ctx, JDV_C_TEXT);
       graphics_context_set_stroke_width(ctx, 3);
-      graphics_draw_line(ctx, GPoint(180, 17), GPoint(183, 21));
-      graphics_draw_line(ctx, GPoint(183, 21), GPoint(189, 12));
+      graphics_draw_line(ctx, GPoint(x + 4, by + 8), GPoint(x + 7, by + 12));
+      graphics_draw_line(ctx, GPoint(x + 7, by + 12), GPoint(x + 13, by + 3));
       graphics_context_set_stroke_width(ctx, 1);
     }
   }

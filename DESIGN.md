@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Design v1.12: prototype with the watch UI (M2), store and ingest (M1), sync to the phone (M3), the phone settings page (M4), the export (M5) and the daily wakeup (M6) running on the emulator; store, ingest, sync, the settings page, the Health permission, the export (through a phone plugin, D-86) and a test wakeup also on the Time 2 with the iPhone (§10.1). Next steps: §13.1 |
+| **Status** | Design v1.13: prototype with the watch UI (M2), store and ingest (M1), sync to the phone (M3), the phone settings page (M4), the export (M5) and the daily wakeup (M6) running on the emulator; store, ingest, sync, the settings page, the Health permission, the export (through a phone plugin, D-86) and a test wakeup also on the Time 2 with the iPhone (§10.1). Next steps: §13.1 |
 | **Date** | 9 December 2026 |
 | **Evidence base** | `pebble-health-evidence-brief.md` v1.1 (Pebble project). Section references like "brief §3.10" point there |
 | **SDK checked** | Pebble SDK 4.44 docs (HealthService, Preferences, PebbleKit JS, Storage, Wakeup, Background Worker, AppMessage), 8 December 2026 |
@@ -28,6 +28,7 @@ This document is the design brief for a Claude Code build session. Every design 
 | 1.10 | 2026-12-10 | The page and the export start at the first day with data, not at the empty days the first launch read back (D-88); on the watch, a test wakeup ran and the Sync row updates (§10.1, §13.1) |
 | 1.11 | 2026-12-10 | The Tests section is gone from the settings page (D-80): the page limit is 9.5 MB (D-81), and the phone deletes the `tests` key and any S2 keys once (§9.1). S7 on the iPhone: the test wakeup ran with the Pebble app closed and the phone locked, with no backlight and no vibration (§10.1, D-36) |
 | 1.12 | 2026-12-10 | The wakeup run keeps how it ended, and the prototype menu shows it as "Last wakeup" (§5, §7.11, D-89): the Sync row cannot tell, because opening the app syncs too. S7: with the Pebble app closed, a sync still reached the phone (§10.1) |
+| 1.13 | 2026-12-10 | UI review (`design/UI-REVIEW.md`): a type scale that follows the Text Size, every layout from measured text (§7.13, D-90, D-91); home is a list with an "Options" row that opens the menu (§7.1, §7.2, D-92, D-93); detail pages move one screen at a time with an arrow while a page follows, and split when a chart or a paragraph does not fit (§7.1, D-94, D-95); motion is the system's only (§7.12, D-96); no action button (D-97); touch on (D-98); the glance at ExtraLarge (§7.10, D-99); dark mode follows the system once the SDK has it (D-48); spikes S10–S12 (§10). The build has no warnings: `wscript` silences the SDK's RWX-segment linker warning |
 
 ---
 
@@ -58,7 +59,11 @@ The watch captures atomic data (per-minute records and activity sessions) and de
 | Measured on the Time 2 and the emulator: for HR, `health_service_metric_accessible()` returns "not supported" (it checks whether a metric can be summed; HR is an instantaneous value); the averaged check (`HealthAggregationAvg`) returns "not supported" over today or last night and "available" only for "now"; `health_service_peek_current_value()` gives the current HR | The first-run check uses steps and sleep only; HR presence is read from the minute records (§7.9, D-57) |
 | New in the API: `health_service_peek_hrv_ppi_ms()`, `health_service_set_hrv_sample_period()` | Out of scope for v1 (D-22). The evidence brief §0.1 says HRV is unavailable and needs an update |
 | Persistent storage on Pebble 2 Duo / Time 2 / Round 2: 1 MB per app, 256 bytes per value. Call `persist_get_max_size()` at runtime | Room for ~45 days of minute data plus long derived history (§5) |
-| Preferences API offers `preferred_result_display_duration()`, `preferred_content_size()` and `quiet_time_is_active()`; there is **no app-facing dark mode or theme setting** (a system dark mode is only a PebbleOS pull request) | No dark mode in v1 (D-48). Colours are theme tokens so it can be added later |
+| Preferences API offers `preferred_result_display_duration()`, `preferred_content_size()` and `quiet_time_is_active()`; there is **no app-facing dark mode or theme setting**: SDK 4.44 has no `dark_mode_service` (a system dark mode is only a PebbleOS pull request) | No dark mode in v1 (D-48). Colours are theme tokens so it can be added later |
+| `preferred_content_size()` returns the user's Text Size; emery offers Medium, Large (the default) and ExtraLarge. Apps cannot read the system's own font scale, and the largest app font is Gothic 28 (no 36) | A type scale per size, read once at launch; every layout from measured text (§7.13, D-90, D-91) |
+| Measured on the emulator (v1.13): a Gothic line is as tall as the font size; capitals start 5, 7, 10 and 10 px below the top of the line at 14, 18, 24 and 28, and descenders reach 2, 3, 4 and 4 px below it | Text that ends at a clipping edge (a list cell, a layer) keeps room for its descenders (§7.13) |
+| SDK 4.44 (app API 5.110) has touch: `app_touch_navigation_enable()`, and tap and swipe recognizers attached to a window. MenuLayer and ScrollLayer take touch through the system's touch bridge; a window's own recognizers get touches only with `window_set_touch_bridge_disabled(window, true)`. The emulator has no touch input (`emu-tap` is the accelerometer) | Touch on, with a tap recognizer on the paused and health-off screens (D-98); checked on the watch (S10) |
+| SDK 4.44 has ScrollLayer paging (`scroll_layer_set_paging`) with a ContentIndicator, and system motion for window push and pop and for MenuLayer. It has no custom interpolation (`animation_set_custom_interpolation`) and no action-bar orientation API (`action_bar_layer_set_follows_orientation`) | Motion is the system's only (§7.12, D-94, D-96); no action bar, so Left-Handed Mode does not apply (D-97) |
 | Datalogging cannot be received by PebbleKit JS | Sync uses AppMessage (D-35) |
 | PebbleKit JS runs only while the watch app runs, one app at a time; a fresh context on each launch | Sync only happens while the app is open (user or wakeup launch) |
 | On iOS, PebbleKit JS runs in JavaScriptCore: `XMLHttpRequest`, `localStorage`, `atob`/`btoa`, timers; no `fetch`, `Blob` or DOM. On Android it runs in a hidden WebView | Phone code must stick to that subset (D-42) |
@@ -111,8 +116,8 @@ joie-de-vivre/
     wake.{c,h}            # wakeup scheduling
     glance.{c,h}          # App Glance
     settings.{c,h}
-    theme.{c,h}           # colour tokens (D-31, D-48)
-    ui/ home.c, steps.c, sleep.c, rhr.c, still.c, menu.c, saving.c, draw.c, text.c
+    theme.h               # colour tokens (D-31, D-48)
+    ui/ home.c, detail.c (pager), pages.c (page layout, charts), menu.c, about.c, saving.c, draw.c (type scale, §7.13)
   src/pkjs/
     index.js              # ready/appmessage/showConfiguration/webviewclosed
     protocol.js           # message decode/encode
@@ -288,17 +293,20 @@ Protocol 2, as built (`sync.c`, `sync_pack.c`, `src/pkjs/index.js`). Protocol 1 
 
 ## 7. Watch UI
 
-Display 200×228, light theme only (D-48), system Gothic fonts. Colour tokens (D-31): background white, text black, secondary `GColorDarkGray`, bands and separators `GColorLightGray`, accent **`GColorJaegerGreen` (#00AA55)** for data marks and the selected row, with **black text on the accent**. The accent is used the same way for every value; no colour signals good or bad. The design principles behind every screen: weekly first, daily on request; no scores; rounded values with "≈"; neutral words (brief §6).
+Display 200×228, light theme only (D-48), system Gothic fonts in a type scale that follows the Text Size (§7.13). Colour tokens (D-31): background white, text black, secondary `GColorDarkGray`, bands and separators `GColorLightGray`, accent **`GColorJaegerGreen` (#00AA55)** for data marks and the selected row, with **black text on the accent**. The accent is used the same way for every value; no colour signals good or bad. The design principles behind every screen: weekly first, daily on request; no scores; rounded values with "≈"; neutral words (brief §6).
 
 ### 7.1 Navigation
-- **Home**: Up/Down move the selection between the four rows; Select opens a detail; long-press Select opens the menu; Back exits.
-- **Detail**: Up/Down move between pages (week → longer trend → "How accurate is this?"); Back returns home.
+- **Home**: Up/Down move the selection through the four metric rows and "Options" below them (the list scrolls when the rows do not fit); Select opens a metric's detail, or the menu from Options; a long press on Select opens the menu from any row (D-93); Back exits. On the paused and health-off screens, Select, a long press or a tap opens the menu ("Select: options").
+- **Detail**: the pages (week → longer trend → "How accurate is this?") are one screen each. Up/Down move one page with the system's motion, and a held button repeats (D-94). Nothing happens past the first or the last page. While a page follows, an arrow shows at the bottom right. Back returns home.
+- **Menu and About**: Up/Down move or scroll; Back returns. With touch on, lists and pages also follow swipes and taps (D-98, S10).
+
+**Detail page layout** (D-95): every page is one screen. A page has the header (the metric, and the period on its right or on a line below), the text (headline and sub), the chart, and at the bottom the chart's axis and the footer. The pages in §7.3 to §7.6 are numbered as designed. When a chart would be lower than its minimum (steps 70 px, sleep 84 or 60 with Hide nights, resting HR 60, today's still time its whole block, the still-time week 98, the 12-week charts 60), its page becomes a text page and a chart page under the same header. "How accurate is this?" is laid out by paragraph: the title is on its first page only, and a paragraph longer than a page breaks at a space with at least two lines carried over. Footers stay clear of the arrow and wrap into even lines. Screens per detail at Medium / Large / ExtraLarge with the demo data: steps 3 / 4 / 4, sleep 3 / 4 / 6, resting HR 2 / 2 / 4, still time 3 / 3 / 6.
 
 ### 7.2 Home ("Last 7 days")
-Header: "Last 7 days" and the date range ("1–7 Dec"), in both modes. Four rows of 48 px (native). The selected row is the accent colour with black text, as in Pebble menus.
+Header: "Last 7 days" and the date range ("1–7 Dec"), in both modes; the range takes a line of its own when the two do not fit on one. Below it a list (D-92): the four metric rows, then "Options" (D-93). Each row is as tall as its text (§7.13): at Medium and Large the header and the four metric rows fill the screen and Options is one press below; at ExtraLarge the list scrolls. A light-grey rule separates the rows, and the header from the list, except next to the selected row. The selected row is the accent colour with black text, as in Pebble menus. When the rows return after loading, a pause or Pebble Health being off, the first row is selected.
 
-- **Standard**: line 1 = label (left) and the trend qualifier (right, grey, Gothic 14); line 2 = the rounded weekly value (Gothic 24 bold).
-- **Trends only** (D-26): line 1 = label only, no grey qualifier; line 2 = the trend (Gothic 18 bold).
+- **Standard**: line 1 = label (left) and the trend qualifier (right, grey; under the value when the two do not fit side by side); line 2 = the rounded weekly value in bold.
+- **Trends only** (D-26): line 1 = label only, no grey qualifier; line 2 = the trend in bold, wrapping when long.
 
 | Row | Standard: qualifier / value | Trends only: value |
 |---|---|---|
@@ -330,26 +338,85 @@ Header: "Last 7 days" and the date range ("1–7 Dec"), in both modes. Four rows
 - Page 3: accuracy: estimated from wrist movement; typing can look active and pushing a trolley can look still.
 - Trends only: header right "Last 7 days", headline "Fewer than usual", sub "long still spells (60+ min)"; today's timeline stays as a picture labelled "Today so far", without counts or durations.
 
-### 7.7 Menu (long-press Select)
-"Trends only" (sub "Show trends, hide numbers"), "Pause insights" (sub "Data is still saved"), "Sync" (status only: "Last synced 2 h ago", "Sending to phone… 40%", "Phone did not answer", "Not synced yet", or "Demo data is not sent" in the prototype; syncing happens automatically), "About" (these metrics and their limits).
+### 7.7 Menu (Options, or long-press Select)
+"Trends only" (sub "Show trends, hide numbers"), "Pause insights" (sub "Data is still saved"), "Sync" (status only: "Last synced 2 h ago", "Sending to phone… 40%", "Phone did not answer", "Not synced yet", or "Demo data is not sent" in the prototype; syncing happens automatically), "About" (these metrics and their limits). Each row is as tall as its title and subtitle (at most two lines, §7.13); a toggle's checkbox is centred on the title's capitals.
 
 ### 7.8 States
 - **Learning** (D-33): the qualifier says "learning your usual" and the value line says "N more days" / "N more nights". Resting HR shows its value after 3 valid nights, with the qualifier "range in N nights" until the usual range exists. The header's right side says "N days so far".
-- **Insights paused** (D-27): home shows "Insights paused. Your data is still being saved." No reminder to resume.
+- **Insights paused** (D-27): home shows "Insights paused. Your data is still being saved." and the hint "Select: options" (D-93). No reminder to resume.
 - **Not synced for > 14 days**: a single quiet line in the menu ("Last synced 16 days ago"). No home-screen warning.
 - **Saving (wakeup launch)**: "Saving today's data…", then exit.
 
 ### 7.9 First run
-Check `health_service_metric_accessible()` for steps and sleep (not HR: the accessibility calls do not report HR history as available even when minute records carry HR samples, D-57). If health is unavailable: "Turn on Pebble Health in the Pebble app to use Joie de vivre." Then show the Learning state.
+Check `health_service_metric_accessible()` for steps and sleep (not HR: the accessibility calls do not report HR history as available even when minute records carry HR samples, D-57). If health is unavailable: "Turn on Pebble Health in the Pebble app to use Joie de vivre.", with the hint "Select: options" (D-93). Then show the Learning state.
 
 ### 7.10 App Glance (D-34)
 - **Steps and sleep are shown only when** learning is done, Trends only is off and insights are not paused: "≈7.4k steps · ≈7 h 15 m" (last 7 days; "sleep" is dropped so the line fits the 200 px launcher row).
 - Learning: "Learning your usual".
 - Insights paused: "Insights paused".
 - Trends only: no second line (app name only).
+- **At ExtraLarge** (D-99) the launcher's larger font cut the line to "≈7.4k steps · ≈7 h …"; there sleep is rounded to half hours, "≈7.4k steps · ≈7.5 h", which fits (checked in the emulator's launcher, selected and not). The app reads the Text Size when it starts, so after a size change the glance follows at the next launch.
 
 ### 7.11 Daily wakeup (D-36, D-37, D-70)
 Every launch cancels the app's wakeups and schedules the next one at the set time (default 04:00; retried a minute later up to 10 times if another app's wakeup is within a minute). A wakeup launch shows "Saving today's data…" with a progress bar (build to 60 %, then the sync) and "Back to your watch face in a moment." (mockup 5), builds (which copies the day's minutes into the store), syncs if the phone's JS said `HELLO` within 15 s, and exits as soon as the sync is done or failed, without a phone after 15 s, or after 60 s. A wakeup while the app is open only schedules the next one. Each run keeps how it ended (D-89): sent to phone (the sync finished), phone not reached (no `HELLO` in 15 s), sync broke off (the phone stopped answering), out of time (60 s), demo, not sent, or closed early (Back); the log says the same with the seconds it ran. The prototype menu has "Daily save" (on/off), "Test wakeup" (in 90 s) and "Last wakeup" ("Today 04:00 · sent to phone", "Yesterday 04:00 · phone not reached", or "8 Dec 04:00 · …"; "None yet").
+
+### 7.12 Motion and transitions (D-96)
+The app sets no durations or curves: every motion is a system component's. Nothing moves on data, and nothing animates while idle. There is no slow-motion debug flag, because there is no app animation to slow.
+
+| Interaction | Mechanism | Motion | A press during the motion |
+|---|---|---|---|
+| Home: Up/Down | MenuLayer | the system's: the highlight moves, the list scrolls when needed; a held button repeats | redirects it; presses do not queue (checked with presses 50 ms apart) |
+| Home → detail, Options → menu, menu → About | `window_stack_push(w, true)` | the system's slide | — |
+| Back | the system's pop | the system's slide | — |
+| Detail: Up/Down | ScrollLayer with paging; one 228-px layer per page | one page per press | redirects it: 8 Downs 50 ms apart went from page 1 to page 6 of 6 without stopping between, 3 Ups back to page 3; every settled screen is a whole page |
+| Detail: Up on the first page, Down on the last | the ScrollLayer stops | none | — |
+| "More below" arrow | the ScrollLayer's ContentIndicator, no time-out | shows and hides with the page | — |
+| About: Up/Down | ScrollLayer without paging | the system's scroll | — |
+| Menu toggle | the checkbox redraws | none | — |
+| Values and charts | drawn from data computed once when the detail opens (or the data or settings change) | none | — |
+| Loading and saving | the progress bar redraws on progress | none | — |
+| Wakeup launch | the Saving window is pushed without animation | none | — |
+
+### 7.13 Type scale and Text Size (D-90, D-91)
+The app reads `preferred_content_size()` once when it starts (the setting does not change while an app runs); Small, which emery does not offer, counts as Medium. Each text role has a Gothic font per size (B = bold):
+
+| Role | Where | Medium | Large | ExtraLarge |
+|---|---|---|---|---|
+| Title | "Last 7 days", detail titles, menu headers, "How accurate is this?", About | 18B | 24B | 28B |
+| Meta | the period beside a title | 18 | 18 | 24 |
+| Label | home row label and qualifier | 18 | 18 | 24 |
+| Value | home row value, numbers | 24B | 28B | 28B |
+| Words | home row value in words (Trends only, learning) | 24B | 24B | 28B |
+| Headline | detail headline, numbers | 28B | 28B | 28B |
+| Headline, words | detail headline in words; Saving, Paused and health-off titles | 24B | 28B | 28B |
+| Sub | under the headline, its suffix ("a night"); Saving and Paused body | 18 | 18 | 24 |
+| Footer | page footers | 18 | 18 | 24 |
+| Chart | axis ticks, day letters (today's bold), legends | 14 | 18 | 18 |
+| Body | accuracy pages, About | 18 | 24 | 28 |
+| Menu title | menu rows, "Options" | 24B | 24B | 28B |
+| Menu subtitle | menu rows, at most two lines | 18 | 24 | 28 |
+| Hint | "Select: options" | 18 | 18 | 24 |
+
+Labels at Large stay at 18 so home fits at the default size; chart labels at ExtraLarge stay at 18 for chart room; body text at Medium is 18 so every accuracy page fits one screen.
+
+Layout rules:
+- Positions come from the window's bounds and measured text (`graphics_text_layout_get_content_size`), never from fixed rows. A line is as tall as its font size.
+- Text that ends at a clipping edge keeps room for its descenders (2–4 px, §2): the home and menu rows put their bottom padding below the descenders, and the home header layer includes them. A text block above a chart ends with its descenders plus 3 px (4 px under the sleep values, which have none). Chart-only pages leave 3 px under the header.
+- Where two pieces share a line (title and period, label and qualifier, headline and suffix), the second moves to its own line when they do not fit.
+- Wrapped footers, the accuracy title and centred messages take the narrowest width that keeps their number of lines, so the lines come out even ("Wake time / varied ±35 min"); widths are measured once per layout. On the Saving screen "watch face" stays on the first line.
+- Day letters and checkboxes are centred on the capitals, not on the line box.
+
+Measured with the demo data (the `text size` and `page` lines of the app log):
+
+| | Medium | Large | ExtraLarge |
+|---|---|---|---|
+| Home: header + four metric rows | 21 + 4 × 50 = 221 px: fits, Options below | 28 + 4 × 50 = 228: fits exactly | 32 + 4 × 57 = 260: scrolls |
+| Steps page 1 chart (min 70) | 115 | 104 | 87 |
+| Sleep page 1 chart (min 84) | 115 | 104 | split |
+| Resting HR page 1 chart (min 60) | 115 | 104 | split (title and period on two lines) |
+| Still time today (min: its block) | 131 (107) | 124 (123) | split |
+| Sleep 12 weeks (min 60) | 79 | 60 | split |
+| "How accurate is this?", sleep | 1 screen | 2 | 2 |
 
 ## 8. Settings (phone page ⇄ watch)
 
@@ -446,6 +513,9 @@ As built (`src/pkjs/export.js`, pure; the plugin writes the files into a folder,
 | **S7** | Wakeup launch behaviour: screen, backlight, vibration? Does JS start when the iOS app is backgrounded? Time to `ready` | Wakeup at night with logging | Default wakeup time (D-36) |
 | **S8** | Persist limit and write speed on emery | `persist_get_max_size()`; time 35 × 256-B writes | Storage plan (§5) |
 | **S9** | SRI band calibration | After ≥ 4 weeks of data, compare Pebble SRI with the expected population spread | SRI bands (D-17) |
+| **S10** | Touch on the Time 2: swipes on home, the pages and the menu; a tap on rows; is any gesture Back; accidental input | Use each screen for a day with touch on | Touch (D-98) |
+| **S11** | Text Size on the Time 2: readability at Medium, Large and ExtraLarge; the ExtraLarge glance in the real launcher | Each size for a day; photos of the screens | Type scale (D-90, D-91, D-99) |
+| **S12** | Paging on the Time 2: smoothness with the charts, and presses during a page change | Flip through every detail quickly with the app log | Paging (D-94, D-96) |
 
 S3–S8 run from one throwaway watchapp, `spikes/probe/` (see its README). S1 and S2 ran from a **Tests (prototype)** section at the bottom of the settings page (D-80), removed in v1.11 once both had run on the iPhone:
 - *Saving a file:* a size, then Share as file, Download, Share as text and Copy in turn; each result was listed on the page and went to the phone with the next button that closed the page, with what the web view supports.
@@ -514,7 +584,7 @@ Pebble Time 2, 8 Dec 2026: probe v2, then probe v3 (which prints the time range 
 | D-29 | No notifications or vibrations in v1 (sedentary nudges deferred) | Claude | Brief §6.5: notifications off by default; keeps v1 to metrics. The app also never vibrates during Quiet Time if nudges are added later | v2 |
 | D-30 | Each detail ends with a "How accurate is this?" page | Claude | Brief §6.6 | — |
 | D-31 | Light theme; system Gothic fonts; fresh green accent `GColorJaegerGreen` #00AA55 for data marks and the selected row, with black text on it (≈ 6.9:1; white would be ≈ 3:1); greys for bands; phone page uses darker #0A7A3E | User (green, v1.1) / Claude (shade, text colour) | Calm and legible on the MIP display; the mockup's Tweaks offer #55AA00 and #00AA00 as alternatives | Visual review on the device |
-| D-32 | Up/Down/Select navigation; long-press Select for the menu; detail pages scroll | Claude | Standard Pebble interaction | — |
+| D-32 | Up/Down/Select navigation; long-press Select for the menu; detail pages scroll | Claude | Standard Pebble interaction | Superseded in v1.13 by D-93 (the menu) and D-94 (paging) |
 | D-33 | Explicit learning states with "N more days" | Claude | Honest about thresholds (D-13, D-17, D-18) instead of showing unstable numbers | — |
 | D-34 | App Glance shows steps and sleep only when learning is done, Trends only is off and insights are not paused; otherwise "Learning your usual", "Insights paused", or nothing (Trends only). Set from C | User (rule, v1.1) / Claude (fallback texts) | Keeps numbers out of the launcher when the user chose not to see them; `appGlanceReload` from JS is unsupported | — |
 | D-35 | Sync over AppMessage to PebbleKit JS | Claude | Datalogging cannot reach PebbleKit JS | — |
@@ -530,13 +600,13 @@ Pebble Time 2, 8 Dec 2026: probe v2, then probe v3 (which prints the time range 
 | D-45 | Two export formats: summary CSV (all days) and full archive JSON (schema v1, base64 binary minute data), split into monthly parts above the embed limit | Claude | CSV for spreadsheets, JSON for complete analysis; base64 binary keeps minute data ~4× smaller than CSV | S1 |
 | D-46 | Exports contain exact values; rounding and trend wording are display-only | Claude | Exports are for analysis; honest precision applies to what the user sees daily | — |
 | D-47 | No network access anywhere in v1 | Claude | Data stays on watch and phone until the user exports | — |
-| D-48 | No dark mode in v1; add it once PebbleOS exposes a system dark mode to apps. Colours go through theme tokens (`theme.c`) so a dark theme is a token swap | User (v1.1) / Claude (tokens) | SDK 4.44's Preferences API has no theme or dark-mode query; a system dark mode exists only as a PebbleOS pull request | PebbleOS ships a system dark mode with an app API |
+| D-48 | No dark mode in v1; add it once PebbleOS exposes a system dark mode to apps. Colours go through theme tokens (`theme.c`) so a dark theme is a token swap | User (v1.1) / Claude (tokens) | SDK 4.44's Preferences API has no theme or dark-mode query; a system dark mode exists only as a PebbleOS pull request | An installed SDK has `dark_mode_service`: then follow the system's setting (user, v1.13) |
 | D-49 | Trend vocabulary and thresholds (§4.7): usual = the 28 days before the last 7; steps ±10%, sleep length ±20 min, still time ±20% or ±0.3 spells/day; sleep trend combines length and timing ("Usual · consistent"); wake spread a little / somewhat / a lot at 30 and 60 min | User (sleep shows both, v1.1; "Usual duration" on the detail screen, v1.2) / Claude (provisional thresholds) | One shared vocabulary for the standard qualifiers, Trends only and the glance | After 4 weeks of real data |
 | D-50 | Still-time home row: qualifier is the trend ("usual" / "fewer than usual" / "more than usual"), and the unit moves into the value ("1.4 spells a day") | User (trend qualifier, v1.1) / Claude (value wording) | All four qualifiers now describe the trend, not the metric; the value must then carry its own unit | — |
 | D-51 | Window per metric: steps and still time use the 7 complete days before today; sleep and resting HR use the 7 nights that ended on today's date (last night included); "usual" is the 28 days or nights before those | Claude (prototype) | Last night's sleep is complete in the morning; today's steps are not | Device review |
 | D-52 | The steps detail chart draws each day's own zone band behind its bar, so a zone that changed during the week shows where it changed | Claude (prototype) | The adaptive zone moves daily; one band for the week would misplace days | Device review |
 | D-53 | Watch-menu toggles (Trends only, Pause insights) show a checkbox; the row text stays fixed | Claude (prototype) | The mockup did not specify the control; a checkbox reads at a glance | Device review |
-| D-54 | Text-heavy pages (accuracy, About) use Gothic 18; data screens keep the mockup sizes | Claude (prototype) | Gothic 14 paragraphs were hard to read on the emulator at 1× | Device review |
+| D-54 | Text-heavy pages (accuracy, About) use Gothic 18; data screens keep the mockup sizes | Claude (prototype) | Gothic 14 paragraphs were hard to read on the emulator at 1× | Superseded in v1.13 by D-90 |
 | D-55 | Still-time timeline draws the dominant state of the minutes under each pixel; the one tolerated fidget minute counts toward the spell's length; spells split at local midnight | Claude (prototype) | 1,080 minutes on ~180 px: drawing every minute made the bar noisy; splitting at midnight keeps each spell in one day record | S6 |
 | D-56 | The watch menu has a temporary "Prototype" section (data source, age group, fixed zone, hide nights, resting-HR note) standing in for the phone settings page | Claude (prototype) | Lets every state be checked before M4 | Removed at M4 |
 | D-57 | First-run check tests steps and sleep accessibility only; HR presence is read from the minute records | Claude | The HR accessibility calls do not report HR history as available (§2, §10.1); the minute records are the ground truth | — |
@@ -572,6 +642,16 @@ Pebble Time 2, 8 Dec 2026: probe v2, then probe v3 (which prints the time range 
 | D-87 | No storage percentage or 80 % warning: S2 found no limit up to 50 M characters. The banner when a write fails stays (D-41) | Claude (from S2) | There is no capacity to take a percentage of; 50 M characters is 10+ years of data | A write that fails, or Android |
 | D-88 | The page, the summary CSV and the archive's `daily` start at the first day with any data (steps, worn minutes, sleep, RHR samples, a nap, bitmaps or minutes); days without data after it stay. The empty days before it stay stored, unseen | User ("start with the first day of data") / Claude (the rule, phone side) | The first launch reads back 100 days, and on a new watch most are empty (1 Sep – 2 Dec on the user's); a later day without data is a real gap. Nothing is deleted (retention forever); the watch is unchanged | — |
 | D-89 | The wakeup run keeps how it ended (one 8-byte persist value, kind `0x12`), and the prototype menu shows it as "Last wakeup" | User (asked for it) / Claude (outcomes, where) | Every app open syncs, so the Sync row read in the morning shows the morning's own sync, not the night's; the saving screen looks the same with or without the phone. Needed to confirm 7 nights (M6) and whether a closed Pebble app syncs a wakeup (S7) | Before a release: keep it, as a line on the phone page or in the menu's main section, or drop it with the Prototype section |
+| D-90 | Type scale: each text role has a Gothic font per Text Size (§7.13); replaces D-54 | Claude | Modelled on the system's scale, which apps cannot read; labels at Large stay at 18 so home fits at the default size; chart labels at ExtraLarge stay at 18 for chart room | S11 |
+| D-91 | Follow the Text Size: read once at launch, Small as Medium; every layout from the bounds and measured text, with room for descenders at clipping edges. At ExtraLarge home scrolls, and a period, qualifier or suffix takes its own line when it does not fit | Claude | The Time 2 offers the setting system-wide; fixed pixel rows could not hold ExtraLarge text | S11 |
+| D-92 | Home is a MenuLayer with custom-drawn rows under a fixed header layer; the selected row is the accent with black text (D-31) | Claude | The system moves the selection, repeats held buttons, scrolls when the rows do not fit and takes touch | — |
+| D-93 | An "Options" row under the metrics opens the menu; the long press stays as a shortcut; on the paused and health-off screens Select (or a long press, or a tap) opens the menu, with the hint "Select: options" | User (v1.13) / Claude (wording) | A long press cannot be seen; a row makes the menu findable | S10, device review |
+| D-94 | Detail pages: one ScrollLayer with paging, every page one screen; nothing happens past either end; the ScrollLayer's ContentIndicator shows an arrow while a page follows; no "Back: home" line | Claude | The system's paging gives the motion, held-button repeat and touch; the arrow says there is more without a page counter | S12 |
+| D-95 | Overflow: a page 1 whose chart would fall below its minimum splits into a text page and a chart page; "How accurate is this?" breaks between paragraphs, has its title on its first page only, and breaks a paragraph taller than a page at a space, carrying at least two lines over; page counts are measured when a detail opens | Claude | Charts stay readable at every size; without the repeated title, ExtraLarge paragraphs fit whole and no page holds one word | S11 |
+| D-96 | Motion is the system's only (window push and pop, MenuLayer, ScrollLayer); none on data; nothing animates while idle; chart data is computed once per page layout, not per frame | User (no motion on data, v1.13) / Claude | Calm; values should not perform; a page change redraws pages for several frames | S12 |
+| D-97 | No action button, ActionMenu or action bar; Left-Handed Mode does not apply | Claude | Every screen has one obvious action on Select; SDK 4.44 has no action-bar orientation API | — |
+| D-98 | Touch navigation on (`app_touch_navigation_enable`); the paused and health-off screens have a tap recognizer, with the touch bridge off on those screens only | Claude | MenuLayer and ScrollLayer take touch themselves; a plain layer needs its own recognizer, which only gets touches with the bridge off | S10 |
+| D-99 | App Glance at ExtraLarge: sleep in half hours, "≈7.4k steps · ≈7.5 h"; it fits the launcher, so steps only (the approved fallback) is not needed | User (fallback) / Claude (wording) | The launcher's larger font cut "≈7 h 15 m" | S11 |
 
 ## 12. Open items (not blocking)
 
@@ -595,7 +675,7 @@ Known limits of the prototype:
 - If launches or the first backfill feel slow on the watch, pack minute blocks tighter (fewer values per day); S8b puts a write in a full store at ≈ 13 ms.
 
 Elsewhere:
-- Dark mode when PebbleOS exposes it to apps (D-48).
+- Dark mode: follow the system once an installed SDK has `dark_mode_service` (D-48).
 - Update the evidence brief to v1.2 for the new HRV API (brief §0.2 trigger).
 - The host tests cannot run with sanitizers on this computer (libasan and libubsan are not installed).
 
@@ -605,7 +685,7 @@ Elsewhere:
 |---|---|---|---|
 | M0 | Spikes S1–S8 | Results recorded in this file; provisional decisions updated | Partly (§10.1): S1, S2, S3, S8, S8b done; S7 done but for whether a closed Pebble app still syncs; S4 and S5 waiting for more history; S6 open |
 | M1 | `ingest`, `store`, `derive` (incl. trends) + host unit tests | Fixture days produce the expected daily summaries, SRI, RHR and trend words | Done: `derive`, wording and `store` host-tested; ingest runs on the watch with real data (§10.1). Open: the wear definition (§12) |
-| M2 | Watch UI (home, four details, menu, states, Trends only) | Matches the mockup on the emery emulator | Done on the emulator; device review pending |
+| M2 | Watch UI (home, four details, menu, states, Trends only) | Matches the mockup on the emery emulator | Done on the emulator, reworked after the UI review (v1.13) and checked at Medium, Large and ExtraLarge; device review pending (S10–S12) |
 | M3 | Sync + phone storage | 30 days of data sync loss-free; restart mid-sync resumes | Built: protocol host-tested (watch packer and phone script together); runs on the emulator and with the iPhone (the Sync row updates, the export holds the watch's days). Not yet checked: a restart mid-sync on the iPhone |
 | M4 | Settings page | Settings round-trip to the watch, including toggles changed in the watch menu | Done: on the Time 2 with the iPhone (§10.1) |
 | M5 | Export | Both formats open in a spreadsheet / decode with `decode_export.py` | Done (§9.3): on the iPhone the plugin saves the summary CSV and the complete archive in a picked folder (D-86), and the page's copy fallback pastes (§10.1); `decode_export.py`; "About these metrics" |
@@ -615,7 +695,7 @@ Elsewhere:
 
 In order. Steps 1 and 2 can run side by side: step 1 needs only the watch and a few minutes a day.
 
-1. **Confirm on the watch (no new code).** (a) Sync: the menu's Sync row says "Last synced …" (*done 10 Dec*); send the app log of one launch (sync, wear and wake lines). (b) S7: "Test wakeup", close the app (*done 10 Dec*: it ran with the Pebble app closed and the iPhone locked, no backlight, no vibration, and a sync reached the phone). (c) Leave the daily wakeup on for 7 nights to complete M6: each morning, the menu's "Last wakeup" row (D-89) says whether the 04:00 run reached the phone (opening the app does not change it; only the next wakeup does). (d) S5: the log of 4 more nights. (e) M2: a review of every screen on the watch against the mockups.
+1. **Confirm on the watch (no new code).** (a) Sync: the menu's Sync row says "Last synced …" (*done 10 Dec*); send the app log of one launch (sync, wear and wake lines). (b) S7: "Test wakeup", close the app (*done 10 Dec*: it ran with the Pebble app closed and the iPhone locked, no backlight, no vibration, and a sync reached the phone). (c) Leave the daily wakeup on for 7 nights to complete M6: each morning, the menu's "Last wakeup" row (D-89) says whether the 04:00 run reached the phone (opening the app does not change it; only the next wakeup does). (d) S5: the log of 4 more nights. (e) M2: a review of every screen on the watch against the mockups, at each Text Size and with touch (S10–S12).
 2. **S1 and S2 from the settings page** (small; unblocks steps 3 and 4). *Done 10 Dec (§10.1); the section removed in v1.11.* A temporary "Tests" section on the page: S1 tries a file of 0.1, 1, 2 and 5 MB with share(files), download and clipboard and shows what worked; S2 asks the phone script to fill `localStorage` with test keys until it fails, record the capacity in `meta.capacity_chars`, and delete the test keys. One run on the iPhone, results into §10.1.
 3. **M5 export.** *Done 10 Dec: through a plugin (D-86), on the iPhone.* Summary CSV first, then the full archive JSON with monthly parts, by the method S1 found; "Last full archive" and the export cursor; `tools/decode_export.py`; "About these metrics" on the page.
 4. **Storage (D-41, D-87).** S2 found no limit, so no percentage or warning; what is left is "Clear minute data for months already saved" behind a confirmation, which can wait until it is wanted.
