@@ -195,7 +195,9 @@ function plan(dates, budget, perDay) {
 // watch info the phone script saw) and the settings values.
 function info(now, meta, settingsValues) {
   var w = meta && meta.watch;
-  return { now: now, app_version: w ? (w.app >> 8) + '.' + (w.app & 255) : null, algo_version: w ? w.algo : null,
+  // "major.minor.patch"; "major.minor" from a watch whose META had no patch (before F-23).
+  var app = w ? (w.app >> 8) + '.' + (w.app & 255) + (typeof w.app_patch === 'number' ? '.' + w.app_patch : '') : null;
+  return { now: now, app_version: app, algo_version: w ? w.algo : null,
            watch: (meta && meta.watch_info) || { platform: 'emery', model: null, firmware: null },
            settings: settingsValues || null };
 }

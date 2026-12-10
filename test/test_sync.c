@@ -272,8 +272,8 @@ static void test_settings(void) {
 
 static void test_meta(void) {
   uint8_t m[JDV_META_SIZE];
-  CHECK_EQ(jdv_sync_meta(m, &st, TODAY, -300, 1048576, 0x0102, &SET), JDV_META_SIZE);
-  CHECK_EQ(JDV_META_SIZE, 25);
+  CHECK_EQ(jdv_sync_meta(m, &st, TODAY, -300, 1048576, 0x0102, 3, &SET), JDV_META_SIZE);
+  CHECK_EQ(JDV_META_SIZE, 27);
   CHECK_EQ(m[0], JDV_SYNC_PROTOCOL);
   CHECK_EQ(m[3], 2);
   CHECK_EQ(u16(m + 4), TODAY);
@@ -285,6 +285,12 @@ static void test_meta(void) {
   CHECK_EQ(u16(m + 19), 6500);
   CHECK_EQ(u16(m + 21), 7500);
   CHECK_EQ(u16(m + 23), 270);
+  CHECK_EQ(u16(m + 25), 3);  // the app's patch, after the settings (F-23)
+  // 11.19.6 must work (F-23): major and minor share one u16.
+  jdv_sync_meta(m, &st, TODAY, -300, 1048576, 11 << 8 | 19, 6, &SET);
+  CHECK_EQ(m[16], 19);
+  CHECK_EQ(m[17], 11);
+  CHECK_EQ(u16(m + 25), 6);
 }
 
 static void test_full(int cap) {
@@ -408,7 +414,7 @@ int main(int argc, char **argv) {
     s_dump = fopen(argv[1], "w");
     if (s_dump) {
       uint8_t m[JDV_META_SIZE];
-      jdv_sync_meta(m, &st, TODAY, 60, 1048576, 0x0100, &SET);
+      jdv_sync_meta(m, &st, TODAY, 60, 1048576, 11 << 8 | 19, 6, &SET);  // app 11.19.6
       fprintf(s_dump, "[");
       dump(JDV_CMD_META, m, JDV_META_SIZE);
       JdvSyncIter it;

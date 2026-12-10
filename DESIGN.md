@@ -269,7 +269,7 @@ Trends (§4.7) are computed when displayed, from these records; they are not sto
 
 ## 6. Sync protocol (watch ⇄ PebbleKit JS)
 
-Protocol 2, as built (`sync.c`, `sync_pack.c`, `src/pkjs/index.js`). Protocol 1 had an 18-byte `META` and no settings.
+Protocol 2, as built (`sync.c`, `sync_pack.c`, `src/pkjs/index.js`). Protocol 1 had an 18-byte `META` and no settings. Before app 0.2.0 `META` had 25 bytes, without the app's patch number; the phone still accepts that (F-23).
 
 - Transport: AppMessage. Message keys: `Cmd`, `Seq`, `Data` (byte array), `Cursor`, `Status`. All integers in `Data` are little-endian.
 - **Start:** on `ready`, JS sends `HELLO` (retried every second, 5 times). The watch starts once it has `HELLO` **and** its build has finished (D-66): it sends `META`; the phone's `ACK` carries its `Cursor`, the day index from which it wants everything again (0 = everything). A build that starts during a sync stops it (D-66).
@@ -286,7 +286,7 @@ Protocol 2, as built (`sync.c`, `sync_pack.c`, `src/pkjs/index.js`). Protocol 1 
 | 1 `HELLO` | phone → watch | `Seq` = protocol version (2) |
 | 2 `ACK` | phone → watch | `Seq` of the message, `Status` (0 ok, 1 full, 2 error); the `META` ack also carries `Cursor` when records follow |
 | 3 `SETTINGS` | phone → watch | `Data` = the 7 settings bytes (§8); delivery is confirmed by AppMessage itself, no `ACK` |
-| 10 `META` | watch → phone | 25 B: u8 protocol, u8 algo version, u8 store schema, u8 source, u16 today, i16 UTC offset (minutes), u32 `min_end`, u32 persist max size, u16 app version, then the 7 settings bytes |
+| 10 `META` | watch → phone | 27 B: u8 protocol, u8 algo version, u8 store schema, u8 source, u16 today, i16 UTC offset (minutes), u32 `min_end`, u32 persist max size (`persist_get_max_size()`), u16 app version (major × 256 + minor), the 7 settings bytes, then u16 app patch. The version comes from `package.json` (the wscript passes it to the build) |
 | 11 `DAY` | watch → phone | n × 32-B daily summaries (§5) |
 | 12 `BMP` | watch → phone | n × (u16 day, 180-B sleep bitmap, 180-B worn bitmap); days without any worn minute are not sent (D-72) |
 | 13 `SES` | watch → phone | n × (u16 day, u8 count, count × 10-B sessions starting on that day) |
@@ -443,7 +443,7 @@ Phone-only items: storage status, last sync, last export, export buttons, "About
 
 ### 9.1 Storage (D-41, D-42)
 As built (protocol 1); dates are the watch's local dates (day index 0 = 2020-01-01).
-- `meta`: JSON: `schema`, `sync_day` (the cursor, §6), `last_sync` (ms), `chars_stored`, `storage_full`, `watch` (the last `META`: protocol, algo, schema, source, today, UTC offset, persist max, app version). Later: the gap log.
+- `meta`: JSON: `schema`, `sync_day` (the cursor, §6), `last_sync` (ms), `chars_stored`, `storage_full`, `watch` (the last `META`: protocol, algo, schema, source, today, UTC offset, persist max, app version, app patch; the patch is `null` from a 25-byte `META`). Later: the gap log.
 - `settings`: JSON `{ values, pending }`: the settings the page shows (from the last `META`, or as saved on the page) and whether the page's are still to be delivered (§6).
 - `d:YYYY-MM-DD`: daily summary as JSON (decoded fields; `utc_offset_min` in minutes, `sri_7d` null when n/a).
 - `b:YYYY-MM-DD`: base64 of 360 bytes: sleep bitmap, then worn bitmap.
@@ -474,7 +474,7 @@ As built (`src/pkjs/export.js`, pure; the plugin writes the files into a folder,
 {
   "format": "joie-de-vivre-export", "schema_version": 1,
   "exported_at": "2026-12-09T06:49:21+01:00",
-  "app_version": "0.1", "algo_version": 1,
+  "app_version": "0.2.0", "algo_version": 1,
   "watch": { "platform": "emery", "model": "…", "firmware": "4.9.0" },
   "settings": { "trends_only": false, "…": "…" },
   "part": { "index": 1, "count": 3, "from": "2026-09-01", "to": "2026-10-31" },
@@ -493,7 +493,7 @@ As built (`src/pkjs/export.js`, pure; the plugin writes the files into a folder,
 }
 ```
 
-  The header's `algo_version` is the watch's version when it last connected; each day in `daily` has its own. Session types: `sleep`, `restful_sleep`, `walk`, `run`, `workout`; times in UTC. A day of minutes has all 1,440 records; minutes the phone never received carry only the `missing` flag. `gaps` stays empty until the gap log exists (D-39).
+  The header's `app_version` (`major.minor.patch`; `major.minor` from a watch before 0.2.0) and `algo_version` are the watch's when it last connected; each day in `daily` has its own `algo_version`. Session types: `sleep`, `restful_sleep`, `walk`, `run`, `workout`; times in UTC. A day of minutes has all 1,440 records; minutes the phone never received carry only the `missing` flag. `gaps` stays empty until the gap log exists (D-39).
 - **Parts (D-83):** the summary CSV, `daily`, `sessions` and the bitmaps are in every part (small); minute days are split over parts, whole months while they fit, a month that alone is too big by days. The page's `data:` URL may be at most 9,500,000 characters (D-81); `index.js` builds the page, measures its real length and replans with the measured size of a day (at most 4 times). In the page, a day of summaries (daily row, CSV row, bitmaps, ≈ 4 sessions) takes ≈ 1,640 characters, ≈ 0.6 M a year, and a day of minutes ≈ 11,550. If the summaries alone no longer fit, the page leaves the archive out and says so, and if even the summary CSV does not fit, that too: the settings page itself must always open (D-85).
 - **Cursor (D-82):** the page offers one part at a time ("Save full archive (JSON) · part 1 of 3", with "tap the settings gear again for part 2"). When the page closes with a button and reports the part saved, the phone moves `export.next` to the first day of the next part; after the last part it notes `last_full` and the next archive starts again at part 1, with all data. `months` records when each month's minutes were saved.
 - **Saving in a folder (D-86)**, where the Pebble app has the page API and the plugin is running (the page waits for its `ready`): the Export section shows the folder and **Save summary and archive**. The first save asks for a folder (`Pebble.showDirectoryPicker({ mode: 'readwrite' })`); the page hands the grant's id to the plugin, which keeps it in `export_folder`. On Save the plugin (`src/plugin/main.js`, joined with `export.js` into `src/plugin/plugin.js` by `tools/make_plugin.py`) reads the phone's keys itself and writes `joie-de-vivre-summary-YYYYMMDD.csv` and `joie-de-vivre-export-YYYYMMDD.json` (the **complete** archive, one part, every day of minutes) into the folder, replacing files of the same name, in writes of 1 M characters. The page shows the names and sizes, notes the archive as complete (`saved.full`, at once through the phone script's `configmessage`), and "Last full archive" becomes today. A refused or cancelled pick, a missing `WriteFiles` grant and a withdrawn folder each get their own message. No server is involved (user decision).

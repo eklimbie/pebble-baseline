@@ -3,11 +3,28 @@
 #
 # Feel free to customize this to your needs.
 #
+import json
 import os.path
 import sys
 
 top = '.'
 out = 'build'
+
+
+def app_version_defines(ctx):
+    # The app's version from package.json, for META (DESIGN.md §6, F-23). The SDK
+    # already refuses a major or minor outside 0-255 and more than three parts, but
+    # keeps only major.minor in the app (generate_appinfo.py), so the build passes
+    # all three. META carries the patch as a u16.
+    with open(os.path.join(ctx.path.abspath(), 'package.json'), encoding='utf-8') as f:
+        version = json.load(f)['version']
+    parts = (version.split('.') + ['0', '0'])[:3]
+    limits = (255, 255, 65535)
+    if not all(p.isascii() and p.isdigit() and int(p) <= m for p, m in zip(parts, limits)):
+        ctx.fatal('package.json version {} is not MAJOR.MINOR.PATCH within 255.255.65535'
+                  .format(version))
+    return ['JDV_VERSION_{}={}'.format(name, int(p))
+            for name, p in zip(('MAJOR', 'MINOR', 'PATCH'), parts)]
 
 
 def make_plugin(ctx):
@@ -38,6 +55,7 @@ def build(ctx):
 
     build_worker = os.path.exists('worker_src')
     binaries = []
+    version_defines = app_version_defines(ctx)
 
     cached_env = ctx.env
     for platform in ctx.env.TARGET_PLATFORMS:
@@ -47,6 +65,7 @@ def build(ctx):
         # warns "LOAD segment with RWX permissions". That layout is the SDK's, and the
         # firmware loads apps that way, so the warning is silenced to keep builds at zero.
         ctx.env.append_unique('LINKFLAGS', ['-Wl,--no-warn-rwx-segments'])
+        ctx.env.append_unique('DEFINES', version_defines)
         app_elf = '{}/pebble-app.elf'.format(ctx.env.BUILD_DIR)
         ctx.pbl_build(source=ctx.path.ant_glob('src/c/**/*.c'), target=app_elf, bin_type='app')
 

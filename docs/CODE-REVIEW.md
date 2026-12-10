@@ -330,6 +330,7 @@ Finding: **F-33** (§4). Nothing else.
 - **Evidence:** both go to the phone in `META` and into `meta.watch` (`index.js:410-412`), which the export reports.
 - **Fix:** 0x0200 for 0.2.0; `persist_get_max_size()` at sync start.
 - **Changes:** a value the phone stores and exports (the max size only if the watch reports something other than 1 MB). Your decision.
+- **As applied (F-23 commit), with the `META` change you approved:** the wscript reads `version` from `package.json` and passes `JDV_VERSION_MAJOR`, `_MINOR` and `_PATCH` to the C build. The SDK already refuses a major or minor outside 0–255 and keeps only those two in the app (`generate_appinfo.py`), so the wscript checks the patch (0–65,535). A version without a patch counts as patch 0. `sync.c` stops with `#error` if the three are missing. `META` grows from 25 to 27 B: a u16 patch after the settings, with bytes 0–24 unchanged and protocol 2. The persist max is `persist_get_max_size()` when `META` is sent. The phone stores `app_patch` in `meta.watch` (`null` from a 25-byte `META`), and the archive header's `app_version` becomes `major.minor.patch`. Tests: 27 B and the patch in `test_sync.c`; 11.19.6, a 25-byte `META` and a stored `meta` without `app_patch` in `test_pkjs.js`. Builds with 1.2.70000, 1.2.x and 1.300.0 stop with an error (the last two in the SDK's own checks); 0.2 builds. On the emulator, a copy at 11.19.6 sent 27 B: app 2835 (11 × 256 + 19), patch 6, persist max 1,048,576, archive "11.19.6". `algo_version` does not change.
 
 ---
 

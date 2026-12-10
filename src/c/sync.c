@@ -11,8 +11,12 @@
 #define DICT_OVERHEAD 48      // dictionary header and the Cmd, Seq, Data, Cursor tuples
 #define ACK_TIMEOUT_MS 10000
 #define MAX_RETRIES 3         // after 0.5, 1 and 2 s
-#define PERSIST_MAX (1024 * 1024)  // §2
-#define APP_VERSION 0x0001    // 0.1 (major << 8 | minor)
+
+// C: the wscript passes the version from package.json as -D flags, as if
+// these were #defined here (F-23). #error stops a build without them.
+#if !defined(JDV_VERSION_MAJOR) || !defined(JDV_VERSION_MINOR) || !defined(JDV_VERSION_PATCH)
+#error "JDV_VERSION_MAJOR, _MINOR and _PATCH come from the wscript"
+#endif
 
 static struct {
   SyncPhase phase;
@@ -210,7 +214,10 @@ static void send_meta(bool only, SyncPhase after) {
   jdv_sync_begin(&s.it, 0, today, (uint32_t)time_start_of_today());
   JdvWireSettings set = wire_settings();
   s.cmd = JDV_CMD_META;
-  s.len = jdv_sync_meta(s.buf, &s.st, today, off_min, PERSIST_MAX, APP_VERSION, &set);
+  // The app's storage limit on this firmware (§2; spike S15 for the Time 2).
+  uint32_t persist_max = (uint32_t)persist_get_max_size();
+  s.len = jdv_sync_meta(s.buf, &s.st, today, off_min, persist_max,
+                        (uint16_t)(JDV_VERSION_MAJOR << 8 | JDV_VERSION_MINOR), JDV_VERSION_PATCH, &set);
   s.seq++;
   s.retries = 0;
   s.msgs = 1;

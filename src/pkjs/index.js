@@ -486,7 +486,7 @@ function storeMinutes(a) {
 function wellFormed(cmd, a) {
   if (!Array.isArray(a)) return false;
   var i = 0;
-  if (cmd === CMD.META) return a.length >= 25;
+  if (cmd === CMD.META) return a.length >= 25;  // 27 B since F-23 (the app's patch); 25 before
   if (cmd === CMD.DAY) return a.length % 32 === 0;
   if (cmd === CMD.BMP) return a.length % 362 === 0;
   if (cmd === CMD.SES) {  // u16 day, u8 count (at most 50), count x 10 B
@@ -525,7 +525,7 @@ function onMessage(p) {
     session = null;
     meta.watch = { protocol: data[0], algo: data[1], schema: data[2], source: data[3],
                    today: dateOf(u16(data, 4)), utc_offset_min: i16(data, 6), persist_max: u32(data, 12),
-                   app: u16(data, 16) };
+                   app: u16(data, 16), app_patch: data.length >= 27 ? u16(data, 25) : null };
     // The watch's settings, unless the page's are still on their way (they go after this ack).
     var watchSettings = unpackSettings(data, 18);
     if (watchSettings && !settings.pending) settings.values = watchSettings;

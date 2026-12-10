@@ -40,7 +40,8 @@ bool jdv_settings_unpack(const uint8_t *buf, int len, JdvWireSettings *set) {
 }
 
 int jdv_sync_meta(uint8_t *buf, const JdvStoreState *st, uint16_t today, int16_t utc_offset_min,
-                  uint32_t persist_max, uint16_t app_version, const JdvWireSettings *set) {
+                  uint32_t persist_max, uint16_t app_version, uint16_t app_patch,
+                  const JdvWireSettings *set) {
   buf[0] = JDV_SYNC_PROTOCOL;
   buf[1] = JDV_ALGO_VERSION;
   buf[2] = JDV_STORE_VERSION;
@@ -51,6 +52,7 @@ int jdv_sync_meta(uint8_t *buf, const JdvStoreState *st, uint16_t today, int16_t
   put32(buf + 12, persist_max);
   put16(buf + 16, app_version);
   jdv_settings_pack(buf + 18, set);
+  put16(buf + 18 + JDV_SETTINGS_SIZE, app_patch);
   return JDV_META_SIZE;
 }
 

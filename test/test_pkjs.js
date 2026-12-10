@@ -114,6 +114,19 @@ check(meta.last_sync > 0, 'last_sync saved');
 eq(meta.watch.today, '2026-12-08', 'META today');
 eq(meta.watch.utc_offset_min, 60, 'META UTC offset');
 eq(meta.watch.persist_max, 1048576, 'META persist max');
+eq(meta.watch.app, 11 << 8 | 19, 'META app version 11.19');
+eq(meta.watch.app_patch, 6, 'META app patch (F-23)');
+eq(exporter.info(0, meta, null).app_version, '11.19.6', 'archive app version: major.minor.patch');
+// An older watch's 25-byte META (before F-23): no patch, and "major.minor" as before.
+var pOldWatch = phone(0);
+eq(pOldWatch.send({ Cmd: 10, Seq: 1, Data: msgs[0].data.slice(0, 25) }).Status, 0, 'a 25-byte META is accepted');
+var oldWatchMeta = JSON.parse(pOldWatch.data.meta);
+eq(oldWatchMeta.watch.app_patch, null, 'a 25-byte META has no patch');
+eq(exporter.info(0, oldWatchMeta, null).app_version, '11.19', 'archive app version without a patch');
+// meta stored by an older phone script has no app_patch at all.
+var storedOld = JSON.parse(JSON.stringify(meta));
+delete storedOld.watch.app_patch;
+eq(exporter.info(0, storedOld, null).app_version, '11.19', 'stored meta without app_patch');
 eq(meta.watch.source, 2, 'META source');
 // The watch's settings in META (test_sync.c SET).
 var set = JSON.parse(p.data.settings);
@@ -346,6 +359,7 @@ eq(exporter.fileName('export', Date.UTC(2026, 11, 9, 12), 2), 'joie-de-vivre-exp
 
 var arc = JSON.parse(embedded(html, 'archive_data'));
 eq(arc.format, 'joie-de-vivre-export', 'archive format');
+eq(arc.app_version, '11.19.6', 'archive header app version (F-23)');
 eq(arc.part.index + '/' + arc.part.count, '1/1', 'one part with the default limit');
 eq(arc.daily.length, 100, 'archive daily');
 eq(arc.daily[99].steps, TODAY * 3, 'archive daily steps');

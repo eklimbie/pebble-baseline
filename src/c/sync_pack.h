@@ -31,7 +31,7 @@ enum { JDV_ACK_OK = 0, JDV_ACK_FULL = 1, JDV_ACK_ERROR = 2 };
 #define JDV_SYNC_AGAIN (-1)  // jdv_sync_next: nothing packed yet, call again
 #define JDV_SYNC_MIN_CAP 512  // smallest buffer that holds any record (a bitmap record is 362 B)
 #define JDV_SETTINGS_SIZE 7
-#define JDV_META_SIZE (18 + JDV_SETTINGS_SIZE)
+#define JDV_META_SIZE (18 + JDV_SETTINGS_SIZE + 2)  // 27 B; 25 before the app's patch number (F-23)
 #define JDV_BMP_REC (2 + 2 * JDV_BMP_BYTES)
 
 // The settings of §8 as both sides send them (little-endian): u8 flags, u16
@@ -60,9 +60,12 @@ bool jdv_settings_unpack(const uint8_t *buf, int len, JdvWireSettings *set);
 
 // META payload (little-endian): u8 protocol, u8 algo version, u8 store schema,
 // u8 source, u16 today, i16 UTC offset (minutes), u32 min_end, u32 persist
-// max size, u16 app version, then the settings (JDV_SETTINGS_SIZE bytes).
+// max size, u16 app version (major << 8 | minor), the settings
+// (JDV_SETTINGS_SIZE bytes), then u16 app patch. The patch came last, so a
+// phone that reads the first 25 bytes still works (F-23).
 int jdv_sync_meta(uint8_t *buf, const JdvStoreState *st, uint16_t today, int16_t utc_offset_min,
-                  uint32_t persist_max, uint16_t app_version, const JdvWireSettings *set);
+                  uint32_t persist_max, uint16_t app_version, uint16_t app_patch,
+                  const JdvWireSettings *set);
 
 typedef struct {
   uint8_t cmd;          // next command to pack (DAY .. DONE), 0 = finished
