@@ -500,6 +500,7 @@ These came up while checking the glance and the first-run screen. The ground rul
 - **Evidence:** D-34: paused → "Insights paused"; Trends only → no second line. Closing the app during a long first backfill (or a wakeup run that times out mid-build) leaves the launcher with no line until the next complete launch.
 - **Fix:** let `jdv_glance_text` decide Pause and Trends only first, then health off; when the build has not finished at exit, do not call `app_glance_reload` at all, so the last slice stays.
 - **Changes:** the launcher's text in those states. Your decision.
+- **As applied (F-07 commit):** `glance_reload` no longer special-cases Health being off. `jdv_glance_text` decides, in D-34's order: Pause, then Trends only, then learning or the numbers. With Health off, the model holds no days (`model.c:706-711`), so its summary is empty and the text is "Learning your baseline", as before when neither Pause nor Trends only is on. `deinit` calls `app_glance_reload` only once the build has finished. Before that, the last line stays. New checks in `test_text` pin the empty summary's three texts. On the emulator, a copy forced to Health off, with Pause on, left "Insights paused" in the launcher (HEAD: "Learning your baseline"). With Pause off again it showed "Learning your baseline". A copy whose build waits 20 s, closed during "Reading your data…", kept the last line "≈8.4k steps · ≈7 h 30 m" (HEAD: the line was gone). The glance is not stored or exported, so `algo_version` does not change.
 
 ---
 
@@ -614,7 +615,7 @@ Nothing proposed here removes a learning state, display rounding, Trends only, P
 | F-04 | Fix | Spread rounded from the exact value; `algo_version` stays 1 |
 | F-05 | Option A | Still minutes and the valid-day rule exclude whole sleep periods; **`algo_version` 2** |
 | F-06 | Option B | DESIGN §7.9 and D-57: steps only |
-| F-07 | Not decided yet | Waiting |
+| F-07 | Fix | Pause and Trends only come first with Health off too; closing mid-build keeps the last launcher line. Not stored, so no `algo_version` change |
 | F-08 | Not now | Stays a gap (§13.1 step 5) |
 | F-10 (b) | After spike S16 | Only (a) now |
 | F-23 | Fix; the version follows `package.json`, and 11.19.6 must work | Needs a change to `META` (proposal at the first stop) |

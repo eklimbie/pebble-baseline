@@ -33,15 +33,15 @@ static int32_t s_cookie;         // the wakeup's cookie (daily or test)
 static AppTimer *s_hello_timer, *s_limit_timer;
 
 // App Glance (§7.10, D-34): set from C because appGlanceReload() from JS is
-// not supported in the mobile app.
+// not supported in the mobile app. jdv_glance_text decides, in D-34's order:
+// Pause, then Trends only, then the numbers once learning is done. With
+// Pebble Health off the summary is empty, so that is "Learning your
+// baseline", after Pause and Trends only like every other state (F-07).
 static void glance_reload(AppGlanceReloadSession *session, size_t limit, void *context) {
-  if (limit < 1 || !g_model || !g_model->ready) return;
+  if (limit < 1 || !g_model) return;
   static char buf[48];
-  bool learning = !g_model->health_ok;
-  const char *text = learning ? "Learning your baseline"
-                              : jdv_glance_text(&g_model->sum, g_settings.trends_only,
-                                                g_settings.paused, ui_size() == 2, buf,
-                                                sizeof(buf));
+  const char *text = jdv_glance_text(&g_model->sum, g_settings.trends_only, g_settings.paused,
+                                     ui_size() == 2, buf, sizeof(buf));
   AppGlanceSlice slice = {
     .layout = { .icon = APP_GLANCE_SLICE_DEFAULT_ICON, .subtitle_template_string = text },
     .expiration_time = APP_GLANCE_SLICE_NO_EXPIRATION,
@@ -172,7 +172,10 @@ static void deinit(void) {
   if (s_wakeup && !s_exiting) wake_record(JDV_WAKE_CLOSED, s_started, s_cookie);  // Back
   if (s_hello_timer) app_timer_cancel(s_hello_timer);
   if (s_limit_timer) app_timer_cancel(s_limit_timer);
-  app_glance_reload(glance_reload, NULL);
+  // app_glance_reload() clears the launcher's line before it adds one (pebble.h).
+  // Before the build has finished there is nothing better to say, so the
+  // last line stays (F-07).
+  if (g_model->ready) app_glance_reload(glance_reload, NULL);
   sync_deinit();
   home_destroy();
   model_deinit();

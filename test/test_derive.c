@@ -731,6 +731,12 @@ static void test_text(void) {
   jdv_home_row(&l, JDV_METRIC_RHR, true, &r); CHECK_STR(r.value, "Range in 1 night");
   l.range_need = 18;
   CHECK_STR(jdv_glance_text(&l, false, false, true, b, sizeof(b)), "Learning your baseline");
+  // Pebble Health off: the model's summary is empty. Pause and Trends only
+  // still come first (D-34, F-07).
+  JdvSummary off = { 0 };
+  CHECK_STR(jdv_glance_text(&off, false, false, false, b, sizeof(b)), "Learning your baseline");
+  CHECK_STR(jdv_glance_text(&off, false, true, false, b, sizeof(b)), "Insights paused");
+  CHECK(jdv_glance_text(&off, true, false, false, b, sizeof(b)) == NULL);
 
   // Texts built from the thresholds come out as before (F-29).
   jdv_detail_text(&l, &td, JDV_METRIC_STEPS, false, &t);
