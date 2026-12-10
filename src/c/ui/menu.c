@@ -214,7 +214,7 @@ static void select(MenuLayer *m, MenuIndex *idx, void *ctx) {
     model_build(rebuild_progress, rebuild_done);  // its sync sends META with the settings
   } else {
     sync_settings_changed();  // the phone's settings page shows them (§8)
-    model_resummarize();
+    if (g_model->ready) model_resummarize();  // otherwise the build's end does it (F-28)
   }
   menu_layer_reload_data(s_menu);
 }

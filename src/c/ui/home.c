@@ -21,6 +21,7 @@ static Layer *s_header, *s_state;
 static MenuLayer *s_menu;
 static Mode s_mode;
 static int16_t s_row_h[ROW_COUNT];
+static Recognizer *s_tap;  // a tap on the paused and health-off screens
 
 static Mode current_mode(void) {
   if (!g_model->ready) return MODE_LOADING;
@@ -119,21 +120,33 @@ static void header_update(Layer *layer, GContext *ctx) {
   }
 }
 
+// The shown message's measurements, kept until another one shows (F-32):
+// ui_balanced_w wraps the text many times over (a binary search). Each title
+// comes with its own body and hint, and the text size is fixed for the run.
+static struct { const char *title; int w, th, bh, hh, tw, bw; } s_msg;
+
 static void draw_centered_message(GContext *ctx, GRect b, const char *title, const char *body,
                                   const char *hint, bool pause_icon) {
   // Measure, then centre the column vertically (mockup "Insights paused").
   const int w = b.size.w - 32, x = 16;
   const int icon_h = pause_icon ? 28 + 8 : 0;
-  int th = ui_height(title, TX_HEADLINE_W, w), bh = ui_height(body, TX_SUB, w);
-  int hh = hint ? 10 + ui_height(hint, TX_HINT, w) : 0;
+  if (s_msg.title != title || s_msg.w != w) {
+    s_msg.title = title;
+    s_msg.w = w;
+    s_msg.th = ui_height(title, TX_HEADLINE_W, w);
+    s_msg.bh = ui_height(body, TX_SUB, w);
+    s_msg.hh = hint ? 10 + ui_height(hint, TX_HINT, w) : 0;
+    // Wrapped lines balanced, each box kept centred.
+    s_msg.tw = ui_balanced_w(title, TX_HEADLINE_W, w);
+    s_msg.bw = ui_balanced_w(body, TX_SUB, w);
+  }
+  const int th = s_msg.th, bh = s_msg.bh, hh = s_msg.hh, tw = s_msg.tw, bw = s_msg.bw;
   int y = (b.size.h - (icon_h + th + 6 + bh + hh)) / 2;
   if (pause_icon) {
     ui_rect(ctx, GRect(b.size.w / 2 - 8, y + 4, 5, 20), JDV_C_MUTED);
     ui_rect(ctx, GRect(b.size.w / 2 + 3, y + 4, 5, 20), JDV_C_MUTED);
     y += icon_h;
   }
-  // Wrapped lines balanced, each box kept centred.
-  int tw = ui_balanced_w(title, TX_HEADLINE_W, w), bw = ui_balanced_w(body, TX_SUB, w);
   y += ui_para(ctx, title, TX_HEADLINE_W, x + (w - tw) / 2, y, tw, GTextAlignmentCenter,
                JDV_C_TEXT) + 6;
   y += ui_para(ctx, body, TX_SUB, x + (w - bw) / 2, y, bw, GTextAlignmentCenter, JDV_C_TEXT) + 10;
@@ -244,7 +257,10 @@ static void load(Window *w) {
   layer_set_update_proc(s_state, state_update);
   layer_add_child(root, s_state);
 
-  window_attach_recognizer(w, tap_recognizer_create(on_tap, NULL));  // the window owns it
+  // The window owns it while attached, but does not free it (F-19: 88 B were
+  // still allocated at every exit): unload() detaches and destroys it.
+  s_tap = tap_recognizer_create(on_tap, NULL);
+  window_attach_recognizer(w, s_tap);
   s_mode = MODE_NONE;
   apply_mode();
 }
@@ -252,6 +268,9 @@ static void load(Window *w) {
 static void appear(Window *w) { home_redraw(); }
 
 static void unload(Window *w) {
+  window_detach_recognizer(w, s_tap);
+  recognizer_destroy(s_tap);  // does nothing while a window owns it, hence detached first
+  s_tap = NULL;
   layer_destroy(s_state);
   layer_destroy(s_header);
   menu_layer_destroy(s_menu);
