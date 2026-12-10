@@ -486,6 +486,80 @@ check(/Last full archive<\/span><span class="val" id="last_full">\d+ Dec 2026/.t
 pm.emit('configmessage', { data: { type: 'nonsense' }, respond: function (r) { reply = r; } });
 check(reply && reply.error, 'unknown config message refused');
 
+// ------------------------------------------------------------ fixture 13: damaged input
+
+// Short or garbled messages are answered ERROR and store nothing; storage_full stays off (F-11).
+// Unknown commands and a DONE without a valid cursor are refused too (F-34).
+var pg = phone(0);
+eq(pg.send({ Cmd: 10, Seq: 1, Data: msgs[0].data.slice(0, 20) }).Status, 2, 'F-11: short META refused');
+eq(pg.send({ Cmd: 10, Seq: 2, Data: msgs[0].data }).Status, 0, 'F-11: a whole META is fine');
+var sesMsg = msgs.filter(function (m) { return m.cmd === 13; })[0];
+var minMsg = msgs.filter(function (m) { return m.cmd === 14; })[0];
+var keysBefore = Object.keys(pg.data).sort().join();
+eq(pg.send({ Cmd: 11, Seq: 3, Data: msgs[1].data.slice(0, 33) }).Status, 2, 'F-11: DAY not a whole number of records');
+eq(pg.send({ Cmd: 12, Seq: 4, Data: [1, 2, 3] }).Status, 2, 'F-11: BMP not a whole number of records');
+eq(pg.send({ Cmd: 13, Seq: 5, Data: sesMsg.data.slice(0, sesMsg.data.length - 5) }).Status, 2, 'F-11: truncated SES');
+eq(pg.send({ Cmd: 14, Seq: 6, Data: minMsg.data.slice(0, minMsg.data.length - 1) }).Status, 2, 'F-11: truncated MIN');
+var block35 = minMsg.data.slice(0, 4 + 42 * 6);
+block35[2] = 35;
+eq(pg.send({ Cmd: 14, Seq: 7, Data: block35 }).Status, 2, 'F-11: MIN block 35');
+var short34 = minMsg.data.slice(0, 4 + 42 * 6);
+short34[2] = 34;  // block 34 holds 12 minutes, not 42
+eq(pg.send({ Cmd: 14, Seq: 8, Data: short34 }).Status, 2, 'F-11: MIN block 34 with 42 minutes');
+eq(pg.send({ Cmd: 13, Seq: 9, Data: 'abc' }).Status, 2, 'F-11: Data that is not bytes');
+eq(Object.keys(pg.data).sort().join(), keysBefore, 'F-11: nothing stored from them');
+check(!JSON.parse(pg.data.meta).storage_full, 'F-11: storage_full stays off');
+eq(pg.send({ Cmd: 42, Seq: 10, Data: [] }).Status, 2, 'F-34: unknown command refused');
+var counts = [0, 0, 0, 0, 0, 0, 0, 0];
+eq(pg.send({ Cmd: 15, Seq: 11, Data: counts, Cursor: -3 }).Status, 2, 'F-34: DONE with a negative cursor');
+eq(pg.send({ Cmd: 15, Seq: 12, Data: counts, Cursor: 1.5 }).Status, 2, 'F-34: DONE with a fraction');
+eq(pg.send({ Cmd: 15, Seq: 13, Data: counts }).Status, 2, 'F-34: DONE without a cursor');
+eq(JSON.parse(pg.data.meta).sync_day, 0, 'F-34: no cursor stored');
+eq(pg.send({ Cmd: 15, Seq: 14, Data: counts, Cursor: 2532 }).Status, 0, 'F-34: a valid DONE');
+eq(JSON.parse(pg.data.meta).sync_day, 2532, 'F-34: its cursor stored');
+
+// Values of the wrong shape read back take their defaults (F-10), and settings are cleaned
+// before the page shows them (F-33). A damaged index asks the watch for everything again.
+var dmg = JSON.parse(JSON.stringify(p.data));
+dmg.idx = '{"a":1}';
+dmg.midx = '{"b":2}';
+dmg.meta = JSON.stringify({ schema: 1, sync_day: 'x', last_sync: 0, chars_stored: 5, storage_full: 'yes', watch: 7 });
+dmg.export = '[1,2]';
+dmg.settings = JSON.stringify({ values: { zone_low: '"><b>x', zone_high: 8000, trends_only: 'yes' }, pending: 1 });
+var pd = phone(0, dmg);
+['idx: damaged', 'midx: the stored value', 'meta.sync_day', 'meta.storage_full', 'meta.watch', 'export: the stored value']
+  .forEach(function (w) { check(pd.logs.some(function (l) { return l.indexOf(w) === 0; }), 'F-10: logged: ' + w); });
+var hd = page(pd);
+check(hd.indexOf('<b>x') < 0, 'F-33: stored settings are cleaned before the page shows them');
+check(/id="trends_only">/.test(hd), 'F-33: a flag that is not a boolean takes the default');
+var ad = sync(pd, msgs, 2532);
+eq(ad[0].Cursor, 0, 'F-10: a damaged idx asks for everything again');
+check(ad.every(function (a) { return a.Status === 0; }), 'F-10: every message acked OK');
+eq(JSON.parse(pd.data.idx).length, 100, 'F-10: idx rebuilt');
+eq(JSON.parse(pd.data.midx).length, 45, 'F-10: midx rebuilt');
+check(!JSON.parse(pd.data.meta).storage_full, 'F-10: storage_full stays off');
+
+// A record that makes building the export throw: the page still opens, without the files (F-12).
+var bad = JSON.parse(JSON.stringify(p.data));
+bad['s:' + dateOf(TODAY - 3)] = '[[1,"x",2]]';  // a start that is not a number: isoUtc throws
+var pb = phone(0, bad);
+var hb = page(pb);
+check(pb.logs.some(function (l) { return /could not be built/.test(l); }), 'F-12: logged');
+check(embedded(hb, 'csv_data') === null && embedded(hb, 'archive_data') === null, 'F-12: no export files');
+check(/id="trends_only"/.test(hb), 'F-12: the settings are there');
+check(/100 days stored/.test(hb), 'F-12: the days are counted');
+
+// A saved part the phone did not offer is not counted (F-35).
+var pn = phone(0, JSON.parse(JSON.stringify(p.data)));
+var exportBefore = pn.data.export;
+[{ index: 1, count: 1, from: 'x', to: null }, { index: '1', count: 1 }, { index: 2, count: 3 }].forEach(function (part) {
+  pn.emit('configmessage', { data: { type: 'saved', saved: { archive: part } }, respond: function () {} });
+});
+check(pn.logs.filter(function (l) { return /not valid; not counted/.test(l); }).length === 2, 'F-35: bad parts logged');
+var exportAfter = JSON.parse(pn.data.export);
+eq(exportAfter.done, exportBefore ? JSON.parse(exportBefore).done : 0, 'F-35: archive cursor unchanged');
+eq(exportAfter.next, exportBefore ? JSON.parse(exportBefore).next : null, 'F-35: next unchanged');
+
 // ------------------------------------------------------------ the plugin (D-86)
 
 function domError(name) { var e = new Error(name + ' (test)'); e.name = name; return e; }
@@ -561,6 +635,10 @@ async function pluginTests() {
   eq(r.code, 'NotAllowedError', 'plugin: a folder withdrawn is reported');
   check(gone.logs.some(function (l) { return /failed/.test(l); }), 'plugin: failure logged');
   eq((await pl.call({ type: 'what' })).code, 'BadRequest', 'plugin: unknown message refused');
+  // A damaged folder record counts as none (F-35).
+  var dmgPl = runPlugin({ export_folder: '{"id":5}' }, {});
+  eq(JSON.stringify(await dmgPl.call({ type: 'status' })), '{"folder":null}', 'plugin: a damaged folder record');
+  eq((await dmgPl.call({ type: 'export' })).code, 'NoFolder', 'plugin: ... cannot be exported to');
   fs.writeFileSync(path.join(__dirname, 'build', 'plugin-export.json'), dir.files['joie-de-vivre-export-20261210.json']);
   // The plugin's files start at the first day with data too.
   var dirE = fakeDir(), dataE = JSON.parse(JSON.stringify(de));

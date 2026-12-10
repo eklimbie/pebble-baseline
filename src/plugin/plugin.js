@@ -328,6 +328,9 @@ function errorOf(e) {
 Pebble.registerConfigHandler(function (message, respond) {
   var m = message || {};
   var folder = readJSON(FOLDER_KEY);
+  // As stored below; anything else counts as no folder chosen (F-35).
+  if (!folder || typeof folder !== 'object' || typeof folder.id !== 'string' || !folder.id) folder = null;
+  else folder.name = String(folder.name || '');
   if (m.type === 'status') {
     respond({ folder: folder ? folder.name : null });
   } else if (m.type === 'folder') {

@@ -201,18 +201,25 @@ Correct: `SETTINGS` checks the tuple type, length and every range before applyin
 - **Fix (a), no behaviour change:** check the shape of each value read back (array, object, number) and fall back to the default when it is wrong, with a log line.
 - **Fix (b), behaviour change:** set `storage_full` only when `setItem` itself threw (mark it in `put`); other errors answer `ERROR`, so the watch retries, then stops, and the cursor stays (§6). Which exception iOS throws when full is unknown: spike S16.
 - **Changes:** (a) none; (b) the phone's answer to a non-storage error. Your decision for (b).
+- **As applied (group 5), (a) only; (b) waits for spike S16:** every value read back at start-up is checked: `meta` field by field, `idx` and `midx` as lists of dates, `settings`, and `export` field by field. A wrong value takes its default, with a log line. A missing field is filled in silently (a stored `meta` from before a field existed used to give `NaN`). One addition: a damaged `idx` also sets the cursor to 0. The next sync then brings back every day the watch still has, instead of an index of only the newest days. A damaged `midx` is found again from `idx` by the code that already existed. Tested in fixture 13 (`test_pkjs.js`). On the old script the same damaged storage made every minute block fail and set `storage_full`.
 
 ### F-11 · Medium · On the phone, record lengths in `SES`, `MIN` and `META` are not checked
 - **Where:** `storeSessions` trusts `count` (`index.js:375-384`); `storeMinutes` trusts `block` and `minutes` (`index.js:386-396`); `META` reads 25 bytes without checking the length (`index.js:410-412`).
 - **Evidence:** a short or garbled message stores `NaN` or `undefined` values (reading past the array gives `undefined`), is acknowledged `OK`, and the watch's cursor moves on.
 - **Fix:** check that each record fits (`i + 3 + 10·count ≤ length`; `block ≤ 34`, `minutes ≤ 42`, `i + 4 + 6·minutes ≤ length`; `META` ≥ 25 B) and answer `ERROR` otherwise. Cases added to `test_pkjs.js`.
 - **Changes:** none for well-formed messages.
+- **As applied (group 5):** one check before anything is stored (`wellFormed`, `index.js`), so a refused message leaves nothing half-stored. Two checks are stricter than the fix above:
+  - a block must hold exactly its length (42 minutes, 12 in block 34), because the export puts the blocks together assuming that;
+  - a session block holds at most 50 sessions.
+  
+  DAY and BMP data must be whole records too (they were silently cut), and `Data` must be a byte array.
 
 ### F-12 · Medium · Building the settings page has no `try/catch`
 - **Where:** `index.js:473-475`: `Pebble.openURL(pageUrl(Date.now()))`.
 - **Evidence:** `pageUrl` reads every stored day to build the summary CSV and the archive (`index.js:297-330`). If anything in it throws (a corrupt record, a bug in `export.js`), `openURL` is never called: the settings gear does nothing, so neither the settings nor the export can be reached.
 - **Fix:** `try/catch`; on an error, log it and open the page without the export files, as `pageUrl` already does for a page that would be too big (`index.js:322-328`).
 - **Changes:** none unless building the page throws.
+- **As applied (group 5):** `plainPageUrl` builds the page with the settings and the day count, without the files. Its Export section then says "Nothing to export yet.", the page's sentence for no files. A sentence of its own would be a text change, so that is left to you. Tested with a session record whose start is not a number: the old script threw a RangeError in `showConfiguration`, so the gear did nothing.
 
 ### F-15 · Medium · A cursor from the phone beyond today shortens the retention of unsynced minutes
 - **Where:** the `META` ack's cursor is only clamped below (`sync.c:250`); `jdv_sync_begin` clamps it to today (`sync_pack.c:55`), and `DONE` then saves `synced_day` = yesterday (`sync_pack.c:202-205`, `sync.c:259`). Minutes before `synced_day` are pruned after 14 days instead of 45 (`store.c:291-295`).
@@ -236,6 +243,7 @@ Correct: `SETTINGS` checks the tuple type, length and every range before applyin
 - **Where:** a command that is none of `DAY`/`BMP`/`SES`/`MIN`/`DONE` falls through to `ACK OK` (`index.js:427-447`); `meta.sync_day = p.Cursor` takes any value (`index.js:436`).
 - **Fix:** `ERROR` for unknown commands; store the cursor only if it is a whole number ≥ 0.
 - **Changes:** none (the watch and the phone script ship in the same pbw).
+- **As applied (group 5):** a `DONE` without a valid cursor is also answered `ERROR`, not `OK`. Then neither side records a finished sync: the watch keeps its cursor too and retries.
 
 ### F-35 · Low · Export bookkeeping trusts the page's fields
 - **Where:** `noteSaved` checks `index` but not `from`, `to`, `next` or `count` (`index.js:250-282`); the plugin's stored folder record is used without a type check (`src/plugin/main.js:72`).

@@ -73,10 +73,50 @@ function readJSON(key, fallback) {
   }
 }
 
-var meta = readJSON('meta', null) || {
-  schema: 1, sync_day: 0, last_sync: 0, chars_stored: 0, storage_full: false, watch: null,
-};
-var idx = readJSON('idx', []);
+// Values read back are checked (F-10): a value of the wrong shape would
+// otherwise throw later, in a sync, where any error is taken for a full
+// storage. A wrong value takes the default, with a log line.
+function isWhole(v) { return typeof v === 'number' && v >= 0 && Math.floor(v) === v; }
+function isObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+function isDate(v) { return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v); }
+function isDateList(v) { return Array.isArray(v) && v.every(isDate); }
+
+function isStored(key) {
+  try { return localStorage.getItem(key) !== null; } catch (e) { return false; }
+}
+
+// A stored value that passes ok(), else null (logged if one was stored).
+function readChecked(key, ok) {
+  var v = readJSON(key, null);
+  if (v !== null && ok(v)) return v;
+  if (isStored(key)) console.log(key + ': the stored value is not valid; using the default');
+  return null;
+}
+
+// A field of a stored object: kept if it passes ok(), else set to def
+// (logged unless it was missing).
+function checkField(key, obj, field, def, ok) {
+  if (ok(obj[field])) return;
+  if (obj[field] !== undefined) console.log(key + '.' + field + ': not valid; set to ' + JSON.stringify(def));
+  obj[field] = def;
+}
+
+var meta = readChecked('meta', isObject) || {};
+checkField('meta', meta, 'schema', 1, isWhole);
+checkField('meta', meta, 'sync_day', 0, isWhole);
+checkField('meta', meta, 'last_sync', 0, isWhole);
+checkField('meta', meta, 'chars_stored', 0, function (v) { return typeof v === 'number' && isFinite(v); });
+checkField('meta', meta, 'storage_full', false, function (v) { return typeof v === 'boolean'; });
+checkField('meta', meta, 'watch', null, function (v) { return v === null || isObject(v); });
+
+// The days with a summary. A damaged list starts again empty, and the cursor
+// goes to 0, so the next sync brings back every day the watch still has.
+var storedIdx = readChecked('idx', Array.isArray);
+var idx = storedIdx ? storedIdx.filter(isDate) : [];
+if (isStored('idx') && (!storedIdx || idx.length !== storedIdx.length)) {
+  console.log('idx: damaged; the next sync sends everything again');
+  meta.sync_day = 0;
+}
 var session = null;  // what this sync has received so far
 
 // setItem() only (Android keeps property assignments only when JS stops).
@@ -147,7 +187,11 @@ function cleanSettings(v, base) {
 }
 
 // values: what the page shows; pending: saved on the page, not yet on the watch.
-var settings = readJSON('settings', null) || { values: cleanSettings({}, DEFAULTS), pending: false };
+// The stored values go through cleanSettings, since the page puts them into
+// its HTML (F-33).
+var settings = readChecked('settings', function (v) { return isObject(v) && isObject(v.values); }) ||
+               { values: {}, pending: false };
+settings = { values: cleanSettings(settings.values, DEFAULTS), pending: settings.pending === true };
 
 // Saves a phone-only value (not part of a sync), tracking its size.
 function store(key, value) {
@@ -204,10 +248,19 @@ var PER_DAY = 12600;       // a day of minutes in the URL: 11,520 base64 charact
 
 // next: the first day of minutes the next part starts with (null: a new archive); done: parts
 // saved of the archive in progress; months: when each month's last day of minutes was saved.
-var exportState = readJSON('export', null) || { next: null, done: 0, last_full: 0, last_csv: 0, months: {} };
+var exportState = readChecked('export', isObject) || {};
+checkField('export', exportState, 'next', null, function (v) { return v === null || isDate(v); });
+checkField('export', exportState, 'done', 0, isWhole);
+checkField('export', exportState, 'last_full', 0, isWhole);
+checkField('export', exportState, 'last_csv', 0, isWhole);
+checkField('export', exportState, 'months', {}, isObject);
+for (var mk in exportState.months) {
+  if (!/^\d{4}-\d{2}$/.test(mk) || !isWhole(exportState.months[mk])) delete exportState.months[mk];
+}
 
-// The days that have minute blocks (sorted), kept next to idx.
-var midx = readJSON('midx', null);
+// The days that have minute blocks (sorted), kept next to idx; null: found
+// again from idx (also when the stored list is damaged).
+var midx = readChecked('midx', isDateList);
 
 function minuteDates() {
   if (!midx) {  // stored before midx existed: find them once
@@ -245,6 +298,13 @@ function watchInfo() {
   return { platform: 'emery', model: null, firmware: null };
 }
 
+// An archive part as pageUrl gives it to the page: { index, count, from, to, next }.
+function partOk(p) {
+  var dateOrNone = function (v) { return v === null || v === undefined || isDate(v); };
+  return isObject(p) && isWhole(p.index) && p.index >= 1 && isWhole(p.count) && p.count >= p.index &&
+         dateOrNone(p.from) && dateOrNone(p.to) && dateOrNone(p.next);
+}
+
 // A saved export: the summary's time; for an archive part, the cursor moves on (D-82); a
 // complete archive saved by the plugin (D-86) completes the archive and every month.
 function noteSaved(saved, now) {
@@ -259,6 +319,10 @@ function noteSaved(saved, now) {
     console.log('export: complete archive saved in a folder');
   }
   var p = saved.full === true ? null : saved.archive;
+  if (p && !partOk(p)) {  // the page echoes the part it was given; anything else is ignored (F-35)
+    console.log('export: the page reported a part that is not valid; not counted');
+    p = null;
+  }
   if (p && typeof p === 'object' && p.index === (x.done || 0) + 1) {
     var all = minuteDates();
     for (var i = 0; i < all.length; i++) {
@@ -329,6 +393,17 @@ function pageUrl(now) {
   return url;
 }
 
+// The page without the export files, for when building them failed (F-12):
+// the settings stay reachable.
+function plainPageUrl(now) {
+  var dates = [];
+  try { dates = dataDates(); } catch (e) { /* the page then counts no days */ }
+  var st = pageState(now, dates);
+  st.csv = null;
+  st.archive = null;
+  return settingsPage.url(st);
+}
+
 // e.response is the URI-encoded JSON (some versions of the app decode it first).
 function parseResponse(r) {
   if (!r) return null;
@@ -395,6 +470,32 @@ function storeMinutes(a) {
   return n;
 }
 
+// Whether every record fits the message's data, as sync_pack.h lays them out
+// (F-11). A short or garbled message is answered ERROR and nothing of it is
+// stored: the watch sends it again, then stops, and the cursor stays (§6).
+function wellFormed(cmd, a) {
+  if (!Array.isArray(a)) return false;
+  var i = 0;
+  if (cmd === CMD.META) return a.length >= 25;
+  if (cmd === CMD.DAY) return a.length % 32 === 0;
+  if (cmd === CMD.BMP) return a.length % 362 === 0;
+  if (cmd === CMD.SES) {  // u16 day, u8 count (at most 50), count x 10 B
+    while (i < a.length) {
+      if (i + 3 > a.length || a[i + 2] > 50) return false;
+      i += 3 + a[i + 2] * 10;
+    }
+    return i === a.length;
+  }
+  if (cmd === CMD.MIN) {  // u16 day, u8 block (0-34), u8 minutes (42; 12 in block 34), minutes x 6 B
+    while (i < a.length) {
+      if (i + 4 > a.length || a[i + 2] > 34 || a[i + 3] !== (a[i + 2] === 34 ? 12 : 42)) return false;
+      i += 4 + a[i + 3] * 6;
+    }
+    return i === a.length;
+  }
+  return true;  // DONE: counts only
+}
+
 function ack(seq, status, cursor, then) {
   var msg = { Cmd: CMD.ACK, Seq: seq, Status: status };
   if (cursor !== undefined) msg.Cursor = cursor;
@@ -405,6 +506,11 @@ function ack(seq, status, cursor, then) {
 
 function onMessage(p) {
   var cmd = p.Cmd, seq = p.Seq, data = p.Data || [];
+  if (!wellFormed(cmd, data)) {
+    console.log('sync: message ' + seq + ' (command ' + cmd + ', ' + data.length + ' B) is not well formed');
+    ack(seq, ACK_ERROR);
+    return;
+  }
   if (cmd === CMD.META) {
     session = null;
     meta.watch = { protocol: data[0], algo: data[1], schema: data[2], source: data[3],
@@ -433,6 +539,11 @@ function onMessage(p) {
       if (meta.storage_full) { ack(seq, ACK_FULL); return; }
       session.blocks += storeMinutes(data);
     } else if (cmd === CMD.DONE) {
+      if (!isWhole(p.Cursor) || p.Cursor > 65535) {  // a day index (F-34)
+        console.log('sync: DONE without a valid cursor (' + p.Cursor + ')');
+        ack(seq, ACK_ERROR);
+        return;
+      }
       meta.sync_day = p.Cursor;
       meta.last_sync = Date.now();
       saveMeta();
@@ -441,6 +552,10 @@ function onMessage(p) {
                   session.blocks + ' minute blocks; ' + meta.chars_stored + ' characters stored');
       session = null;
       ack(seq, ACK_OK);
+      return;
+    } else {
+      console.log('sync: unknown command ' + cmd);  // F-34
+      ack(seq, ACK_ERROR);
       return;
     }
     saveMeta();
@@ -471,7 +586,14 @@ Pebble.addEventListener('ready', function () {
 Pebble.addEventListener('appmessage', function (e) { onMessage(e.payload); });
 
 Pebble.addEventListener('showConfiguration', function () {
-  Pebble.openURL(pageUrl(Date.now()));
+  var now = Date.now(), url;
+  try {
+    url = pageUrl(now);
+  } catch (e) {
+    console.log('settings page: the export files could not be built (' + e + '); opened without them');
+    url = plainPageUrl(now);
+  }
+  Pebble.openURL(url);
 });
 
 // The settings page, while open (Pebble app 2.0+): it reports a save to a folder right away,
