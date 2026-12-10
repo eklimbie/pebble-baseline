@@ -390,8 +390,10 @@ function dataSection(st) {
 
 function exportSection(st) {
   if (!st.csv) {
-    return section('Export', '<div class="pad"><p class="sm">' + (st.too_big
-      ? 'Your data has grown too big to export from this page.' : 'Nothing to export yet.') + '</p></div>');
+    return section('Export', '<div class="pad"><p class="sm">' + (st.export_failed
+      ? 'The export could not be prepared. Your data is still on this phone.'
+      : st.too_big ? 'Your data has grown too big to export from this page.' : 'Nothing to export yet.') +
+      '</p></div>');
   }
   var json = '';
   if (st.archive) {
@@ -426,6 +428,7 @@ function aboutSection() {
 
 // st: { values (the settings), pending, watch_seen, demo, days, first, last, chars, full,
 //       last_sync (ms), now (ms), csv: { name, text }, archive: { name, text, part }, too_big,
+//       export_failed (building the files threw, F-12),
 //       export: { last_full, last_csv } }
 function html(st) {
   var v = st.values;

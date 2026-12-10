@@ -574,6 +574,9 @@ check(pb.logs.some(function (l) { return /could not be built/.test(l); }), 'F-12
 check(embedded(hb, 'csv_data') === null && embedded(hb, 'archive_data') === null, 'F-12: no export files');
 check(/id="trends_only"/.test(hb), 'F-12: the settings are there');
 check(/100 days stored/.test(hb), 'F-12: the days are counted');
+check(/The export could not be prepared\. Your data is still on this phone\./.test(hb), 'F-12: the page says the export failed');
+check(!/Nothing to export yet/.test(hb), 'F-12: not "nothing to export"');
+fs.writeFileSync(path.join(__dirname, 'build', 'page-export-failed.html'), hb);  // for a look in a browser
 
 // A saved part the phone did not offer is not counted (F-35).
 var pn = phone(0, JSON.parse(JSON.stringify(p.data)));

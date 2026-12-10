@@ -226,7 +226,7 @@ Correct: `SETTINGS` checks the tuple type, length and every range before applyin
 - **Evidence:** `pageUrl` reads every stored day to build the summary CSV and the archive (`index.js:297-330`). If anything in it throws (a corrupt record, a bug in `export.js`), `openURL` is never called: the settings gear does nothing, so neither the settings nor the export can be reached.
 - **Fix:** `try/catch`; on an error, log it and open the page without the export files, as `pageUrl` already does for a page that would be too big (`index.js:322-328`).
 - **Changes:** none unless building the page throws.
-- **As applied (group 5):** `plainPageUrl` builds the page with the settings and the day count, without the files. Its Export section then says "Nothing to export yet.", the page's sentence for no files. A sentence of its own would be a text change, so that is left to you. Tested with a session record whose start is not a number: the old script threw a RangeError in `showConfiguration`, so the gear did nothing.
+- **As applied (group 5):** `plainPageUrl` builds the page with the settings and the day count, without the files. Its Export section then says "Nothing to export yet.", the page's sentence for no files. A sentence of its own would be a text change, so that was left to you. *Your decision in Phase 3: a sentence of its own, "The export could not be prepared. Your data is still on this phone." (`export_failed` in the page state; tested in `test_pkjs.js`).* Tested with a session record whose start is not a number: the old script threw a RangeError in `showConfiguration`, so the gear did nothing.
 
 ### F-15 · Medium · A cursor from the phone beyond today shortens the retention of unsynced minutes
 - **Where:** the `META` ack's cursor is only clamped below (`sync.c:250`); `jdv_sync_begin` clamps it to today (`sync_pack.c:55`), and `DONE` then saves `synced_day` = yesterday (`sync_pack.c:202-205`, `sync.c:259`). Minutes before `synced_day` are pruned after 14 days instead of 45 (`store.c:291-295`).
@@ -690,16 +690,16 @@ The checks and log lines of the fixes cost about 2.0 KB; the F-02 switch takes 0
 | No health values in the app log unless `JDV_LOG_HEALTH` is 1 | App log | F-02, default off |
 | Messages split at 50 store lookups instead of 56; the records and their bytes are unchanged | Sync (§6) | Batch (F-20) |
 | Only after a failure: the phone answers `ERROR` to malformed messages, a `DONE` without a valid cursor and unknown commands; the sync cursor waits at a day whose writes failed; a phone cursor after today sends everything | Sync (§6) | Batch (F-01, F-11, F-15, F-34) |
-| Only when the page's files cannot be built: the page opens with "Nothing to export yet." instead of not at all | Settings page | Batch (F-12); the wording is open, below |
+| Only when the page's files cannot be built: the page opens, saying "The export could not be prepared. Your data is still on this phone.", instead of not at all | Settings page | Batch (F-12); the sentence after Phase 3, below |
 
 Nothing else changed: the persist keys, the minute, session, bitmap and settings records, the store state, the phone's keys (apart from the added `app_patch`) and the CSV's other columns are as they were. The full sync the phone tests replay (162 messages, from `test_sync.c`) is byte for byte the baseline's, except `META` (27 B instead of 25).
 
-### Waiting for you
+### Waiting for you (all answered after the report)
 
-1. **F-12 wording.** When the page's files cannot be built, the page opens without them, and its Export section says "Nothing to export yet.", the sentence it uses when there is no data. That is true from your side, but it hides that something failed. Keep it, or give it a sentence of its own, such as "The export could not be prepared. Your data is still on this phone."?
-2. **F-10 (b)** waits for spike S16.
-3. **F-08 (DST) and the gap log** stay in plan step 5, before 28 March 2027.
-4. **Your own build for S5 and the wear check** (plan step 1) needs `JDV_LOG_HEALTH` set to 1 in `model.h` (D-103). The committed default is 0.
+1. **F-12 wording.** *Decided after Phase 3:* the page says "The export could not be prepared. Your data is still on this phone." instead of "Nothing to export yet.", which hid that something failed. Done in the commit after the report.
+2. **F-10 (b)** waits for spike S16 (you agreed).
+3. **F-08 (DST) and the gap log** stay in plan step 5, before 28 March 2027 (you agreed).
+4. **Your own build for S5 and the wear check** (plan step 1) needs `JDV_LOG_HEALTH` set to 1 in `model.h` (D-103). The committed default is 0 (you noted it).
 
 ### Where Phase 2 differs from the proposals above
 

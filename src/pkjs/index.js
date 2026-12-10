@@ -404,13 +404,14 @@ function pageUrl(now) {
 }
 
 // The page without the export files, for when building them failed (F-12):
-// the settings stay reachable.
+// the settings stay reachable, and the Export section says it failed.
 function plainPageUrl(now) {
   var dates = [];
   try { dates = dataDates(); } catch (e) { /* the page then counts no days */ }
   var st = pageState(now, dates);
   st.csv = null;
   st.archive = null;
+  st.export_failed = true;
   return settingsPage.url(st);
 }
 
