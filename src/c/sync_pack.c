@@ -56,6 +56,7 @@ void jdv_sync_begin(JdvSyncIter *it, uint16_t from, uint16_t today, uint32_t tod
   it->today = today;
   it->today_start = today_start;
   it->day = -1;
+  it->hold = JDV_NO_DAY;
 }
 
 // First and last day of a kind to send; false if there is none.
@@ -200,6 +201,8 @@ void jdv_sync_skip_minutes(JdvSyncIter *it) {
 }
 
 uint16_t jdv_sync_cursor(const JdvSyncIter *it) {
-  if (it->minutes_skipped) return it->from;
-  return it->today > 0 ? (uint16_t)(it->today - 1) : 0;
+  uint16_t c = it->today > 0 ? (uint16_t)(it->today - 1) : 0;
+  if (it->minutes_skipped) c = it->from;
+  if (it->hold < c) c = it->hold;
+  return c;
 }

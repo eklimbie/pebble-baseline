@@ -102,6 +102,7 @@ typedef struct {
   JdvSession day_ses[JDV_SES_PER_BLOCK * JDV_SES_BLOCKS];
   time_t newest;
   int src_days, min_writes;
+  int failed0;          // store_failed_writes() when the build started
   int backfill;         // days an empty store reads from the source
   bool clearing;        // deleting another source's data first
   bool finished;        // built and the state saved: only timelines are left
@@ -122,6 +123,15 @@ static void finish(void);
 // Prototype: assumes 24-hour days (off by an hour across a DST change).
 static time_t day_start_of(const Builder *b, uint16_t di) {
   return b->today_start - (time_t)(g_model->today - di) * JDV_DAY_SECONDS;
+}
+
+// A write of day di's data failed (F-01). finish() moves the ingest cursor
+// back to the start of the first such day, so the next build reads it from
+// the source again; and the state's hashes (today's) no longer describe
+// what is stored, so the next build compares with the store instead.
+static void write_failed(Builder *b, uint16_t di) {
+  if (g_model->redo_day == JDV_NO_DAY || di < g_model->redo_day) g_model->redo_day = di;
+  if (b->st.hash_day == di) b->st.hash_day = JDV_NO_DAY;
 }
 
 static int slot_of(uint16_t di) {
@@ -303,6 +313,7 @@ static void build_day(Builder *b) {
   b->ring_ok |= (uint8_t)(1u << (di % 8));
 
   // This day's writes, in the order the next build reads them.
+  int failed = store_failed_writes();
   if (min_skip != ~(uint64_t)0) b->min_writes += store_put_minutes(&b->st, di, b->cur, present, min_skip);
   if (from_src) {
     int ses_bytes = n_day_ses * (int)sizeof(JdvSession);
@@ -332,6 +343,7 @@ static void build_day(Builder *b) {
   } else if (keep_bmp) {
     store_put_bitmaps(&b->st, di, bmp);
   }
+  if (store_failed_writes() != failed) write_failed(b, di);
 
   // SRI over this day and the 7 before it.
   const JdvDayBitmaps *win[8];
@@ -517,8 +529,14 @@ static void finish(void) {
   for (int i = 0; i < m->n_days; i++) jdv_apply_zone(m->days, m->n_days, i, &cfg);
   // The group start_derive() read (today's, mostly) is compared in memory:
   // read again here, it would be out of write order (D-100).
+  int failed = store_failed_writes();
   store_put_days(&b->st, &m->days[b->first_derived], m->n_days - b->first_derived, &b->grp);
+  if (store_failed_writes() != failed) write_failed(b, b->plan.derive_from);
   if ((uint32_t)b->newest > b->st.min_end) b->st.min_end = (uint32_t)b->newest;
+  // Back to the first day not fully stored: the next build re-reads it.
+  if (m->redo_day != JDV_NO_DAY && (uint32_t)day_start_of(b, m->redo_day) < b->st.min_end) {
+    b->st.min_end = (uint32_t)day_start_of(b, m->redo_day);
+  }
   uint32_t f1 = prof_ms();
   int pruned = store_prune(&b->st, m->today, 30);
   uint32_t f2 = prof_ms();
@@ -526,6 +544,12 @@ static void finish(void) {
   b->finished = true;
   uint32_t f3 = prof_ms();
   b->src->end();
+  if (store_failed_writes() != b->failed0) {
+    // Day -1: only the state failed; the next build starts from the old one.
+    APP_LOG(APP_LOG_LEVEL_ERROR, "store: %d writes failed (last %d); next build reads from day %d",
+            store_failed_writes() - b->failed0, store_last_error(),
+            m->redo_day == JDV_NO_DAY ? -1 : (int)m->redo_day);
+  }
 
   time_t t1;
   uint16_t ms1;
@@ -613,6 +637,7 @@ void model_build(void (*progress)(void), void (*done)(void)) {
   done = built;
   JdvModel *m = g_model;
   memset(m, 0, sizeof(*m));
+  m->redo_day = JDV_NO_DAY;
 
   time_t now = time(NULL);
   struct tm *lt = localtime(&now);
@@ -648,6 +673,7 @@ void model_build(void (*progress)(void), void (*done)(void)) {
     return;
   }
   time_ms(&b->t0, &b->ms0);
+  b->failed0 = store_failed_writes();
   b->src = src;
   b->today_start = today_start;
   b->utc_offset_q = off_q;

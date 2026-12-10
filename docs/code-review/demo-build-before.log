@@ -1,0 +1,21 @@
+# Demo data (100 days), fresh build from an empty store, code at 26c8f08, 10 Dec 2026 17:53 (today's line is partial)
+12-03 fl 0f steps 8992 worn 1428 | sleep -6..429 435 min | rhr 56/142 | still 1
+12-03 wear: 265 min with HR, 32 min no movement, longest 1 min
+12-04 fl 0f steps 6355 worn 1428 | sleep -77..390 467 min | rhr 57/153 | still 1
+12-04 wear: 227 min with HR, 27 min no movement, longest 1 min
+12-05 fl 0f steps 9110 worn 1440 | sleep 79..472 393 min | rhr 53/143 | still 0
+12-05 wear: 247 min with HR, 16 min no movement, longest 1 min
+12-06 fl 0f steps 6596 worn 1440 | sleep -2..476 459 min | rhr 53/159 | still 0
+12-06 wear: 279 min with HR, 32 min no movement, longest 2 min
+12-07 fl 0f steps 8139 worn 1348 | sleep -72..386 458 min | rhr 51/152 | still 1
+12-07 wear: 228 min with HR, 33 min no movement, longest 2 min
+12-08 fl 0f steps 9703 worn 1428 | sleep -49..415 464 min | rhr 55/154 | still 1
+12-08 wear: 257 min with HR, 47 min no movement, longest 2 min
+12-09 fl 0f steps 10014 worn 1428 | sleep -75..400 475 min | rhr 54/152 | still 0
+12-09 wear: 231 min with HR, 40 min no movement, longest 2 min
+12-10 fl 2e steps 3222 worn 648 | sleep -1..408 391 min | rhr 52/141 | still 0
+12-10 wear: 165 min with HR, 23 min no movement, longest 2 min
+built 100 days (source 0)
+steps 8416 ok 1, 5/7 in zone 8500-9500, trend 1
+sleep 444 min (bed 449) ok 1, sri 84 band 3, spread 35, trend 1
+rhr 53 ok 1, range 51-56 ok 1, trend 1; still x10 6 ok 1 trend 2

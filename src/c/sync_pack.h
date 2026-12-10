@@ -65,9 +65,14 @@ typedef struct {
   int day, block;       // position inside the current command
   bool minutes_skipped; // the phone's storage is full
   uint16_t sent[4];     // day records, bitmaps, session days, minute blocks
+  // The cursor stays at or before this day (JDV_NO_DAY = no limit): the
+  // first day the build could not store all of. Its minutes and the later
+  // ones are not sent until the next build has stored them (F-01).
+  uint16_t hold;
 } JdvSyncIter;
 
 // Starts after the phone's cursor: every day >= from (from = 0: everything).
+// Sets hold to JDV_NO_DAY.
 void jdv_sync_begin(JdvSyncIter *it, uint16_t from, uint16_t today, uint32_t today_start);
 
 // Packs the next message into buf (at most cap bytes, cap >= 512) and returns
@@ -85,5 +90,5 @@ void jdv_sync_skip_minutes(JdvSyncIter *it);
 
 // The cursor the phone stores when DONE arrives: days before it never change
 // again (yesterday and today are always sent again, D-10). Unchanged when
-// minutes were skipped.
+// minutes were skipped; never after hold.
 uint16_t jdv_sync_cursor(const JdvSyncIter *it);

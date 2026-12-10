@@ -251,6 +251,7 @@ static void on_ack(int seq, int status, int cursor) {
     // A new phone, or one that lost its data, keeps the minutes longer (§5).
     if (cursor < s.st.synced_day) s.st.synced_day = (uint16_t)cursor;
     jdv_sync_begin(&s.it, (uint16_t)cursor, s.it.today, s.it.today_start);
+    s.it.hold = g_model->redo_day;  // F-01
     APP_LOG(APP_LOG_LEVEL_INFO, "sync: the phone has days before %d", cursor);
     pack_next();
     return;

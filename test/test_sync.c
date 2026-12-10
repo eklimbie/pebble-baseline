@@ -327,6 +327,23 @@ static void test_skip_minutes(void) {
   CHECK_EQ(mins, 0);
 }
 
+// A day the build could not store (F-01): the cursor stays at or before it,
+// so the next sync sends it and every day after it.
+static void test_hold(void) {
+  JdvSyncIter it;
+  jdv_sync_begin(&it, TODAY - 1, TODAY, T0);
+  CHECK_EQ(it.hold, JDV_NO_DAY);
+  CHECK_EQ(jdv_sync_cursor(&it), TODAY - 1);
+  it.hold = TODAY - 5;  // before the phone's cursor too
+  CHECK_EQ(jdv_sync_cursor(&it), TODAY - 5);
+  it.hold = TODAY;      // today is sent again anyway
+  CHECK_EQ(jdv_sync_cursor(&it), TODAY - 1);
+  jdv_sync_skip_minutes(&it);
+  CHECK_EQ(jdv_sync_cursor(&it), TODAY - 1);
+  it.hold = TODAY - 3;
+  CHECK_EQ(jdv_sync_cursor(&it), TODAY - 3);
+}
+
 // Ten days without minutes inside the stored range: the lookup budget runs
 // out and the caller is asked to call again; nothing is lost.
 static void test_gap(void) {
@@ -363,6 +380,7 @@ int main(int argc, char **argv) {
   test_full(600);
   test_incremental();
   test_skip_minutes();
+  test_hold();
   test_gap();
   if (argc > 1) {
     s_dump = fopen(argv[1], "w");

@@ -27,6 +27,7 @@ static int failures, checks;
 
 static struct { uint32_t key; int size; uint8_t data[256]; bool used; } s_kv[FAKE_MAX];
 static int s_writes, s_deletes, s_absent, s_reads;
+static int s_fail_after = -1;  // writes the fake still takes before every write fails; -1 = never
 
 static int find(uint32_t key) {
   for (int i = 0; i < FAKE_MAX; i++) if (s_kv[i].used && s_kv[i].key == key) return i;
@@ -44,6 +45,8 @@ int jdv_persist_read(uint32_t key, void *buf, int size) {
 
 int jdv_persist_write(uint32_t key, const void *buf, int size) {
   if (size > 256) return -1;
+  if (s_fail_after == 0) return -6;  // E_OUT_OF_STORAGE (pebble.h:3324)
+  if (s_fail_after > 0) s_fail_after--;
   int i = find(key);
   if (i < 0) for (i = 0; i < FAKE_MAX && s_kv[i].used; i++) {}
   if (i >= FAKE_MAX) return -1;
@@ -69,6 +72,7 @@ static int count_kind(uint8_t kind) {
 static void wipe(void) {
   memset(s_kv, 0, sizeof(s_kv));
   s_writes = s_deletes = s_absent = 0;
+  s_fail_after = -1;
 }
 
 // ------------------------------------------------------------ tests
@@ -510,6 +514,64 @@ static void test_no_absent_lookups(void) {
   }
 }
 
+// Fixture 11 (F-01): the store fails after N writes. Each failed write is
+// counted with its result and not counted as written. The build then moves
+// the ingest cursor back to that day's start (model.c, finish()); from there
+// the next plan reads the day from the source again and writes every block.
+static void test_failed_writes(void) {
+  wipe();
+  JdvStoreState st;
+  store_state_init(&st, 0);
+  for (int i = 0; i < JDV_MIN_PER_DAY; i++) mins[i] = (JdvMinute){ .steps = 1 };
+  int failed = store_failed_writes();
+  s_fail_after = 10;  // blocks 0-9 are stored, 10-34 fail
+  CHECK_EQ(store_put_minutes(&st, 100, mins, 0, 0), 10);
+  CHECK_EQ(store_failed_writes() - failed, 25);
+  CHECK_EQ(store_last_error(), -6);
+  CHECK_EQ(count_kind(JDV_KIND_MIN), 10);
+
+  // Changed blocks: the stored ones keep their old minutes.
+  uint64_t present = ((uint64_t)1 << 10) - 1;
+  for (int i = 0; i < JDV_MIN_PER_DAY; i++) mins[i].steps = 2;
+  failed = store_failed_writes();
+  CHECK_EQ(store_put_minutes(&st, 100, mins, present, 0), 0);  // s_fail_after is 0 now
+  CHECK_EQ(store_failed_writes() - failed, 35);
+  st.min_end = D100 + JDV_DAY_SECONDS;
+  CHECK_EQ(store_get_minutes(&st, 100, D100, back), present);
+  CHECK_EQ(back[0].steps, 1);
+
+  // Every other kind counts its failures too.
+  failed = store_failed_writes();
+  JdvSession s = { .type = 1, .start = 1, .end = 2 };
+  store_put_sessions(&st, 100, &s, 1);  // 1 write
+  JdvDayBitmaps b;
+  memset(&b, 1, sizeof(b));
+  store_put_bitmaps(&st, 100, &b);  // 2
+  store_write_bitmaps(&st, 100, &b, JDV_BMP_SLEEP | JDV_BMP_WORN);  // 2
+  JdvDay day = mkday(100, 1);
+  store_put_days(&st, &day, 1, NULL);  // 1
+  store_put_state(&st);                // 1
+  CHECK_EQ(store_failed_writes() - failed, 7);
+  CHECK_EQ(count_kind(JDV_KIND_SES) + count_kind(JDV_KIND_BMP) + count_kind(JDV_KIND_DAY) +
+               count_kind(JDV_KIND_STATE), 0);
+
+  // The next build, two days later. finish() moved the cursor back to day
+  // 100's start: the plan reads day 100 again (and the hour before it), and
+  // no stored block of day 100 is looked up, so all of them are written.
+  s_fail_after = -1;
+  st.min_end = D100;
+  JdvBuildPlan p;
+  jdv_build_plan(&st, 102, D100 + 2 * JDV_DAY_SECONDS, 100, 100, &p);
+  CHECK_EQ(p.src_from, 99);
+  s_reads = 0;
+  CHECK_EQ(store_get_minutes(&st, 100, D100, back), 0);
+  CHECK_EQ(s_reads, 0);
+  failed = store_failed_writes();
+  CHECK_EQ(store_put_minutes(&st, 100, mins, 0, 0), 35);
+  CHECK_EQ(store_failed_writes(), failed);
+  CHECK_EQ(count_kind(JDV_KIND_MIN), 35);
+}
+
 static void test_plan(void) {
   JdvStoreState st;
   store_state_init(&st, 0);
@@ -562,6 +624,7 @@ int main(void) {
   test_minute_block();
   test_clear();
   test_no_absent_lookups();
+  test_failed_writes();
   test_plan();
   printf("store: %d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

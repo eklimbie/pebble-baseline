@@ -49,6 +49,10 @@ typedef struct {
   bool ready;      // build finished
   int progress;    // days derived so far, while !ready
   int total;       // days to derive in this build
+  // The first day this build could not store all of (a persist write
+  // failed), JDV_NO_DAY = none. The next build reads it again from the
+  // source, and sync keeps the phone's cursor there (F-01).
+  uint16_t redo_day;
 } JdvModel;
 
 extern JdvSettings g_settings;

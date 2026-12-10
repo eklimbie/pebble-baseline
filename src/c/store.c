@@ -19,13 +19,28 @@ static bool may_have(const JdvStoreState *st, uint8_t kind, int day) {
   return st->oldest[kind] != JDV_NO_DAY && day >= st->oldest[kind] && day <= st->newest[kind];
 }
 
+static int s_failed, s_last_error;  // see store_failed_writes()
+
+int store_failed_writes(void) { return s_failed; }
+int store_last_error(void) { return s_last_error; }
+
+// Every write goes through here. True if persist took all the bytes; else
+// the failure is counted, so the build can tell (F-01).
+static bool write_value(uint32_t key, const void *buf, int size) {
+  int n = jdv_persist_write(key, buf, size);
+  if (n == size) return true;
+  s_failed++;
+  s_last_error = n;
+  return false;
+}
+
 // Writes buf unless the stored value already holds exactly these bytes.
+// Returns 1 if it wrote the value, 0 if it was unchanged or the write failed.
 static int put_if_changed(uint32_t key, const void *buf, int size) {
   if (jdv_persist_read(key, s_tmp, (int)sizeof(s_tmp)) == size && memcmp(s_tmp, buf, (size_t)size) == 0) {
     return 0;
   }
-  jdv_persist_write(key, buf, size);
-  return 1;
+  return write_value(key, buf, size) ? 1 : 0;
 }
 
 // ------------------------------------------------------------ minutes
@@ -56,8 +71,7 @@ int store_put_minutes(JdvStoreState *st, uint16_t day, const JdvMinute *mins, ui
     int bytes = n * (int)sizeof(JdvMinute);
     if (was) {
       changes += put_if_changed(key, m, bytes);
-    } else {
-      jdv_persist_write(key, m, bytes);
+    } else if (write_value(key, m, bytes)) {
       changes++;
     }
   }
@@ -98,11 +112,11 @@ int store_put_sessions(JdvStoreState *st, uint16_t day, const JdvSession *ses, i
   if (n0 == 0) {
     if (old0 >= 0) jdv_persist_delete(k0);
   } else if (old0 != n0 * (int)sizeof(JdvSession) || memcmp(s_tmp, ses, (size_t)old0) != 0) {
-    jdv_persist_write(k0, ses, n0 * (int)sizeof(JdvSession));
+    write_value(k0, ses, n0 * (int)sizeof(JdvSession));
   }
   if (n > JDV_SES_PER_BLOCK) {
     if (old0 == full) put_if_changed(k1, ses + JDV_SES_PER_BLOCK, (n - JDV_SES_PER_BLOCK) * (int)sizeof(JdvSession));
-    else jdv_persist_write(k1, ses + JDV_SES_PER_BLOCK, (n - JDV_SES_PER_BLOCK) * (int)sizeof(JdvSession));
+    else write_value(k1, ses + JDV_SES_PER_BLOCK, (n - JDV_SES_PER_BLOCK) * (int)sizeof(JdvSession));
   } else if (old0 == full) {
     jdv_persist_delete(k1);
   }
@@ -166,11 +180,11 @@ void store_put_days(JdvStoreState *st, const JdvDay *days, int n, const JdvDayGr
     }
     uint32_t key = jdv_key(JDV_KIND_DAY, g, 0);
     if (mine && existed) {
-      if (memcmp(s_grp, known->days, sizeof(s_grp)) != 0) jdv_persist_write(key, s_grp, (int)sizeof(s_grp));
+      if (memcmp(s_grp, known->days, sizeof(s_grp)) != 0) write_value(key, s_grp, (int)sizeof(s_grp));
     } else if (existed) {
       put_if_changed(key, s_grp, (int)sizeof(s_grp));
     } else {
-      jdv_persist_write(key, s_grp, (int)sizeof(s_grp));
+      write_value(key, s_grp, (int)sizeof(s_grp));
     }
   }
 }
@@ -209,15 +223,15 @@ void store_put_bitmaps(JdvStoreState *st, uint16_t day, const JdvDayBitmaps *b) 
     put_if_changed(jdv_key(JDV_KIND_BMP, day, 0), b->sleep, JDV_BMP_BYTES);
     put_if_changed(jdv_key(JDV_KIND_BMP, day, 1), b->worn, JDV_BMP_BYTES);
   } else {
-    jdv_persist_write(jdv_key(JDV_KIND_BMP, day, 0), b->sleep, JDV_BMP_BYTES);
-    jdv_persist_write(jdv_key(JDV_KIND_BMP, day, 1), b->worn, JDV_BMP_BYTES);
+    write_value(jdv_key(JDV_KIND_BMP, day, 0), b->sleep, JDV_BMP_BYTES);
+    write_value(jdv_key(JDV_KIND_BMP, day, 1), b->worn, JDV_BMP_BYTES);
   }
   note_day(st, JDV_KIND_BMP, day);
 }
 
 void store_write_bitmaps(JdvStoreState *st, uint16_t day, const JdvDayBitmaps *b, unsigned halves) {
-  if (halves & JDV_BMP_SLEEP) jdv_persist_write(jdv_key(JDV_KIND_BMP, day, 0), b->sleep, JDV_BMP_BYTES);
-  if (halves & JDV_BMP_WORN) jdv_persist_write(jdv_key(JDV_KIND_BMP, day, 1), b->worn, JDV_BMP_BYTES);
+  if (halves & JDV_BMP_SLEEP) write_value(jdv_key(JDV_KIND_BMP, day, 0), b->sleep, JDV_BMP_BYTES);
+  if (halves & JDV_BMP_WORN) write_value(jdv_key(JDV_KIND_BMP, day, 1), b->worn, JDV_BMP_BYTES);
   note_day(st, JDV_KIND_BMP, day);
 }
 
@@ -267,7 +281,7 @@ bool store_get_state(JdvStoreState *st, uint8_t source) {
 
 // It changes with every build, and reading it back first is slow: the watch
 // reads a value written before the one read last in ≈ 30 ms (§10.1, D-100).
-void store_put_state(const JdvStoreState *st) { jdv_persist_write(STATE_KEY, st, (int)sizeof(*st)); }
+void store_put_state(const JdvStoreState *st) { write_value(STATE_KEY, st, (int)sizeof(*st)); }
 
 // ------------------------------------------------------------ pruning
 

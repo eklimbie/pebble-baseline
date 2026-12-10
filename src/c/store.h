@@ -13,6 +13,13 @@ int jdv_persist_read(uint32_t key, void *buf, int size);         // bytes read, 
 int jdv_persist_write(uint32_t key, const void *buf, int size);  // bytes written, < 0 on error
 void jdv_persist_delete(uint32_t key);
 
+// Writes that failed (the store is full, a flash error), counted since the
+// app started, and the last one's result (a negative StatusCode on the
+// watch; 0 = none). A build compares the count before and after a day's
+// writes and, when it went up, reads that day again next time (model.c).
+int store_failed_writes(void);
+int store_last_error(void);
+
 // ------------------------------------------------------------ keys (§5)
 
 #define JDV_KIND_MIN 0x01
@@ -61,7 +68,7 @@ typedef struct JdvStoreState JdvStoreState;
 // a stored block changed leaves it out), and all-missing blocks are deleted
 // only if present. Blocks in skip are left alone (the caller knows they did
 // not change). Returns the number of values written or deleted (unchanged
-// blocks are left alone).
+// blocks are left alone; a failed write is not counted).
 uint64_t store_get_minutes(const JdvStoreState *st, uint16_t day, uint32_t day_start,
                            JdvMinute *mins);
 int store_put_minutes(JdvStoreState *st, uint16_t day, const JdvMinute *mins, uint64_t present,
