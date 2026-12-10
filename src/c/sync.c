@@ -1,4 +1,5 @@
 // sync.c: the watch side of sync (DESIGN.md §6): AppMessage, acks, retries.
+// Overview, place in a launch and spec: sync.h.
 #include "sync.h"
 
 #include "model.h"
@@ -334,6 +335,10 @@ void sync_init(void (*changed)(void), void (*settings_changed)(const JdvSettings
   s.settings_changed = settings_changed;
   JdvStoreState st;
   if (store_get_state(&st, JDV_SRC_WATCH) && st.source == JDV_SRC_WATCH) s.last_sync = st.last_sync;
+  // Pebble: AppMessage calls these callbacks (main.c explains them) when a
+  // message from the phone arrives, when one is lost for want of room, and
+  // when one of ours fails. Registered before app_message_open(), as the SDK
+  // recommends, so the first message is not refused unseen.
   app_message_register_inbox_received(inbox_received);
   app_message_register_inbox_dropped(inbox_dropped);
   app_message_register_outbox_failed(outbox_failed);

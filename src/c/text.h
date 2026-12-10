@@ -1,4 +1,11 @@
 // text.h: display wording and number formatting (DESIGN.md §4.7, §7). Pure.
+//
+// In a launch (§3): steps 4 and 5. The screens and the glance turn the summary
+// into words and rounded numbers here.
+// Spec: §4.7 (trend words), §7 (each screen's text); D-14, D-25, D-26, D-30,
+// D-33, D-34, D-89, D-99, D-101. Exports stay exact (D-46): rounding is for
+// display only.
+// Owns: nothing; callers pass the buffers.
 #pragma once
 
 #include "derive.h"

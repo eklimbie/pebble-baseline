@@ -4,6 +4,13 @@
 // selection, repeats held buttons, scrolls when the rows do not fit (ExtraLarge) and
 // takes touch. Row heights come from the measured text (D-91). The last row opens
 // the menu (D-93); a long press on Select is a shortcut to it.
+//
+// In a launch (§3): step 4 of a user launch: pushed by init, it shows "Loading"
+// until the build has finished, then the rows.
+// Spec: §7.2, §7.8, §7.9; D-26, D-27, D-91, D-92, D-93, D-98.
+// Owns: its window for the whole run (home_push … home_destroy) and, while the
+// window is loaded, the MenuLayer, the header and state layers and the tap
+// recognizer.
 #include "ui.h"
 #include "../prof.h"
 
@@ -234,6 +241,14 @@ static void apply_mode(void) {
   }
 }
 
+// Pebble: every *_create (window, layer, MenuLayer, recognizer) takes memory
+// that stays until the matching *_destroy. A window's load handler runs when
+// the window is pushed and creates its layers; unload runs when it is popped
+// (at the latest when the app exits) and destroys them, in reverse order, and
+// sets the pointers to NULL so nothing draws with a destroyed layer. appear
+// runs each time the window comes on screen, also when a window above it
+// closes. Home's window itself lives the whole run: home_push creates it,
+// home_destroy (from deinit) frees it.
 static void load(Window *w) {
   Layer *root = window_get_root_layer(w);
   GRect b = layer_get_bounds(root);

@@ -1,5 +1,7 @@
 // theme.h: colour tokens (D-31, D-48). Light theme only; a dark theme would be
 // a swap of these values once the SDK exposes the system dark mode to apps.
+//
+// In a launch (§3): every screen (step 4). Spec: D-31, D-48, D-102.
 #pragma once
 
 #include <pebble.h>

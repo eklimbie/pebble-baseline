@@ -3,6 +3,10 @@
 //
 // Pure: reads the phone's keys (§9.1) through get(key), so test/test_pkjs.js
 // runs it on the messages test_sync.c packs. Values are exact (D-46).
+//
+// In a launch (§3): when the settings page opens (index.js builds the files
+// into it) and when the plugin saves to a folder.
+// Spec: §9.3; D-45, D-46, D-83, D-84, D-88.
 
 var DF = { VALID: 1, MAIN_SLEEP: 2, RHR_VALID: 4, SRI_VALID: 8, PAUSED: 16, PARTIAL: 32, ZONE_OVERRIDE: 64 };
 var SESSION_TYPES = { 1: 'sleep', 2: 'restful_sleep', 4: 'walk', 8: 'run', 16: 'workout' };

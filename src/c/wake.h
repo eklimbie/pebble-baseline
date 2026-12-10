@@ -3,6 +3,11 @@
 // Every launch cancels this app's wakeups and schedules the next one at the
 // set time (default 04:00), so there is always exactly one. A wakeup launch
 // saves the day's minutes, syncs if the phone answers, and exits.
+//
+// In a launch (§3): step 5, at the start of every launch (init), and at the end
+// of a wakeup run (wake_record).
+// Spec: §5 (the last-run value, kind 0x12), §7.11; D-36, D-37, D-70, D-89.
+// Owns: nothing.
 #pragma once
 
 #include <pebble.h>

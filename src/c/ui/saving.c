@@ -1,4 +1,9 @@
 // saving.c: the daily wakeup's screen (mockup 5, "Saving today's data…").
+//
+// In a launch (§3): step 4 of a wakeup run, instead of home. Its bar shows the
+// build (to 60 %), then the sync.
+// Spec: §7.8 (Saving), §7.11; D-37, D-70.
+// Owns: its window and layer (saving_push … unload).
 #include "ui.h"
 
 #include "../sync.h"

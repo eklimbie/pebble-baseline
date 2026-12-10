@@ -3,6 +3,11 @@
 // Pure C like store.c: packs records from the store into message payloads, so
 // the byte layout is tested on the host (test/test_sync.c) and against the
 // phone's decoder (test/test_pkjs.js).
+//
+// In a launch (§3): step 3. sync.c calls jdv_sync_meta, then jdv_sync_next for
+// each message after it.
+// Spec: §6 (message layouts), §8 (settings bytes); D-60, D-65, D-68, D-72, D-74.
+// Owns: no heap memory; packing sessions uses one static array of 50.
 #pragma once
 
 #include "store.h"

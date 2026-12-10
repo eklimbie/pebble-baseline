@@ -1,4 +1,5 @@
 // prof.c: launch cost counters for the app log (prof.h).
+// Overview: prof.h.
 #include "prof.h"
 
 #define SLOWEST 3

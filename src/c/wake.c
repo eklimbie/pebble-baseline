@@ -1,4 +1,5 @@
 // wake.c: the daily wakeup (D-36, D-37).
+// Overview, place in a launch and spec: wake.h.
 #include "wake.h"
 
 #include "model.h"

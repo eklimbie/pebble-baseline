@@ -1,4 +1,7 @@
 // draw.c: the type scale (D-90, §7.13) and shared drawing helpers.
+//
+// In a launch (§3): every screen (step 4). ui_init reads the Text Size once (D-91).
+// Owns: nothing to free (system fonts).
 #include "ui.h"
 
 typedef enum { G14, G14B, G18, G18B, G24, G24B, G28, G28B, G_COUNT } Gothic;

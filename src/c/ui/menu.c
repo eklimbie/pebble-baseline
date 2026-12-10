@@ -2,6 +2,10 @@
 // design's menu; section 2 is prototype-only: settings that will live on the phone
 // page (§8) and the data source, so every state can be reviewed on the watch. Row
 // heights come from the measured text (D-91); subtitles wrap to two lines at most.
+//
+// In a launch (§3): step 4, from home's Options row.
+// Spec: §7.7, §8; D-53, D-56, D-89, D-91, D-93.
+// Owns: its window and MenuLayer while it is open (menu_push … unload).
 #include "ui.h"
 
 #include "../sync.h"

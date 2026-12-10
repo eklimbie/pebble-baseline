@@ -4,6 +4,11 @@
 // screen with the system's motion, held buttons repeat, and touch works when the user
 // has it on. Nothing happens past the first or last page; Back returns home. The
 // ScrollLayer's ContentIndicator shows the arrow while there is a page below.
+//
+// In a launch (§3): step 4, from a home row; pages.c lays out and draws the pages.
+// Spec: §7.1; D-94, D-96.
+// Owns: its window, the ScrollLayer, the arrow's layer and one layer per page,
+// while it is open (detail_push … unload).
 #include "ui.h"
 
 static Window *s_win;

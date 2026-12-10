@@ -3,6 +3,11 @@
 // Counts and times every store persist access (store_pebble.c) and every
 // HealthService call (source_watch.c, model.c), per section of the launch.
 // time_ms() is trustworthy on the watch only: on the emulator use the counts.
+//
+// In a launch (§3): all of it. init() starts the clock and each part logs its
+// share when it ends (prof_log). It measures and changes nothing.
+// Spec: §10.1 (the spikes' measurements behind D-100).
+// Owns: a few counters per section (static, no heap).
 #pragma once
 
 #include <pebble.h>

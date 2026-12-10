@@ -1,6 +1,11 @@
 // source_demo.c: generated minute records and sleep sessions for the emulator
 // and for reviewing the UI (prototype only). Deterministic per day index, so
 // every launch shows the same history.
+//
+// In a launch (§3): step 1, ingest, when the menu's data source is a demo:
+// model.c calls demo_begin, demo_day for each day it reads, and demo_end.
+// Spec: D-56 (the prototype section); JdvSourceImpl in model.h is the contract.
+// Owns: the sessions of every generated night (s_all, demo_begin … demo_end).
 #include "model.h"
 
 enum { M_LIGHT = 0, M_SLEEP, M_GAP, M_DESK, M_WALK, M_SHORT, M_OFF };

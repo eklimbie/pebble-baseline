@@ -1,4 +1,5 @@
 // text.c: display wording and number formatting (DESIGN.md §4.7, §7). Pure.
+// Overview, place in a launch and spec: text.h.
 #include "text.h"
 
 #include <stdio.h>

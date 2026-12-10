@@ -13,6 +13,12 @@
 //
 // The settings page carries the export files (§9.3, export.js); the phone
 // plugin (src/plugin) saves them in a folder.
+//
+// In a launch (§3): step 3, on the phone. The Pebble app starts this script
+// when the watch app opens ('ready', then HELLO); 'appmessage' handles each
+// message; 'showConfiguration' and 'webviewclosed' run the settings page.
+// Spec: §6, §8, §9.1 (localStorage layout), §9.2; D-38, D-41, D-42, D-65, D-71,
+// D-76, D-81, D-82, D-85, D-86.
 
 var settingsPage = require('./settings_page');
 var exporter = require('./export');
@@ -31,7 +37,9 @@ function u32(a, i) { return (a[i] | (a[i + 1] << 8) | (a[i + 2] << 16)) + a[i + 
 
 var B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
-// btoa() is not available everywhere the Pebble app runs JS.
+// JS: localStorage holds text only, so binary records (bitmaps, minute
+// blocks) are kept as base64 text, 4 characters for every 3 bytes. By hand,
+// because btoa() is not available everywhere the Pebble app runs JS.
 function base64(a, from, to) {
   var out = '';
   for (var i = from; i < to; i += 3) {
@@ -119,8 +127,10 @@ if (isStored('idx') && (!storedIdx || idx.length !== storedIdx.length)) {
 }
 var session = null;  // what this sync has received so far
 
-// setItem() only (Android keeps property assignments only when JS stops).
-// Throws when storage is full.
+// JS: setItem() only, never localStorage[key] = value: on Android a value
+// assigned as a property is kept only when the JS stops, so an ack could go
+// out before its data is safe (D-42). Throws when storage is full; the
+// caller then answers FULL or ERROR, never OK.
 function put(key, value) {
   var old = localStorage.getItem(key);
   localStorage.setItem(key, value);

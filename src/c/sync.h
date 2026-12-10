@@ -7,6 +7,14 @@
 // acknowledged after the phone has stored it. Only this watch's own data is
 // sent (not demo data). META also carries the settings (§8), so it goes out
 // for demo data too; the phone's settings page sends SETTINGS back.
+//
+// In a launch (§3): step 3. sync_init (from init) opens AppMessage; sending
+// starts once the build has finished (sync_build_finished) and the phone has
+// said HELLO, and goes on from AppMessage and timer callbacks.
+// Spec: §6 (protocol), §8 (settings on the wire); D-35, D-38, D-64, D-65, D-66,
+// D-67, D-74, D-75.
+// Owns: the message buffer while sending (send_meta … the end of the sync, a
+// new build, or sync_deinit).
 #pragma once
 
 #include <pebble.h>

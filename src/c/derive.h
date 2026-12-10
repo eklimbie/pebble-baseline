@@ -2,6 +2,14 @@
 //
 // No Pebble API calls in derive.c: it compiles under host gcc for the unit
 // tests in test/. Everything here works on plain arrays of records.
+//
+// In a launch (§3): step 2, derive. model.c calls jdv_derive_day for each day
+// it builds, then jdv_apply_zone and jdv_summarize; the screens read the
+// results from g_model, never from here.
+// Spec: §4 (every metric), §4.7 (thresholds), §5 (record layouts); D-09, D-11,
+// D-12, D-13, D-15, D-17, D-18, D-19, D-20, D-49, D-51.
+// Owns: no heap memory. Callers pass every array in; jdv_derive_day keeps the
+// night's HR samples in one static buffer.
 #pragma once
 
 #include <stdbool.h>
@@ -14,6 +22,15 @@
 #define JDV_DAY_SECONDS 86400
 
 // ---------------------------------------------------------------- records (§5)
+
+// C: a struct groups named fields into one value. uint8_t, uint16_t and
+// uint32_t (and the signed int8_t, int16_t) are integers of exactly 8, 16 and
+// 32 bits; a plain int's size depends on the machine, and a stored record's
+// must not. The compiler may put unused padding bytes between fields so that
+// each starts where the CPU reads it fastest; __attribute__((packed)) forbids
+// that, so these structs' bytes are exactly §5's records and go to persist
+// as they are (derive.c's _Static_asserts check the sizes). The watch's CPU
+// keeps the low byte of a number first (little-endian), as §5 specifies.
 
 // Minute record, 6 bytes little-endian.
 typedef struct __attribute__((packed)) {

@@ -1,5 +1,6 @@
 // model.c: settings persistence and the incremental build of day records
 // from the store (§5) and a data source.
+// Overview, place in a launch and spec: model.h.
 #include "model.h"
 #include "prof.h"
 #include "store.h"
@@ -154,6 +155,13 @@ typedef struct {
   uint16_t ms0;
 } Builder;
 
+// C: s_b is a pointer: it holds the address of a Builder, not a Builder, and
+// s_b->day reads the field day of the Builder it points to. model_build gets
+// that memory from the heap with calloc (which zeroes it) and the minute
+// buffers with malloc. Heap memory stays until free() gives it back, so one
+// place must free it, exactly once: free_builder(), which every way a build
+// ends goes through. It sets s_b back to NULL ("no build"), so calling it
+// again does nothing.
 static Builder *s_b;
 static void (*s_done)(void);
 

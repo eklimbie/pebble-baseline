@@ -1,5 +1,6 @@
 // store.c: the watch store in persist (DESIGN.md §5). Pure: persist access
 // goes through the jdv_persist_* port (store_pebble.c, or the test fake).
+// Overview, place in a launch and spec: store.h.
 #include "store.h"
 
 #include <stddef.h>
@@ -7,6 +8,11 @@
 
 #define STATE_KEY 0x11000000u  // kind 0x11 << 24
 
+// C: static before a name outside any function makes it private to this
+// file: no other file can call note_day() or touch s_tmp, so everything that
+// reads persist is here. A static variable also lasts for the whole run,
+// where a function's own variables end when it returns: s_tmp is one scratch
+// value for every call, not 256 bytes on the watch's small stack each time.
 static uint8_t s_tmp[256];
 
 static void note_day(JdvStoreState *st, uint8_t kind, uint16_t day) {

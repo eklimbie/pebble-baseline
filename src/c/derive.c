@@ -1,4 +1,5 @@
 // derive.c: pure metric derivation, algorithm version 1 (DESIGN.md §4).
+// Overview, place in a launch and spec: derive.h.
 #include "derive.h"
 
 #include <string.h>
@@ -255,6 +256,8 @@ int jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp_out,
     out->est_sleep_min = (uint16_t)(p->sleep_s / 60);
 
     // Nightly RHR: P10 of HR samples from worn minutes inside the period (§4.5).
+    // static: one buffer kept for every call, not 2,880 B on the stack each
+    // time (store.c explains static).
     static uint8_t hr[2 * JDV_MIN_PER_DAY];
     int nhr = 0;
     for (uint32_t t = p->start - p->start % 60; t < p->end; t += 60) {

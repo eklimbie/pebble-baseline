@@ -1,5 +1,9 @@
 // about.c: "These metrics and their limits" (§7.7), a scrolling text page (not
 // paged: nothing else uses Up/Down here).
+//
+// In a launch (§3): step 4, from the menu's About row.
+// Spec: §7.7.
+// Owns: its window and layers while it is open (about_push … unload).
 #include "ui.h"
 
 static Window *s_win;

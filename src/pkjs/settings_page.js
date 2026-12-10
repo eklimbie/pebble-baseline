@@ -7,6 +7,10 @@
 // return_to address); index.js receives it in 'webviewclosed':
 //   { v: 2, settings, saved?: { csv?, archive?: part, full? } }
 // Saving in a folder goes through the phone plugin (§9.3), which tells index.js itself.
+//
+// In a launch (§3): only when the user opens the app's settings in the Pebble
+// app; index.js builds the page.
+// Spec: §8, §9.2, §9.3; D-43, D-44, D-78, D-86.
 
 var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 var ZONE_MIN = 1000, ZONE_MAX = 30000;  // as the watch accepts (sync_pack.h)

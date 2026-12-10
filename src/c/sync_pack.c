@@ -1,10 +1,15 @@
 // sync_pack.c: packs sync message payloads from the store (DESIGN.md §6).
+// Overview, place in a launch and spec: sync_pack.h.
 #include "sync_pack.h"
 
 #include <string.h>
 
 #define BUDGET 50  // store lookups per call (D-68): absent keys cost ~13 ms on the watch (S8b)
 
+// Numbers go out little-endian, the low byte first (§6): 0x1234 is sent as
+// 0x34, 0x12, and index.js's u16() puts them back together the same way.
+// Writing byte by byte (v >> 8 shifts the high byte down) keeps the layout
+// the same whatever the CPU and whatever padding a struct would have.
 static void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 
 static void put32(uint8_t *p, uint32_t v) {

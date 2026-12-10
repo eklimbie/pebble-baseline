@@ -4,6 +4,15 @@
 // screen, builds (which copies the day's minutes into the store), syncs if
 // the phone's JS says HELLO within 15 s, and exits within 60 s. Both build,
 // sync in the background once built, and schedule the next daily wakeup.
+//
+// In a launch (§3): the start and the end. init() sets everything up and starts
+// the build (steps 1–2); sync (3) and the screens (4) then run from callbacks;
+// deinit() sets the App Glance (5) as the app closes. The next wakeup (5) is
+// scheduled at the start, so a run cut short still leaves one (D-70).
+// Spec: §3, §7.10 (glance), §7.11 (wakeup); D-34, D-36, D-37, D-70, D-89, D-91,
+// D-98.
+// Owns: the wakeup run's two timers. The other modules free their own memory
+// in the *_deinit and *_destroy calls deinit() makes.
 #include <pebble.h>
 
 #include "model.h"
@@ -43,6 +52,9 @@ static void glance_reload(AppGlanceReloadSession *session, size_t limit, void *c
 
 // ------------------------------------------------------------ wakeup launch
 
+// Pebble: a wakeup launch opens the app over the watch face at 04:00,
+// unasked. So it saves, syncs and leaves (D-37: keep the interruption short).
+// Closing every window ends app_event_loop(), and with it the app.
 static void do_exit(void *ctx) { window_stack_pop_all(false); }
 
 // Ends the wakeup run and keeps how it ended, for the menu's Last wakeup row (D-89).
@@ -75,6 +87,13 @@ static void time_limit(void *ctx) {
 }
 
 // ------------------------------------------------------------ events
+//
+// C: these are callbacks. A function's name without () is a value (a
+// function pointer) that other code can keep and call later:
+// model_build(on_progress, on_built) calls on_progress after each step and
+// on_built at the end. Pebble: apart from init() and deinit(), everything in
+// the app runs in such callbacks, which app_event_loop() calls as events come
+// in (timers, buttons, messages).
 
 static void on_sync_changed(void) {
   saving_redraw();
@@ -159,6 +178,9 @@ static void deinit(void) {
   model_deinit();
 }
 
+// Pebble: init() sets up and returns; app_event_loop() then waits for events
+// and calls their callbacks until the last window closes; deinit() frees what
+// init() set up.
 int main(void) {
   init();
   app_event_loop();

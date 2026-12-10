@@ -3,6 +3,13 @@
 // Pure C like derive.c: every persist access goes through the jdv_persist_*
 // port below, which store_pebble.c maps to persist_* on the watch and the
 // host tests map to an in-memory fake.
+//
+// In a launch (§3): under steps 1–3. The build reads and writes days here, sync
+// reads what it sends, and the build's finish() prunes and saves the state.
+// Spec: §5 (keys, records, retention); D-07, D-10, D-58, D-59, D-60, D-61, D-62,
+// D-69, D-100.
+// Owns: no heap memory; store.c keeps a 256-byte scratch value and one group
+// of 8 day records (static), for compares and partial updates.
 #pragma once
 
 #include "derive.h"

@@ -477,6 +477,8 @@ Comments are accurate and explain *why* (the D-100 notes in `model.c:71-76` and 
    7. A wakeup launch: `saving.c`, the 15 s and 60 s timers, `exit_soon` → `wake_record` → `window_stack_pop_all`.
    8. The phone: `index.js` events, `settings_page.js`, `export.js`, the plugin (`src/plugin/main.js`).
 
+**As applied (group 9):** every source file's header now gives its place in a launch ("In a launch"), what it implements ("Spec") and the memory it allocates and frees ("Owns"). For a module with a header file, that block is in the `.h` and the `.c` points to it. The concept notes start with `C:`, `Pebble:` or `JS:`, so one grep lists them all. They sit where the plan put them, plus two: the event loop at `main()`, and why AppMessage's callbacks are registered before `app_message_open()` (`pebble.h:2536-2539`). `docs/READING-THE-CODE.md` follows the code as it is after F-27: `finish()` calls `model_resummarize()` first. Only comments changed: the build is the same size, and every test and the emulator run as before.
+
 ---
 
 ## Outside the checklist: first run and glance

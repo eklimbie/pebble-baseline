@@ -8,6 +8,9 @@
 //   { type: 'status' }                 -> { folder: name or null }
 //   { type: 'folder', id, name }       -> { ok, folder }       (id from Pebble.showDirectoryPicker)
 //   { type: 'export', now }            -> { ok, folder, files: [{ name, chars }] } or { error, code }
+//
+// In a launch (§3): only when the settings page saves to a folder.
+// Spec: §9.3; D-86, D-88.
 
 var FOLDER_KEY = 'export_folder';
 var CHUNK = 1000000;  // characters per write

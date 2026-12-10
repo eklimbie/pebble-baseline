@@ -1,4 +1,11 @@
 // ui.h: windows and shared drawing helpers (DESIGN.md §7).
+//
+// Each window file has a *_push that creates its window, with load and unload
+// handlers that create and destroy its layers (home.c explains the pattern).
+// In a launch (§3): step 4, the screens (saving.c in a wakeup run).
+// Spec: §7; D-90 and D-91 (type scale, Text Size), D-92 to D-98 (layout,
+// motion, touch).
+// Owns: draw.c's fonts are system fonts: nothing to free.
 #pragma once
 
 #include <pebble.h>

@@ -7,6 +7,10 @@
 // read once per layout into s_c, so drawing a page (every frame of a page change)
 // only draws (D-96). Horizontal chart positions are the mockup's (they do not depend
 // on the text size); vertical ones follow the room each page has.
+//
+// In a launch (§3): step 4: detail.c asks it to lay out and draw a metric's pages.
+// Spec: §7.3–§7.6; D-28, D-30, D-52, D-55, D-94, D-95, D-96.
+// Owns: no heap memory: the page list and the chart data (s_c) are static.
 #include "ui.h"
 
 #define M JDV_MARGIN

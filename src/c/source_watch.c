@@ -4,6 +4,11 @@
 // requested start: for a range without data the call can return records from
 // another time (§10.1, D-58). Records outside the day are dropped; the day
 // that holds them reads them itself.
+//
+// In a launch (§3): step 1, ingest: model.c calls watch_day for each day from
+// the plan's src_from to today.
+// Spec: §3 step 1, §10.1 (S4: what a read costs); D-06, D-58, D-62, D-100.
+// Owns: one chunk of minute records (s_buf, watch_begin … watch_end).
 #include "model.h"
 #include "prof.h"
 
