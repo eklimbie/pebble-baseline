@@ -224,6 +224,7 @@ static JdvDayInput day_input(const Builder *b, uint16_t di, int n_ses, int32_t t
 
 // Wear check for the log (prototype): per timeline day, minutes with an HR
 // sample, minutes with VMC 0 and 0 steps, and the longest run of those.
+#if JDV_LOG_HEALTH
 static void wear_check(const JdvMinute *mins, int slot) {
   int hr = 0, zero = 0, run = 0, best = 0;
   for (int i = 0; i < JDV_MIN_PER_DAY; i++) {
@@ -241,6 +242,9 @@ static void wear_check(const JdvMinute *mins, int slot) {
   g_model->dbg_zero[slot] = (uint16_t)zero;
   g_model->dbg_zero_run[slot] = (uint16_t)best;
 }
+#else
+static void wear_check(const JdvMinute *mins, int slot) { (void)mins; (void)slot; }  // F-02: off
+#endif
 
 static void build_day(Builder *b) {
   JdvModel *m = g_model;
@@ -606,7 +610,7 @@ static void finish(void) {
 }
 
 void model_log(int elapsed_ms) {
-  const JdvSummary *s = &g_model->sum;
+#if JDV_LOG_HEALTH
   // The last 8 days, one line each (log lines are cut at about 100 characters).
   for (int i = g_model->n_days - 8; i < g_model->n_days; i++) {
     if (i < 0) continue;
@@ -622,8 +626,11 @@ void model_log(int elapsed_ms) {
               mo, da, g_model->dbg_hr[slot], g_model->dbg_zero[slot], g_model->dbg_zero_run[slot]);
     }
   }
+#endif
   APP_LOG(APP_LOG_LEVEL_INFO, "built %d days (source %d) in %d ms; heap free %u",
           g_model->n_days, g_settings.source, elapsed_ms, (unsigned)heap_bytes_free());
+#if JDV_LOG_HEALTH
+  const JdvSummary *s = &g_model->sum;
   APP_LOG(APP_LOG_LEVEL_INFO, "steps %lu ok %d, %d/%d in zone %u-%u, trend %d",
           (unsigned long)s->steps_mean, s->steps_ok, s->in_zone, s->in_zone_of, s->zone_low,
           s->zone_high, s->steps_trend);
@@ -633,6 +640,7 @@ void model_log(int elapsed_ms) {
   APP_LOG(APP_LOG_LEVEL_INFO, "rhr %d ok %d, range %d-%d ok %d, trend %d; still x10 %d ok %d trend %d",
           s->rhr_bpm, s->rhr_ok, s->range_lo, s->range_hi, s->range_ok, s->rhr_trend,
           s->spells_x10, s->still_ok, s->still_trend);
+#endif
 }
 
 void model_resummarize(void) {

@@ -10,6 +10,15 @@
 #define JDV_HISTORY_DAYS 100  // 90 nights for the RHR chart, 12 ISO weeks
 #define JDV_TIMELINE_DAYS 8   // today-7 .. today
 
+// Debug only (F-02). 1: after each build, the app log gets the last 8 days'
+// health values, a wear check per day and the week's summary (model_log).
+// Those lines reach a phone whenever a log connection is open, so any build
+// that leaves your hands keeps 0. Set it to 1 in your own build for spike S5
+// and the wear check (DESIGN.md §12, §13.1 step 1).
+#ifndef JDV_LOG_HEALTH
+#define JDV_LOG_HEALTH 0
+#endif
+
 typedef enum {
   JDV_SRC_DEMO = 0,       // 100 days of generated data
   JDV_SRC_DEMO_LEARNING,  // 3 days of generated data (learning state)
@@ -40,9 +49,11 @@ typedef struct {
   // Per-minute JdvTimelineState for today-7 .. today (index 7 = today).
   uint8_t timeline[JDV_TIMELINE_DAYS][JDV_MIN_PER_DAY];
   bool timeline_ok[JDV_TIMELINE_DAYS];
+#if JDV_LOG_HEALTH
   // Wear check for the log (prototype): per timeline day, minutes with an HR
   // sample, minutes with VMC 0 and 0 steps, and the longest run of those.
   uint16_t dbg_hr[JDV_TIMELINE_DAYS], dbg_zero[JDV_TIMELINE_DAYS], dbg_zero_run[JDV_TIMELINE_DAYS];
+#endif
   JdvSummary sum;
   JdvToday today_still;
   bool health_ok;  // false: Pebble Health is off (§7.9)
@@ -68,7 +79,7 @@ JdvConfig settings_config(void);
 // screen) are there.
 void model_build(void (*progress)(void), void (*done)(void));
 void model_resummarize(void);  // after a settings change
-void model_log(int elapsed_ms);  // summary to the app log
+void model_log(int elapsed_ms);  // summary to the app log (health values only with JDV_LOG_HEALTH)
 bool model_init(void);  // false: out of memory (g_model is NULL)
 void model_deinit(void);
 
