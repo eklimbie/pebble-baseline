@@ -133,6 +133,7 @@ eq(d.steps, 2533 * 3, 'steps');
 eq(d.utc_offset_min, 60, 'day UTC offset');
 eq(d.sleep_start, -90, 'negative sleep start');
 eq(d.sri_7d, null, 'no SRI');
+eq(d.algo, 1, 'day algorithm version');
 
 // Bitmaps: 360 bytes, sleep then worn.
 var bkeys = Object.keys(p.data).filter(function (k) { return k.indexOf('b:') === 0; });
@@ -329,6 +330,16 @@ eq(last[1], String(TODAY * 3), 'CSV steps');
 eq(last[9], '', 'CSV: no main sleep, no sleep start');
 eq(last[16], '', 'CSV: no SRI');
 eq(last[17], '60', 'CSV UTC offset');
+var AV = exporter.COLUMNS.indexOf('algo_version');
+eq(AV, exporter.COLUMNS.length - 1, 'CSV: algo_version is the last column');
+eq(last[AV], '1', 'CSV algorithm version');
+// Each day keeps the version it was derived with: a version 2 day next to a version 1 day (F-05).
+var d2 = JSON.parse(p.data['d:2026-12-08']);
+d2.algo = 2;
+var mixed = exporter.csv(function (k) { return k === 'd:2026-12-08' ? JSON.stringify(d2) : p.data[k]; },
+                         ['2026-12-07', '2026-12-08']).split('\r\n');
+eq(mixed[1].split(',')[AV], '1', 'CSV: a version 1 day');
+eq(mixed[2].split(',')[AV], '2', 'CSV: a version 2 day');
 eq(exporter.localTime('2026-12-08', -90), '2026-12-07T22:30', 'sleep start the evening before');
 eq(exporter.localTime('2026-12-08', 1500), '2026-12-09T01:00', 'past midnight');
 eq(exporter.fileName('export', Date.UTC(2026, 11, 9, 12), 2), 'joie-de-vivre-export-20261209-part2.json', 'archive file name');
@@ -338,6 +349,7 @@ eq(arc.format, 'joie-de-vivre-export', 'archive format');
 eq(arc.part.index + '/' + arc.part.count, '1/1', 'one part with the default limit');
 eq(arc.daily.length, 100, 'archive daily');
 eq(arc.daily[99].steps, TODAY * 3, 'archive daily steps');
+eq(arc.daily[99].algo_version, 1, 'archive daily algorithm version');
 var nSes = 0;
 for (var dd = TODAY - 89; dd <= TODAY; dd++) nSes += sesCount(dd);
 eq(arc.sessions.length, nSes, 'archive sessions');

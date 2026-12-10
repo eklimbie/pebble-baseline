@@ -14,7 +14,7 @@ var SESSION_TYPES = { 1: 'sleep', 2: 'restful_sleep', 4: 'walk', 8: 'run', 16: '
 var COLUMNS = ['date', 'steps', 'worn_hours', 'zone_low', 'zone_high', 'in_zone', 'long_still_spells',
                'longest_still_min', 'still_min', 'sleep_start', 'sleep_end', 'time_in_bed_min',
                'estimated_sleep_min', 'nap_min', 'resting_hr_bpm', 'rhr_samples', 'sri_7d',
-               'utc_offset_min', 'flags'];
+               'utc_offset_min', 'flags', 'algo_version'];
 
 // Minute blocks (§5): 35 values per day, 42 minutes each (12 in the last); 6 bytes a minute,
 // a multiple of 3, so a day's base64 is its blocks' base64 joined.
@@ -89,6 +89,9 @@ function dailyRow(date, d) {
     sri_7d: d.sri_7d === undefined ? null : d.sri_7d,
     utc_offset_min: d.utc_offset_min,
     flags: d.flags,
+    // The version this day was derived with (D-11): older days keep theirs
+    // when the algorithm changes, so one export can hold both (F-05).
+    algo_version: d.algo === undefined ? null : d.algo,
   };
 }
 
