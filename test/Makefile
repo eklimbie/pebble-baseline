@@ -28,9 +28,16 @@ run: build/test_derive build/test_store build/test_sync
 	./build/test_derive
 	./build/test_store
 	./build/test_sync build/sync_dump.json
+	python3 ../tools/make_plugin.py
 	node test_pkjs.js build/sync_dump.json
+	python3 test_decode.py
+
+# The settings page in headless Chrome (needs google-chrome); screenshots in build/page-*.png
+page:
+	@mkdir -p build
+	node test_page.js
 
 clean:
 	rm -rf build
 
-.PHONY: all run clean
+.PHONY: all run page clean

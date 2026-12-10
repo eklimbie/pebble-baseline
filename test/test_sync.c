@@ -231,9 +231,49 @@ static void check_complete(const Seen *s, int from, bool minutes) {
 
 static Seen seen;
 
+// The settings the dump sends (test_pkjs.js checks them).
+static const JdvWireSettings SET = {
+  .flags = JDV_SET_TRENDS_ONLY | JDV_SET_AGE60 | JDV_SET_WAKE_ON, .zone_low = 6500,
+  .zone_high = 7500, .wake_min = 4 * 60 + 30,
+};
+
+static void test_settings(void) {
+  uint8_t b[JDV_SETTINGS_SIZE];
+  jdv_settings_pack(b, &SET);
+  CHECK_EQ(b[0], 0x49);
+  CHECK_EQ(u16(b + 1), 6500);
+  CHECK_EQ(u16(b + 3), 7500);
+  CHECK_EQ(u16(b + 5), 270);
+  JdvWireSettings v = { 0 };
+  CHECK(jdv_settings_unpack(b, JDV_SETTINGS_SIZE, &v));
+  CHECK_EQ(v.flags, SET.flags);
+  CHECK_EQ(v.zone_low, SET.zone_low);
+  CHECK_EQ(v.zone_high, SET.zone_high);
+  CHECK_EQ(v.wake_min, SET.wake_min);
+  CHECK(!jdv_settings_unpack(b, JDV_SETTINGS_SIZE - 1, &v));  // short
+  // Out of range: nothing changes.
+  static const JdvWireSettings bad[] = {
+    { 0, 900, 8000, 240 },     // zone below the minimum
+    { 0, 7000, 30100, 240 },   // above the maximum
+    { 0, 8000, 8000, 240 },    // empty zone
+    { 0, 7000, 8000, 1440 },   // no such minute
+  };
+  for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+    JdvWireSettings w = SET;
+    jdv_settings_pack(b, &bad[i]);
+    CHECK(!jdv_settings_unpack(b, JDV_SETTINGS_SIZE, &w));
+    CHECK_EQ(w.zone_low, SET.zone_low);
+  }
+  jdv_settings_pack(b, &SET);
+  b[0] |= 0x80;  // the unused top bit is dropped
+  CHECK(jdv_settings_unpack(b, JDV_SETTINGS_SIZE, &v));
+  CHECK_EQ(v.flags, SET.flags);
+}
+
 static void test_meta(void) {
   uint8_t m[JDV_META_SIZE];
-  CHECK_EQ(jdv_sync_meta(m, &st, TODAY, -300, 1048576, 0x0102), JDV_META_SIZE);
+  CHECK_EQ(jdv_sync_meta(m, &st, TODAY, -300, 1048576, 0x0102, &SET), JDV_META_SIZE);
+  CHECK_EQ(JDV_META_SIZE, 25);
   CHECK_EQ(m[0], JDV_SYNC_PROTOCOL);
   CHECK_EQ(m[3], 2);
   CHECK_EQ(u16(m + 4), TODAY);
@@ -241,6 +281,10 @@ static void test_meta(void) {
   CHECK_EQ(u16(m + 8) | (u16(m + 10) << 16), T0 + 600 * 60);
   CHECK_EQ(u16(m + 14), 16);
   CHECK_EQ(u16(m + 16), 0x0102);
+  CHECK_EQ(m[18], SET.flags);
+  CHECK_EQ(u16(m + 19), 6500);
+  CHECK_EQ(u16(m + 21), 7500);
+  CHECK_EQ(u16(m + 23), 270);
 }
 
 static void test_full(int cap) {
@@ -313,6 +357,7 @@ static void test_empty(void) {
 
 int main(int argc, char **argv) {
   fill_store();
+  test_settings();
   test_meta();
   test_full(8170);
   test_full(600);
@@ -323,7 +368,7 @@ int main(int argc, char **argv) {
     s_dump = fopen(argv[1], "w");
     if (s_dump) {
       uint8_t m[JDV_META_SIZE];
-      jdv_sync_meta(m, &st, TODAY, 60, 1048576, 0x0100);
+      jdv_sync_meta(m, &st, TODAY, 60, 1048576, 0x0100, &SET);
       fprintf(s_dump, "[");
       dump(JDV_CMD_META, m, JDV_META_SIZE);
       JdvSyncIter it;

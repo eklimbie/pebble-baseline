@@ -2,9 +2,18 @@
 #include "wake.h"
 
 #include "model.h"
+#include "store.h"
 
 #define COOKIE_DAILY 1
 #define COOKIE_TEST 2
+#define LAST_KEY ((uint32_t)JDV_KIND_WAKE << 24)  // §5
+
+typedef struct {
+  uint32_t at;      // when the run started (UTC seconds)
+  uint16_t secs;    // how long it ran
+  uint8_t outcome;  // JdvWakeOutcome
+  uint8_t test;     // 1: the test wakeup
+} LastRun;
 
 static WakeupId s_id = -1;
 
@@ -59,3 +68,20 @@ static void on_wakeup(WakeupId id, int32_t cookie) {
 }
 
 void wake_init(void) { wakeup_service_subscribe(on_wakeup); }
+
+void wake_record(JdvWakeOutcome outcome, time_t started, int32_t cookie) {
+  time_t now = time(NULL);
+  LastRun r = { .at = (uint32_t)started, .secs = (uint16_t)(now > started ? now - started : 0),
+                .outcome = (uint8_t)outcome, .test = cookie == COOKIE_TEST };
+  int w = persist_write_data(LAST_KEY, &r, sizeof(r));
+  APP_LOG(APP_LOG_LEVEL_INFO, "wakeup run: %s after %d s%s%s", jdv_wake_text(outcome), (int)r.secs,
+          r.test ? " (test)" : "", w == (int)sizeof(r) ? "" : "; not kept");
+}
+
+bool wake_last(time_t *at, uint8_t *outcome) {
+  LastRun r;
+  if (persist_read_data(LAST_KEY, &r, sizeof(r)) != (int)sizeof(r)) return false;
+  *at = (time_t)r.at;
+  *outcome = r.outcome;
+  return true;
+}

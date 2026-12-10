@@ -21,6 +21,7 @@ void jdv_persist_delete(uint32_t key);
 #define JDV_KIND_BMP 0x04
 #define JDV_KIND_SETTINGS 0x10
 #define JDV_KIND_STATE 0x11
+#define JDV_KIND_WAKE 0x12  // the last wakeup run (wake.c, D-89)
 
 #define JDV_MIN_PER_BLOCK 42   // 42 × 6 B = 252 B per value
 #define JDV_MIN_BLOCKS 35      // 34 full blocks + 12 minutes

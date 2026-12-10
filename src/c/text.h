@@ -20,6 +20,22 @@ void jdv_fmt_date_range(char *buf, size_t n, uint16_t first, uint16_t last); // 
 void jdv_fmt_count(char *buf, size_t n, int count, const char *one, const char *many);
 void jdv_fmt_ago(char *buf, size_t n, int32_t seconds);     // 7200 -> "2 h ago", 30 -> "just now"
 
+// How a wakeup run ended (§7.11, D-89): wake.c keeps the last one for the menu.
+typedef enum {
+  JDV_WAKE_NONE = 0,
+  JDV_WAKE_SYNCED,       // the sync finished: the phone has the data
+  JDV_WAKE_NO_PHONE,     // the phone's JS did not say HELLO within 15 s
+  JDV_WAKE_SYNC_FAILED,  // the phone stopped answering during the sync
+  JDV_WAKE_DEMO,         // demo data: nothing to send
+  JDV_WAKE_TIME_LIMIT,   // 60 s passed before the sync finished
+  JDV_WAKE_CLOSED,       // closed with Back before the end
+} JdvWakeOutcome;
+
+const char *jdv_wake_text(int outcome);  // JDV_WAKE_SYNCED -> "sent to phone"
+// The menu's Last wakeup line. days: 0 today, 1 yesterday, else the date (mon 1-12).
+// "Today 04:00 · sent to phone", "Yesterday 04:00 · phone not reached", "8 Dec 04:00 · out of time"
+void jdv_fmt_last_wake(char *buf, size_t n, int days, int mday, int mon, int hour, int min, int outcome);
+
 // One home row (§7.2). value_words: the value is words (Gothic 18 bold), not a
 // number (Gothic 24 bold).
 typedef struct {

@@ -387,6 +387,15 @@ static void test_text(void) {
   jdv_fmt_ago(b, sizeof(b), 2 * 3600 + 59 * 60); CHECK_STR(b, "2 h ago");
   jdv_fmt_ago(b, sizeof(b), 47 * 3600); CHECK_STR(b, "47 h ago");
   jdv_fmt_ago(b, sizeof(b), 3 * 86400); CHECK_STR(b, "3 days ago");
+  jdv_fmt_last_wake(b, sizeof(b), 0, 10, 12, 4, 0, JDV_WAKE_SYNCED); CHECK_STR(b, "Today 04:00 · sent to phone");
+  jdv_fmt_last_wake(b, sizeof(b), 1, 9, 12, 7, 7, JDV_WAKE_NO_PHONE);
+  CHECK_STR(b, "Yesterday 07:07 · phone not reached");
+  jdv_fmt_last_wake(b, sizeof(b), 3, 7, 12, 4, 1, JDV_WAKE_TIME_LIMIT); CHECK_STR(b, "7 Dec 04:01 · out of time");
+  jdv_fmt_last_wake(b, sizeof(b), 40, 31, 1, 23, 59, JDV_WAKE_SYNC_FAILED);
+  CHECK_STR(b, "31 Jan 23:59 · sync broke off");
+  CHECK_STR(jdv_wake_text(JDV_WAKE_DEMO), "demo, not sent");
+  CHECK_STR(jdv_wake_text(JDV_WAKE_CLOSED), "closed early");
+  CHECK_STR(jdv_wake_text(99), "unknown");
   jdv_fmt_spells(b, sizeof(b), 14); CHECK_STR(b, "1.4");
   jdv_fmt_date_range(b, sizeof(b), jdv_day_index(2026, 12, 1), jdv_day_index(2026, 12, 7));
   CHECK_STR(b, "1–7 Dec");

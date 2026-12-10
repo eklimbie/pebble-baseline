@@ -18,6 +18,8 @@
 static bool s_wakeup;            // launched by the daily wakeup
 static bool s_hello_wait_over;   // 15 s passed without HELLO
 static bool s_exiting;
+static time_t s_started;         // when the wakeup run started
+static int32_t s_cookie;         // the wakeup's cookie (daily or test)
 static AppTimer *s_hello_timer, *s_limit_timer;
 
 // App Glance (§7.10, D-34): set from C because appGlanceReload() from JS is
@@ -41,10 +43,11 @@ static void glance_reload(AppGlanceReloadSession *session, size_t limit, void *c
 
 static void do_exit(void *ctx) { window_stack_pop_all(false); }
 
-static void exit_soon(const char *why) {
+// Ends the wakeup run and keeps how it ended, for the menu's Last wakeup row (D-89).
+static void exit_soon(JdvWakeOutcome outcome) {
   if (s_exiting) return;
   s_exiting = true;
-  APP_LOG(APP_LOG_LEVEL_INFO, "wakeup run: exit (%s)", why);
+  wake_record(outcome, s_started, s_cookie);
   saving_finish();
   app_timer_register(600, do_exit, NULL);
 }
@@ -52,10 +55,10 @@ static void exit_soon(const char *why) {
 static void wake_check_exit(void) {
   if (!s_wakeup || !g_model->ready) return;
   SyncPhase p = sync_phase();
-  if (p == SYNC_DONE) exit_soon("synced");
-  else if (p == SYNC_FAILED) exit_soon("sync failed");
-  else if (p == SYNC_DEMO) exit_soon("demo data");
-  else if (p == SYNC_IDLE && !sync_phone_ready() && s_hello_wait_over) exit_soon("no phone");
+  if (p == SYNC_DONE) exit_soon(JDV_WAKE_SYNCED);
+  else if (p == SYNC_FAILED) exit_soon(JDV_WAKE_SYNC_FAILED);
+  else if (p == SYNC_DEMO) exit_soon(JDV_WAKE_DEMO);
+  else if (p == SYNC_IDLE && !sync_phone_ready() && s_hello_wait_over) exit_soon(JDV_WAKE_NO_PHONE);
 }
 
 static void hello_wait_over(void *ctx) {
@@ -66,7 +69,7 @@ static void hello_wait_over(void *ctx) {
 
 static void time_limit(void *ctx) {
   s_limit_timer = NULL;
-  exit_soon("60 s");
+  exit_soon(JDV_WAKE_TIME_LIMIT);
 }
 
 // ------------------------------------------------------------ events
@@ -75,6 +78,14 @@ static void on_sync_changed(void) {
   saving_redraw();
   menu_redraw();
   wake_check_exit();
+}
+
+// The phone's settings page sent new settings (already saved).
+static void on_phone_settings(const JdvSettings *old) {
+  if (old->wake_on != g_settings.wake_on || old->wake_min != g_settings.wake_min) wake_schedule();
+  if (g_model->ready) model_resummarize();  // otherwise the build's end does it
+  home_redraw();
+  menu_redraw();
 }
 
 static void on_progress(void) {
@@ -91,12 +102,12 @@ static void init(void) {
   s_wakeup = launch_reason() == APP_LAUNCH_WAKEUP;
   settings_load();
   model_init();
-  sync_init(on_sync_changed);
+  sync_init(on_sync_changed, on_phone_settings);
   if (s_wakeup) {
     WakeupId id = 0;
-    int32_t cookie = 0;
-    wakeup_get_launch_event(&id, &cookie);
-    APP_LOG(APP_LOG_LEVEL_INFO, "wakeup run: cookie %d", (int)cookie);
+    s_started = time(NULL);
+    wakeup_get_launch_event(&id, &s_cookie);
+    APP_LOG(APP_LOG_LEVEL_INFO, "wakeup run: cookie %d", (int)s_cookie);
     saving_push();
     s_hello_timer = app_timer_register(HELLO_WAIT_MS, hello_wait_over, NULL);
     s_limit_timer = app_timer_register(WAKE_EXIT_MS, time_limit, NULL);
@@ -109,6 +120,7 @@ static void init(void) {
 }
 
 static void deinit(void) {
+  if (s_wakeup && !s_exiting) wake_record(JDV_WAKE_CLOSED, s_started, s_cookie);  // Back
   if (s_hello_timer) app_timer_cancel(s_hello_timer);
   if (s_limit_timer) app_timer_cancel(s_limit_timer);
   app_glance_reload(glance_reload, NULL);

@@ -2,7 +2,9 @@
   "name": "joie-de-vivre",
   "author": "Quartz Calibrator",
   "version": "0.1.0",
-  "keywords": ["pebble-app"],
+  "keywords": [
+    "pebble-app"
+  ],
   "private": true,
   "dependencies": {},
   "pebble": {
@@ -16,25 +18,37 @@
     "watchapp": {
       "watchface": false
     },
+    "capabilities": [
+      "health",
+      "configurable"
+    ],
+    "usesPermissions": [
+      "Health",
+      {
+        "name": "WriteFiles",
+        "reason": "To save your exports in a folder you choose"
+      }
+    ],
+    "plugin": {
+      "description": "Saves Joie de vivre's exports in a folder you choose",
+      "script": "src/plugin/plugin.js"
+    },
     "messageKeys": [
       "Cmd",
       "Seq",
       "Data",
       "Cursor",
-      "Status",
-      "TrendsOnly",
-      "PauseInsights",
-      "ZoneMode",
-      "ZoneLow",
-      "ZoneHigh",
-      "Age60",
-      "HideNights",
-      "RhrNote",
-      "WakeOn",
-      "WakeMin"
+      "Status"
     ],
     "resources": {
-      "media": []
+      "media": [
+        {
+          "type": "bitmap",
+          "name": "IMAGE_MENU_ICON",
+          "file": "images/menu_icon.png",
+          "menuIcon": true
+        }
+      ]
     }
   }
 }

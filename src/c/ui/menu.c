@@ -10,9 +10,11 @@ static Window *s_win;
 static MenuLayer *s_menu;
 
 enum { R_TRENDS, R_PAUSE, R_SYNC, R_ABOUT, R_MAIN_COUNT };
-enum { P_SOURCE, P_AGE, P_ZONE, P_NIGHTS, P_RHR, P_WAKE, P_TEST, P_COUNT };
+enum { P_SOURCE, P_AGE, P_ZONE, P_NIGHTS, P_RHR, P_WAKE, P_TEST, P_LAST, P_COUNT };
 
 static time_t s_test_at;  // the test wakeup, 0 = none
+static time_t s_last_at;  // the last wakeup run (D-89), 0 = none
+static uint8_t s_last_outcome;
 
 static uint16_t num_sections(MenuLayer *m, void *ctx) { return 2; }
 
@@ -32,7 +34,7 @@ static void draw_header(GContext *ctx, const Layer *cell, uint16_t section, void
 }
 
 static void row_text(MenuIndex *idx, const char **title, const char **sub, int *toggle) {
-  static char buf[40];
+  static char buf[48];
   *toggle = -1;
   if (idx->section == 0) {
     switch (idx->row) {
@@ -94,6 +96,20 @@ static void row_text(MenuIndex *idx, const char **title, const char **sub, int *
         *sub = "In 90 s, then close the app";
       }
       break;
+    case P_LAST:
+      *title = "Last wakeup";
+      if (s_last_at) {
+        // Prototype: 24-hour days, as wake.c (an hour off around a DST change).
+        time_t today = time_start_of_today();
+        int days = s_last_at >= today ? 0 : (int)((today - s_last_at + 86399) / 86400);
+        struct tm *t = localtime(&s_last_at);
+        jdv_fmt_last_wake(buf, sizeof(buf), days, t->tm_mday, t->tm_mon + 1, t->tm_hour, t->tm_min,
+                          s_last_outcome);
+        *sub = buf;
+      } else {
+        *sub = "None yet";
+      }
+      break;
     default:
       *title = "HR note"; *sub = "Note when higher than usual";
       *toggle = g_settings.rhr_note; break;
@@ -153,6 +169,7 @@ static void select(MenuLayer *m, MenuIndex *idx, void *ctx) {
       case P_WAKE:
         g_settings.wake_on = !g_settings.wake_on;
         settings_save();
+        sync_settings_changed();
         wake_schedule();
         s_test_at = 0;
         menu_layer_reload_data(s_menu);
@@ -161,17 +178,23 @@ static void select(MenuLayer *m, MenuIndex *idx, void *ctx) {
         s_test_at = wake_schedule_test();
         menu_layer_reload_data(s_menu);
         return;
+      case P_LAST: return;
       default: g_settings.rhr_note = !g_settings.rhr_note; break;
     }
   }
   settings_save();
-  if (rebuild) model_build(home_redraw, rebuild_done);
-  else model_resummarize();
+  if (rebuild) {
+    model_build(home_redraw, rebuild_done);  // its sync sends META with the settings
+  } else {
+    sync_settings_changed();  // the phone's settings page shows them (§8)
+    model_resummarize();
+  }
   menu_layer_reload_data(s_menu);
 }
 
 static void load(Window *w) {
   Layer *root = window_get_root_layer(w);
+  if (!wake_last(&s_last_at, &s_last_outcome)) s_last_at = 0;
   s_menu = menu_layer_create(layer_get_bounds(root));
   menu_layer_set_callbacks(s_menu, NULL, (MenuLayerCallbacks){
     .get_num_sections = num_sections,

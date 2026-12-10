@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Design v1.4: prototype with the watch UI (M2), store and ingest (M1), sync to the phone (M3) and the daily wakeup (M6) running on the emulator; store and ingest also on the Time 2 (§10.1) |
-| **Date** | 8 December 2026 |
+| **Status** | Design v1.12: prototype with the watch UI (M2), store and ingest (M1), sync to the phone (M3), the phone settings page (M4), the export (M5) and the daily wakeup (M6) running on the emulator; store, ingest, sync, the settings page, the Health permission, the export (through a phone plugin, D-86) and a test wakeup also on the Time 2 with the iPhone (§10.1). Next steps: §13.1 |
+| **Date** | 9 December 2026 |
 | **Evidence base** | `pebble-health-evidence-brief.md` v1.1 (Pebble project). Section references like "brief §3.10" point there |
 | **SDK checked** | Pebble SDK 4.44 docs (HealthService, Preferences, PebbleKit JS, Storage, Wakeup, Background Worker, AppMessage), 8 December 2026 |
 | **Working name** | "Joie de vivre" (D-04). Code identifiers: project `joie-de-vivre`, prefix `jdv` |
@@ -20,6 +20,14 @@ This document is the design brief for a Claude Code build session. Every design 
 | 1.2 | 2026-12-08 | Trends only sleep detail headline reads "Usual duration" (home row keeps "Usual · consistent", which is all that fits); mockup exports added in `design/mockups/` (D-49) |
 | 1.3 | 2026-12-08 | First probe run on the Time 2 (§10.1) and the facts it established (§2); first-run check uses steps and sleep only (§7.9); decisions made while building the prototype logged as D-51 to D-64; probe v3 results (§10.1); store layout as built (§5); milestone status (§13) |
 | 1.4 | 2026-12-08 | Sync protocol 1 as built (§6): the watch starts after its build, the phone keeps one day cursor, record layouts; phone keys as built (§9.1); state 32 bytes with the sync cursor (§5); daily wakeup and its screen (§7.11); decisions D-65 to D-72 |
+| 1.5 | 2026-12-09 | Health permission and the settings gear declared (§2); app icon; sync protocol 2: `META` carries the settings and `SETTINGS` brings the page's back (§6, §8); settings page as built (§9.2); decisions D-73 to D-78 |
+| 1.6 | 2026-12-09 | iPhone results: the Health permission is listed, the settings page round-trips both ways (§10.1, M4 done); where the phone app's icon comes from (§2, D-79); open items regrouped and a plan for the next steps (§12, §13.1) |
+| 1.7 | 2026-12-09 | Plan steps 2 and 3 built: the S1 and S2 tests as a temporary section of the settings page (§10); the export as built, with summary CSV, archive parts, export cursor, `tools/decode_export.py` and "About these metrics" (§9.1 to §9.3, M5); decisions D-80 to D-85; the growth of the summaries in every part (§12) |
+| 1.8 | 2026-12-10 | S1 and S2 on the iPhone (§10.1): the page is no secure context, so no Web Share and no async clipboard; a download shows the file with no way to save it; the old copy command reports success; pages up to 10 MB open; no storage limit up to 50 M characters. The Pebble app's page API and phone plugins (§2): the export saves both files in a folder through a plugin (D-86), copy is the fallback, download is gone (§9.3); the storage warning has no capacity to work from (D-87) |
+| 1.9 | 2026-12-10 | The export on the iPhone: the plugin saves both files in a picked folder; Copy pastes (§10.1, M5 done) |
+| 1.10 | 2026-12-10 | The page and the export start at the first day with data, not at the empty days the first launch read back (D-88); on the watch, a test wakeup ran and the Sync row updates (§10.1, §13.1) |
+| 1.11 | 2026-12-10 | The Tests section is gone from the settings page (D-80): the page limit is 9.5 MB (D-81), and the phone deletes the `tests` key and any S2 keys once (§9.1). S7 on the iPhone: the test wakeup ran with the Pebble app closed and the phone locked, with no backlight and no vibration (§10.1, D-36) |
+| 1.12 | 2026-12-10 | The wakeup run keeps how it ended, and the prototype menu shows it as "Last wakeup" (§5, §7.11, D-89): the Sync row cannot tell, because opening the app syncs too. S7: with the Pebble app closed, a sync still reached the phone (§10.1) |
 
 ---
 
@@ -59,6 +67,9 @@ The watch captures atomic data (per-minute records and activity sessions) and de
 | `Pebble.appGlanceReload()` (JS) is not supported in the mobile app | App Glance is set from C (D-34) |
 | Wakeups: max 8 per app; not within 30 s of now; not within 1 min of another app's wakeup. Launch detected via `launch_reason() == APP_LAUNCH_WAKEUP` | One daily wakeup, rescheduled each run (D-37) |
 | Health data is only available while Pebble Health is enabled in the mobile app | First-run check and message (§7.9) |
+| SDK 4.44 builds `manifestVersion` 2. The Pebble app gives a version-2 app only what `usesPermissions` declares and lists it before install ("uses no permissions" when empty). The health guide asks for the `health` capability; newer SDKs (that stamp SDK 5.113) refuse to build a health app without `Health` in `usesPermissions`, and the watch can then refuse health data to an app the user has not allowed | `package.json` declares `capabilities: ["health", "configurable"]` and `usesPermissions: ["Health"]` (D-73) |
+| The Pebble app (2.0; 1.16–1.18 as a preview) gives settings pages a `Pebble` object: `sendMessage('pkjs' or 'plugin', …)` answered by the phone script's `configmessage` event or the plugin's `registerConfigHandler`; `showDirectoryPicker` / `showOpenFilePicker` for the app's **plugin**; `openUrl` for a link in the browser, after asking. A plugin is a second phone script in the pbw (`pebble.plugin.script`); it shares `localStorage` with the phone script (same uuid), runs while the settings page is open (config requests time out after 5 min), and can write files in a folder the user picked, with the `WriteFiles` permission (checked in the app's source, coredevices/mobileapp, and developer.repebble.com/guides/plugins/preview, 10 Dec 2026). SDK 4.44 bundles the script into the pbw as it is | The export saves through a plugin (D-86); the page falls back to copying where there is none |
+| The launcher icon is a PNG resource of at most 25×25 with `menuIcon: true`; the App Glance uses it. The Pebble phone app does not show it: for a store app it shows the listing's icon (80×80 and 144×144 uploaded with the submission); for a sideloaded pbw it shows the image at the http(s) URL in appinfo `images.list` (`images.listTintable` for a single-colour image), which the SDK copies from `package.json` (checked in a build); without one, a placeholder. Source: `coredevices/mobileapp`, `libpebble3/.../appinfo/Images.kt` | One drawing at both sizes (D-77); the phone icon needs a public URL or a store listing (D-79) |
 
 ## 3. Architecture
 
@@ -88,8 +99,9 @@ The watch captures atomic data (per-minute records and activity sessions) and de
 
 ```
 joie-de-vivre/
-  package.json            # targetPlatforms ["emery"], capabilities ["configurable"]
+  package.json            # targetPlatforms ["emery"], capabilities ["health", "configurable"], usesPermissions ["Health"]
   wscript
+  resources/images/menu_icon.png  # 25×25 launcher icon (D-77)
   src/c/
     main.c                # launch handling, run sequence
     ingest.{c,h}          # HealthService reads, cursors
@@ -109,6 +121,7 @@ joie-de-vivre/
     export.js             # CSV + JSON builders, part splitting
   test/                   # host-compiled unit tests for derive.c with fixture days
   tools/decode_export.py  # reference decoder for the export file
+  tools/make_icons.py     # draws the icons (D-77)
 ```
 
 `derive.c` must be **pure** (no Pebble API calls) so it compiles and runs under host `gcc` with fixtures.
@@ -199,6 +212,7 @@ Key = `uint32 (kind << 24) | (day_index << 8) | block`, where `day_index` is day
 | `0x04` BMP | Sleep bitmap (block 0) and worn bitmap (block 1) (D-59) | 180 B | 1 bitmap | 30 days |
 | `0x10` | Settings | — | 1 value | — |
 | `0x11` | State: ingest cursor (`min_end`, D-58), oldest and newest stored day per kind, sync cursor and last sync; later the gap log | — | 1 value | — |
+| `0x12` | The last wakeup run (D-89): start time (u32), seconds it ran (u16), outcome (u8), test or daily (u8) | 8 B | 1 value | Replaced by the next run; kept when the data source changes |
 
 Worst case ≈ 45 × 8.6 KB + 18 KB + 13 KB + 10.8 KB ≈ 435 KB, below the 1 MB limit. Confirm the limit with `persist_get_max_size()` (S8).
 
@@ -248,10 +262,11 @@ Trends (§4.7) are computed when displayed, from these records; they are not sto
 
 ## 6. Sync protocol (watch ⇄ PebbleKit JS)
 
-Protocol 1, as built (`sync.c`, `sync_pack.c`, `src/pkjs/index.js`).
+Protocol 2, as built (`sync.c`, `sync_pack.c`, `src/pkjs/index.js`). Protocol 1 had an 18-byte `META` and no settings.
 
-- Transport: AppMessage. Message keys: `Cmd`, `Seq`, `Data` (byte array), `Cursor`, `Status`, plus the settings keys in §8. All integers in `Data` are little-endian.
-- **Start:** on `ready`, JS sends `HELLO` (retried every second, 5 times). The watch starts once it has `HELLO` **and** its build has finished (D-66): it sends `META`; the phone's `ACK` carries its `Cursor`, the day index from which it wants everything again (0 = everything). A build that starts during a sync stops it (D-66). With demo data the watch sends nothing; a phone that gets `META` from demo data answers `ERROR` and stores nothing (D-67).
+- Transport: AppMessage. Message keys: `Cmd`, `Seq`, `Data` (byte array), `Cursor`, `Status`. All integers in `Data` are little-endian.
+- **Start:** on `ready`, JS sends `HELLO` (retried every second, 5 times). The watch starts once it has `HELLO` **and** its build has finished (D-66): it sends `META`; the phone's `ACK` carries its `Cursor`, the day index from which it wants everything again (0 = everything). A build that starts during a sync stops it (D-66).
+- **Settings (D-74 to D-76):** `META` ends with the watch's settings (the 7 bytes of §8), so the settings page shows what the watch uses. With demo data or an empty store the watch sends `META` alone: the phone stores the settings and acknowledges without a cursor, and nothing else follows (D-67, D-75). A setting changed in the watch menu sends `META` alone right away when the phone is connected and no sync is running (after the running one otherwise). The page's settings go to the watch as `SETTINGS`; the watch applies and saves them, reschedules the wakeup if its time changed, and redraws. If the watch cannot be reached (3 tries), the phone keeps them as pending and sends them before `HELLO` on the next start; while they are pending, `META` does not replace them on the phone, and they are sent again after its ack.
 - **One message in flight:** the watch packs the next message only after the phone has acknowledged the previous one. The phone replies `ACK` with `Seq` and `Status` only after `localStorage.setItem()` has succeeded. All phone writes are upserts keyed by date (and block), so resends are harmless.
 - **Order:** `META` → `DAY` → `BMP` → `SES` → `MIN` → `DONE`, each over the days from the cursor to today that the store holds. `DONE` carries the new cursor: yesterday (D-65), so yesterday and today are always sent again (D-10); unchanged if the phone ran out of space.
 - **Watch cursor:** on the `DONE` ack the watch saves `synced_day` = that cursor and `last_sync` (§5); minutes before `synced_day` are pruned after 14 days instead of 45 (D-69). A phone whose cursor is lower than `synced_day` (a new phone, or cleared storage) lowers it.
@@ -261,16 +276,15 @@ Protocol 1, as built (`sync.c`, `sync_pack.c`, `src/pkjs/index.js`).
 
 | Cmd | Direction | Payload |
 |---|---|---|
-| 1 `HELLO` | phone → watch | `Seq` = protocol version (1) |
-| 2 `ACK` | phone → watch | `Seq` of the message, `Status` (0 ok, 1 full, 2 error); the `META` ack also carries `Cursor` |
-| 10 `META` | watch → phone | 18 B: u8 protocol, u8 algo version, u8 store schema, u8 source, u16 today, i16 UTC offset (minutes), u32 `min_end`, u32 persist max size, u16 app version |
+| 1 `HELLO` | phone → watch | `Seq` = protocol version (2) |
+| 2 `ACK` | phone → watch | `Seq` of the message, `Status` (0 ok, 1 full, 2 error); the `META` ack also carries `Cursor` when records follow |
+| 3 `SETTINGS` | phone → watch | `Data` = the 7 settings bytes (§8); delivery is confirmed by AppMessage itself, no `ACK` |
+| 10 `META` | watch → phone | 25 B: u8 protocol, u8 algo version, u8 store schema, u8 source, u16 today, i16 UTC offset (minutes), u32 `min_end`, u32 persist max size, u16 app version, then the 7 settings bytes |
 | 11 `DAY` | watch → phone | n × 32-B daily summaries (§5) |
 | 12 `BMP` | watch → phone | n × (u16 day, 180-B sleep bitmap, 180-B worn bitmap); days without any worn minute are not sent (D-72) |
 | 13 `SES` | watch → phone | n × (u16 day, u8 count, count × 10-B sessions starting on that day) |
 | 14 `MIN` | watch → phone | n × (u16 day, u8 block, u8 minutes, minutes × 6 B); 42 minutes per block, 12 in block 34 |
 | 15 `DONE` | watch → phone | 4 × u16: day records, bitmaps, session days and minute blocks sent; `Cursor` = the phone's new cursor |
-
-Settings (`SETTINGS`, phone → watch) come with M4.
 
 ## 7. Watch UI
 
@@ -335,22 +349,22 @@ Check `health_service_metric_accessible()` for steps and sleep (not HR: the acce
 - Trends only: no second line (app name only).
 
 ### 7.11 Daily wakeup (D-36, D-37, D-70)
-Every launch cancels the app's wakeups and schedules the next one at the set time (default 04:00; retried a minute later up to 10 times if another app's wakeup is within a minute). A wakeup launch shows "Saving today's data…" with a progress bar (build to 60 %, then the sync) and "Back to your watch face in a moment." (mockup 5), builds (which copies the day's minutes into the store), syncs if the phone's JS said `HELLO` within 15 s, and exits as soon as the sync is done or failed, without a phone after 15 s, or after 60 s. A wakeup while the app is open only schedules the next one. The prototype menu has "Daily save" (on/off) and "Test wakeup" (in 90 s).
+Every launch cancels the app's wakeups and schedules the next one at the set time (default 04:00; retried a minute later up to 10 times if another app's wakeup is within a minute). A wakeup launch shows "Saving today's data…" with a progress bar (build to 60 %, then the sync) and "Back to your watch face in a moment." (mockup 5), builds (which copies the day's minutes into the store), syncs if the phone's JS said `HELLO` within 15 s, and exits as soon as the sync is done or failed, without a phone after 15 s, or after 60 s. A wakeup while the app is open only schedules the next one. Each run keeps how it ended (D-89): sent to phone (the sync finished), phone not reached (no `HELLO` in 15 s), sync broke off (the phone stopped answering), out of time (60 s), demo, not sent, or closed early (Back); the log says the same with the seconds it ran. The prototype menu has "Daily save" (on/off), "Test wakeup" (in 90 s) and "Last wakeup" ("Today 04:00 · sent to phone", "Yesterday 04:00 · phone not reached", or "8 Dec 04:00 · …"; "None yet").
 
 ## 8. Settings (phone page ⇄ watch)
 
-| Setting | Default | Message key | Notes |
+| Setting | Default | In the settings bytes | Notes |
 |---|---|---|---|
-| Trends only | Off | `TrendsOnly` | Trends instead of measurements on every watch screen and the glance; exports unaffected |
-| Pause insights | Off | `PauseInsights` | Hides metrics and the glance line; capture and sync continue |
-| Steps target | Adaptive | `ZoneMode` | Adaptive or fixed. Help text explains adaptive with the 5,600-step example (§4.1) |
-| Fixed zone low/high | 7,000 / 8,000 | `ZoneLow`, `ZoneHigh` | Only when fixed |
-| Age group | Under 60 | `Age60` | Sets the reference band and the target cap |
-| Hide individual nights | Off | `HideNights` | Sleep "morning lock" |
-| Resting HR note | Off | `RhrNote` | Elevation note opt-in |
-| Daily save & sync | On, 04:00 | `WakeOn`, `WakeMin` | Minutes after midnight |
+| Trends only | Off | flag bit 0 | Trends instead of measurements on every watch screen and the glance; exports unaffected |
+| Pause insights | Off | flag bit 1 | Hides metrics and the glance line; capture and sync continue |
+| Steps target | Adaptive | flag bit 2 (fixed) | Adaptive or fixed. Help text explains adaptive with the 5,600-step example (§4.1); its cap follows the age group |
+| Fixed zone low/high | 7,000 / 8,000 | u16, u16 | Only when fixed; 1,000 ≤ low < high ≤ 30,000 (page and watch both check) |
+| Age group | Under 60 | flag bit 3 (60+) | Sets the reference band and the target cap |
+| Hide individual nights | Off | flag bit 4 | Sleep "morning lock" |
+| Resting HR note | Off | flag bit 5 | Elevation note opt-in |
+| Daily save & sync | On, 04:00 | flag bit 6, u16 | Minutes after midnight |
 
-Trends only and Pause insights can also be toggled in the watch menu; the watch sends the change to the phone on the next sync.
+The 7 bytes are: u8 flags, u16 zone low, u16 zone high, u16 wakeup minute (D-74). Trends only and Pause insights can also be toggled in the watch menu (and, in the prototype, the other settings too); the watch sends the change to the phone right away when it is connected, otherwise with the next sync (§6).
 
 Phone-only items: storage status, last sync, last export, export buttons, "About these metrics".
 
@@ -360,56 +374,71 @@ Phone-only items: storage status, last sync, last export, export buttons, "About
 
 ### 9.1 Storage (D-41, D-42)
 As built (protocol 1); dates are the watch's local dates (day index 0 = 2020-01-01).
-- `meta`: JSON: `schema`, `sync_day` (the cursor, §6), `last_sync` (ms), `chars_stored`, `storage_full`, `watch` (the last `META`: protocol, algo, schema, today, UTC offset, persist max, app version). Later: `capacity_chars`, last export, export cursor, gap log.
-- `settings`: JSON (M4).
+- `meta`: JSON: `schema`, `sync_day` (the cursor, §6), `last_sync` (ms), `chars_stored`, `storage_full`, `watch` (the last `META`: protocol, algo, schema, source, today, UTC offset, persist max, app version). Later: the gap log.
+- `settings`: JSON `{ values, pending }`: the settings the page shows (from the last `META`, or as saved on the page) and whether the page's are still to be delivered (§6).
 - `d:YYYY-MM-DD`: daily summary as JSON (decoded fields; `utc_offset_min` in minutes, `sri_7d` null when n/a).
 - `b:YYYY-MM-DD`: base64 of 360 bytes: sleep bitmap, then worn bitmap.
 - `s:YYYY-MM-DD`: JSON array of `[type, start, end]` (UTC seconds) for the sessions starting that day (D-71).
 - `m:YYYY-MM-DD:BB`: base64 of a minute block (BB = 00–34; 252 bytes, 72 in block 34).
 - `idx`: sorted list of dates that have a daily summary.
+- `midx`: sorted list of dates that have minute blocks (the archive's parts are planned from it). Storage from before `midx` existed gets it once, by looking for the blocks of every date in `idx`.
+- `export`: JSON `{ next, done, last_full, last_csv, months }`: the export cursor (the first day of minutes of the next part, null for a new archive), the parts of the archive in progress already saved, when the last complete archive and the last summary were saved, and per month (`YYYY-MM`) when its minutes were last saved in an archive part (for "Clear minute data for months already saved", D-41).
+- `export_folder` (written by the plugin, D-86): JSON `{ id, name }` of the folder the user picked; the id is the Pebble app's grant for it.
+- `meta.watch_info`: the watch's platform, model and firmware as the phone script last saw them, for the plugin's archive header.
+- Gone since v1.11: `tests` (the S1 and S2 results, D-80), the S2 test keys `s2:N` and `meta.capacity_chars`. The phone script deletes them once, on its first start without the tests, and lowers `chars_stored` by the size of `tests`.
 - Base64 is encoded in the script (`btoa` is not available in every JS runtime of the Pebble app).
 - Always write with `setItem()` (Android persists property assignments only when JS stops).
-- **Retention: forever** (user decision). `chars_stored` is tracked on every write. At ≥ 80% of `capacity_chars` (measured in S2) the settings page shows a warning. On a `setItem` exception: set `storage_full`, reply `ACK FULL` to minute blocks, show a banner. The only deletion is a manual "Clear minute data for months already exported", behind a confirmation.
-- Estimated growth: ≈ 12 K characters per day of minute data plus ~0.6 K of derived data, so ≈ 4.6 M characters per year. Whether that fits depends on S2.
+- **Retention: forever** (user decision). `chars_stored` is tracked on every write. S2 found no limit up to 50 M characters on the iPhone, so there is no capacity for the 80 % warning (D-87); the page shows the space used. On a `setItem` exception: set `storage_full`, reply `ACK FULL` to minute blocks, show a banner. The only deletion is a manual "Clear minute data for months already exported", behind a confirmation.
+- Estimated growth: ≈ 12 K characters per day of minute data plus ~0.6 K of derived data, so ≈ 4.6 M characters per year. S2 found no limit up to 50 M characters on the iPhone: 10 years or more.
 
-### 9.2 Settings page (D-43)
-On `showConfiguration`, `settings_page.js` builds a self-contained HTML page (inline CSS/JS, no network), embeds the current settings, storage status and the export payload, and calls `Pebble.openURL('data:text/html;base64,…')`. **Save settings** returns the settings via `pebblejs://close#<json>`; `webviewclosed` stores them and sends `SETTINGS` to the watch.
+### 9.2 Settings page (D-43, D-78)
+As built (`src/pkjs/settings_page.js`). On `showConfiguration`, `index.js` builds a self-contained HTML page (inline CSS and script, system font, no network) with the current settings and the phone's data status, and calls `Pebble.openURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))` (as Clay does; no base64 needed for UTF-8 text). Every button that closes the page goes to `pebblejs://close#<URI-encoded JSON>`, or to the `return_to` address the emulator passes in the query string. The answer is `{ "v": 2, "settings": {…} }` plus `saved` when something was exported on the page (the summary, the archive part, or `full` for a complete archive saved in a folder, §9.3). `webviewclosed` checks the settings (anything missing or out of range keeps its old value), stores them and sends `SETTINGS` (§6) only when they changed or are still pending; the flat answer of the first page (the settings alone) is still read. Closing the page without a button changes nothing, except a save in a folder: the page reports that to the phone script at once with `Pebble.sendMessage('pkjs', { type: 'saved', … })` where the app offers it.
 
-### 9.3 Export (D-44, D-45, D-46)
-- **Summary CSV** (`joie-de-vivre-summary-YYYYMMDD.csv`): one row per day, all time. Columns: `date, steps, worn_hours, zone_low, zone_high, in_zone, long_still_spells, longest_still_min, still_min, sleep_start, sleep_end, time_in_bed_min, estimated_sleep_min, nap_min, resting_hr_bpm, rhr_samples, sri_7d, utc_offset_min, flags`.
+The page follows the mockup: Display, Steps target (with the fixed zone's two fields and a message when they are invalid), Sleep, Resting heart rate, Daily save and sync, Data on this phone, Export (§9.3), "About these metrics" (a closed `<details>` with the watch's About texts), and Save settings (the Tests section of v1.7 to v1.10 is gone, D-80). Data on this phone shows the days stored and their dates (from the first day with data, D-88), the space used in characters (no percentage or warning: D-87), the last sync, and the last full archive ("Not yet", its date, or "1 of 3 parts saved"). Notes appear when the page's settings are still pending, when the watch shows demo data, when the watch has never connected, and when the phone's storage is full. Tested in headless Chrome (`make -C test page`) and through `pebble emu-app-config`.
+
+### 9.3 Export (D-44, D-45, D-46, D-81 to D-86)
+As built (`src/pkjs/export.js`, pure; the plugin writes the files into a folder, and `index.js` also puts them into the page for the fallback).
+- **Summary CSV** (`joie-de-vivre-summary-YYYYMMDD.csv`): one row per day with a summary, from the first day with data (D-88); CRLF line breaks; empty cells for values that do not apply. Columns: `date, steps, worn_hours, zone_low, zone_high, in_zone, long_still_spells, longest_still_min, still_min, sleep_start, sleep_end, time_in_bed_min, estimated_sleep_min, nap_min, resting_hr_bpm, rhr_samples, sri_7d, utc_offset_min, flags`. `sleep_start`/`sleep_end` are local times (`2026-12-07T22:41`) and only filled with a main sleep; `resting_hr_bpm` only when valid; `flags` are the day flags of §5 (1 valid, 2 main sleep, 4 RHR valid, 8 SRI valid, 16 paused, 32 partial, 64 zone override).
 - **Full archive JSON** (`joie-de-vivre-export-YYYYMMDD[-partN].json`):
 
 ```json
 {
   "format": "joie-de-vivre-export", "schema_version": 1,
-  "exported_at": "2026-12-08T09:00:00+01:00",
-  "app_version": "1.0.0", "algo_version": 1,
-  "watch": { "platform": "emery", "firmware": "…" },
-  "settings": { },
-  "part": { "index": 1, "count": 3, "from": "2026-09-01", "to": "2026-11-30" },
-  "gaps": [ { "from": "…", "to": "…", "reason": "watch_buffer_overflow" } ],
-  "daily": [ { "date": "2026-11-30", "steps": 7412, "…": "…" } ],
-  "sessions": [ { "type": "sleep", "start": "…", "end": "…" } ],
+  "exported_at": "2026-12-09T06:49:21+01:00",
+  "app_version": "0.1", "algo_version": 1,
+  "watch": { "platform": "emery", "model": "…", "firmware": "4.9.0" },
+  "settings": { "trends_only": false, "…": "…" },
+  "part": { "index": 1, "count": 3, "from": "2026-09-01", "to": "2026-10-31" },
+  "gaps": [],
+  "daily": [ { "date": "2026-11-30", "steps": 7412, "…": "the summary CSV's columns" } ],
+  "sessions": [ { "type": "sleep", "start": "2026-11-29T21:41:00Z", "end": "2026-11-30T05:12:00Z" } ],
   "sleep_bitmaps": { "2026-11-30": "<base64, 180 bytes>" },
+  "worn_bitmaps": { "2026-11-30": "<base64, 180 bytes>" },
+  "bitmap_encoding": "bit i = minute i after local midnight, least significant bit first",
   "minutes": {
     "encoding": "jdv-minute-v1", "record_bytes": 6,
     "layout": ["steps:u8", "vmc:u16le", "hr_bpm:u8", "orientation:u8", "flags:u8"],
+    "flags": { "invalid": 1, "light_mask": 14, "missing": 16 },
     "days": { "2026-11-30": "<base64, 8640 bytes, minute 0 = local midnight>" }
   }
 }
 ```
 
-- **Parts:** summary CSV, daily, sessions, bitmaps and gaps are always complete (small). Minute data is added month by month until the embed limit `MAX_EMBED` (from S1) is reached. If more remains, the page says "Part 1 of 3 · tap the settings gear again for part 2"; an export cursor tracks progress.
-- **Saving the file, in order of preference** (the winning method is chosen by S1): `navigator.share({ files })` → `<a download>` with a Blob URL → for the CSV only, "Copy to clipboard" plus a text view. Export stays inside the settings page; there is no server upload (user decision).
+  Session types: `sleep`, `restful_sleep`, `walk`, `run`, `workout`; times in UTC. A day of minutes has all 1,440 records; minutes the phone never received carry only the `missing` flag. `gaps` stays empty until the gap log exists (D-39).
+- **Parts (D-83):** the summary CSV, `daily`, `sessions` and the bitmaps are in every part (small); minute days are split over parts, whole months while they fit, a month that alone is too big by days. The page's `data:` URL may be at most 9,500,000 characters (D-81); `index.js` builds the page, measures its real length and replans with the measured size of a day (at most 4 times). In the page, a day of summaries (daily row, CSV row, bitmaps, ≈ 4 sessions) takes ≈ 1,640 characters, ≈ 0.6 M a year, and a day of minutes ≈ 11,550. If the summaries alone no longer fit, the page leaves the archive out and says so, and if even the summary CSV does not fit, that too: the settings page itself must always open (D-85).
+- **Cursor (D-82):** the page offers one part at a time ("Save full archive (JSON) · part 1 of 3", with "tap the settings gear again for part 2"). When the page closes with a button and reports the part saved, the phone moves `export.next` to the first day of the next part; after the last part it notes `last_full` and the next archive starts again at part 1, with all data. `months` records when each month's minutes were saved.
+- **Saving in a folder (D-86)**, where the Pebble app has the page API and the plugin is running (the page waits for its `ready`): the Export section shows the folder and **Save summary and archive**. The first save asks for a folder (`Pebble.showDirectoryPicker({ mode: 'readwrite' })`); the page hands the grant's id to the plugin, which keeps it in `export_folder`. On Save the plugin (`src/plugin/main.js`, joined with `export.js` into `src/plugin/plugin.js` by `tools/make_plugin.py`) reads the phone's keys itself and writes `joie-de-vivre-summary-YYYYMMDD.csv` and `joie-de-vivre-export-YYYYMMDD.json` (the **complete** archive, one part, every day of minutes) into the folder, replacing files of the same name, in writes of 1 M characters. The page shows the names and sizes, notes the archive as complete (`saved.full`, at once through the phone script's `configmessage`), and "Last full archive" becomes today. A refused or cancelled pick, a missing `WriteFiles` grant and a withdrawn folder each get their own message. No server is involved (user decision).
+- **Without the plugin** (an older Pebble app, or the emulator): `navigator.share({ files })` where the web view can share files, else the clipboard (`navigator.clipboard.writeText`, else `execCommand('copy')`); when the web view cannot share files the buttons read "Copy summary (CSV)" and "Copy full archive (JSON)" and a line says so. "Show summary as text" puts the CSV in a text box. No download: in the Pebble app on the iPhone it shows the file in the page with no way to save it (S1). The parts, the cursor and the size limit above apply to this way only.
+- The CSV is embedded in the page as a JSON string and the archive as JSON (`<` escaped as `\u003c`), in `<script>` elements that the page reads; raw text would lose the CSV's CRLF line breaks to HTML parsing.
 - Exports contain **exact values** regardless of Trends only; rounding and trend wording are display-only.
-- `tools/decode_export.py` decodes `minutes.days` into per-minute rows and serves as the format reference.
+- **`tools/decode_export.py`** is the format reference: `python3 tools/decode_export.py EXPORT.json [PART2.json …] --minutes minutes.csv --daily daily.csv` checks the format, prints what the file holds, merges the parts of one archive, and writes one row per minute (`date, minute, time, steps, vmc, hr_bpm, orientation, invalid, light, missing, asleep, worn`) and the daily rows. Its `--daily` output equals the summary CSV byte for byte (tested in `test/test_decode.py` and on an archive saved from the emulator's page).
 
 ## 10. Spikes (run before building)
 
 | ID | Question | Method | Blocks |
 |---|---|---|---|
-| **S1** | Can the settings page in the Core Pebble app save a file? On iPhone and Android: max `data:` URL size for `openURL`; `navigator.share({files})`; `<a download>` + Blob; `navigator.share({text})`; clipboard | Throwaway app with a test page of 0.1/1/2/5 MB | Export (D-44, D-45) |
-| **S2** | `localStorage` capacity in PebbleKit JS (iOS JavaScriptCore, Android WebView) | Write 100 KB strings until an exception; record total characters | Storage warning (D-41) |
+| **S1** | Can the settings page in the Core Pebble app save a file? On iPhone and Android: max `data:` URL size for `openURL`; `navigator.share({files})`; `<a download>` + Blob; `navigator.share({text})`; clipboard | The settings page's Tests section (D-80, v1.7 to v1.10): each method with a file of 0.1/1/2/5 MB; test pages of 1/2/5/10 MB; the web view's features, and from v1.8 the Pebble app's page API and whether the plugin answered | Export (D-44, D-45, D-86) |
+| **S2** | `localStorage` capacity in PebbleKit JS (iOS JavaScriptCore, Android WebView) | From the Tests section: the phone script wrote 100,000-character test keys (then 10,000 and 1,000) until a write failed or was silently dropped, at most 50 M characters or 90 s, then deleted them | Storage warning (D-41) |
 | **S3** | AppMessage max sizes and throughput on emery with the Core app | Log `app_message_*_size_maximum()`; time 200 KB of `MIN` blocks | Chunk size, wakeup time budget |
 | **S4** | How far back does `health_service_get_minute_history()` return data on Time 2? | Request 30 days ago, 14, 7 … | Buffer sizes (D-07) |
 | **S5** | HR samples per night on Time 2 (default sampling) | Count `heart_rate_bpm > 0` minutes in main sleep over 5 nights | RHR minimum-sample rule (D-18) |
@@ -418,7 +447,10 @@ On `showConfiguration`, `settings_page.js` builds a self-contained HTML page (in
 | **S8** | Persist limit and write speed on emery | `persist_get_max_size()`; time 35 × 256-B writes | Storage plan (§5) |
 | **S9** | SRI band calibration | After ≥ 4 weeks of data, compare Pebble SRI with the expected population spread | SRI bands (D-17) |
 
-S3–S8 run from one throwaway watchapp, `spikes/probe/` (see its README). S1 and S2 need a phone-side test page and have not started.
+S3–S8 run from one throwaway watchapp, `spikes/probe/` (see its README). S1 and S2 ran from a **Tests (prototype)** section at the bottom of the settings page (D-80), removed in v1.11 once both had run on the iPhone:
+- *Saving a file:* a size, then Share as file, Download, Share as text and Copy in turn; each result was listed on the page and went to the phone with the next button that closed the page, with what the web view supports.
+- *Page size:* "Open 2 MB" closed the page, and the next tap on the gear opened a test page padded to 2 MB; Save settings on it recorded the size as working, and a page that did not answer recorded it as failed.
+- *Phone storage:* Measure closed the page and started S2 in the phone script (with the watch app open: PebbleKit JS runs only while it is); the next page showed the result.
 
 ### 10.1 Results
 
@@ -434,10 +466,15 @@ Pebble Time 2, 8 Dec 2026: probe v2, then probe v3 (which prints the time range 
 | S5 | One night (7–8 Dec, 22:41–06:05, 444 min): 40 HR samples, all minutes valid, P10 = 60 bpm. Awake at rest (19:53–20:37) HR also came every 11 minutes | Default sampling ≈ 1 per 11 min, so a 5-h night gives ≈ 27 samples, above the 12-sample minimum (D-18) | 4 more nights |
 | S5 | HR accessibility (raw masks): sum check 4 (not supported); averaged check over today 4, over last night 4, "now" 1 (available); peek 69 bpm | First-run check uses steps and sleep only (§7.9, D-57) | — |
 | S6 | Not run as a protocol. A 45-minute sample (19:53–20:37, activity not recorded; probably at the computer running the probe): steps 0 in 44 minutes; VMC median 610, quartiles 308–1,308, 0 in 4 minutes, max 2,716 (4,559 in the one minute with 13 steps) | A VMC threshold low enough to call this "still" must sit above ≈ 1,300–2,700; until S6, still = 0 steps (D-20) | Run the protocol |
-| S7 | Wakeup scheduled (id 1262304005). JS `ready` arrived 61 and 138 ms after launch (iPhone, app state unknown). Emulator, the app's own wakeup (§7.11): launch, build, `HELLO`, sync of 2 days and exit within ≈ 1 s; with the phone simulator paused it exits after 15 s | — | On the watch: "Test wakeup" in the menu, close the app, watch the screen when it fires; once with the iPhone app in the background |
+| S7 | Wakeup scheduled (id 1262304005). JS `ready` arrived 61 and 138 ms after launch (iPhone, app state unknown). Emulator, the app's own wakeup (§7.11): launch, build, `HELLO`, sync of 2 days and exit within ≈ 1 s; with the phone simulator paused it exits after 15 s. Time 2, 10 Dec: "Test wakeup" ran the saving run successfully (user). Again with the Pebble app closed (swiped away in the iOS app switcher) and the iPhone locked, started from the watch: the run completed, **no backlight, no vibration** (user: as wanted at night). A further test run at 07:07, again with the Pebble app closed: afterwards the menu's Sync row said "Last synced just now" (within 2 minutes) | The wakeup does not disturb at night: 04:00 stays the default (D-36). A closed Pebble app still answers the watch: a sync reached the phone, for the wakeup run or for the launch that read the row (opening the app syncs too, so the row cannot tell which). The menu's Last wakeup row now tells (D-89); on the emulator it read "sent to phone", and "phone not reached" with the phone simulator paused | The Last wakeup row after a night with the Pebble app closed; 7 nights (M6) |
 | S8 | Watch: `persist_get_max_size()` 1 MiB; 35 × 256-B writes 37 ms (≈ 1 ms each), reads 2 ms | §5 plan fits | — |
 | S8b | Watch: probe v3 measured 35 writes in 36 ms with 35 values stored and 274 ms with 805 (≈ 8 ms per write); probe v3.1 deleted all 1,610 values in 21.0 s (≈ 13 ms each). The CloudPebble log connection dropped during S8b both times (cause unknown). Emulator: 35 writes 7 ms with 35 values, 70 ms with 805, 137 ms with 1,610; 35 reads of existing keys ≤ 5 ms; 35 reads of absent keys 136 ms (≈ 4 ms each, as slow as a write; avoiding them made a normal launch 8× faster, 1.3 s → 0.16 s); deleting 1,610 values 5.9–10.9 s | The watch is ≈ 2–4× slower than the emulator; with ≈ 13 ms per write in a full store, a normal launch (≤ 40 writes) spends ≤ 0.5 s writing and a 45-day backfill ≈ 20 s. Acceptable with the progress screen: no packing for now. Persist work stays bounded (§5, D-61). If heavy writes disturb Bluetooth, sync must not run while the store is being written (the run sequence already orders ingest → derive → sync, §3) | — |
 | App | Time 2, "This watch": a normal launch (2 days re-read, 8 re-derived) 1.1 s; the first read from an empty store (100 days, 6 with data, 132 minute values) ≈ 5 s; clearing a store with 72 days of demo data 4 s; switching sources during a build stops it cleanly. Last night matches S5 (22:41–06:05, 408 min estimated sleep, RHR 60 from 40 samples) | Launch times acceptable | — |
+| App | Time 2 with the iPhone, 9 Dec: the Pebble app lists the Health permission (D-73). Settings page: Pause insights switched on the page reached the watch; a change in the watch menu showed on the page. The phone app shows a placeholder icon (D-79) | M4 done | — |
+| S1, S2 | Emulator only (tools check; its browser is not the Pebble app's web view): headless Chrome has no Web Share, so the chain downloads; the CSV, the archive and a 0.1 MB test file arrived, and the phone noted them. The emulator's PebbleKit JS storage took 50 M characters without a limit ("stopped", < 1 s), and all test keys were deleted | Tools work | — |
+| S1 | iPhone, 10 Dec: the web view reports share no, share files no, download yes, clipboard no, **secure context no** (a `data:` page is not one, and Web Share and the async clipboard need one). Share as file and Share as text: "not available" at every size. Copy: "copied (older method)" at 0.1, 1, 2 and 5 MB (`execCommand('copy')` returned true; a paste into Notes showed the text arrives). Download: the web view shows the file (the CSV as a table, text as text) with no way to save it, and the page is gone. Page size: 1, 2, 5 and **10 MB** opened | No way of the page's own saves a file; the export goes through a plugin (D-86); copy stays as the fallback; download is dropped; parts may be up to 9.5 MB (D-81) | — |
+| App | Time 2 with the iPhone, 10 Dec, the plugin export (D-86): the Pebble app asked for Write files at install; the page reported "page API yes, plugin yes"; Save summary and archive asked for a folder once and saved both files there, visible in Files | M5 done | — |
+| S2 | iPhone, 10 Dec: **no limit found** up to 50,101,418 characters (2 s); the test keys were deleted | ≈ 4.6 M characters a year fit for 10 years or more; the 80 % warning has no capacity to work from (D-87) | — |
 | App | 4 and 7 Dec have 1,440 and 1,434 valid minutes but no sleep session for the nights before them. Either the watch was worn and Pebble did not detect sleep, or it lay off the wrist and Pebble still marks those minutes valid. In the second case worn time, valid days and still spells are overstated | If off-wrist minutes count as valid, define "worn" with HR samples nearby (the Time 2 samples HR every ≈ 11 min when worn) | The app log now prints per day: minutes with HR, minutes without movement, longest run |
 
 ## 11. Decision log
@@ -481,7 +518,7 @@ Pebble Time 2, 8 Dec 2026: probe v2, then probe v3 (which prints the time range 
 | D-33 | Explicit learning states with "N more days" | Claude | Honest about thresholds (D-13, D-17, D-18) instead of showing unstable numbers | — |
 | D-34 | App Glance shows steps and sleep only when learning is done, Trends only is off and insights are not paused; otherwise "Learning your usual", "Insights paused", or nothing (Trends only). Set from C | User (rule, v1.1) / Claude (fallback texts) | Keeps numbers out of the launcher when the user chose not to see them; `appGlanceReload` from JS is unsupported | — |
 | D-35 | Sync over AppMessage to PebbleKit JS | Claude | Datalogging cannot reach PebbleKit JS | — |
-| D-36 | Sync on every app open plus one daily wakeup at a user-set time; default 04:00 | User (daily wakeup at a set time) / Claude (default time) | 04:00: phone usually nearby, watch not in use. Move to daytime if S7 shows the wakeup lights the screen or vibrates | S7 |
+| D-36 | Sync on every app open plus one daily wakeup at a user-set time; default 04:00 | User (daily wakeup at a set time) / Claude (default time) | 04:00: phone usually nearby, watch not in use. Move to daytime if S7 shows the wakeup lights the screen or vibrates | S7 on the iPhone, 10 Dec: neither, so 04:00 stays |
 | D-37 | Wakeup run: save, sync if the phone's JS says `HELLO` within 15 s, exit within 60 s, reschedule the next wakeup | Claude | Keeps the interruption short | S3, S7 |
 | D-38 | Phone-driven cursors (now one day cursor, D-65), one message in flight, ACK after `setItem`, idempotent upserts, recent derived days always resent | Claude | Simple and loss-free given JS only runs while the app is open | S3 |
 | D-39 | Unsynced minute data is kept up to 45 days on the watch; older is dropped and logged as a gap (synced and exported) | Claude | Bounded watch storage; gaps are recorded, not hidden | S8 |
@@ -489,7 +526,7 @@ Pebble Time 2, 8 Dec 2026: probe v2, then probe v3 (which prints the time range 
 | D-41 | Phone keeps all data forever; warns at 80% of measured capacity; on quota errors stops minute sync and shows a banner; only manual clearing of already-exported months | User (forever + warn) / Claude (mechanics) | — | S2 |
 | D-42 | `localStorage` layout with per-block minute keys, a date index and `setItem()` only | Claude | Idempotent upserts; works on iOS JavaScriptCore (no Blob/DOM) | S2 |
 | D-43 | Settings page = generated self-contained HTML opened as a `data:` URL, not Clay | Claude | Works offline with no hosting; Clay cannot do export | S1 |
-| D-44 | Export only from the settings page, no server upload; save via share(files) → download → copy, chosen by S1 | User (settings page only) / Claude (method chain) | — | S1 |
+| D-44 | Export only from the settings page, no server upload; save via share(files) → download → copy, chosen by S1 | User (settings page only) / Claude (method chain) | — | S1 found none that saves a file on the iPhone: D-86 |
 | D-45 | Two export formats: summary CSV (all days) and full archive JSON (schema v1, base64 binary minute data), split into monthly parts above the embed limit | Claude | CSV for spreadsheets, JSON for complete analysis; base64 binary keeps minute data ~4× smaller than CSV | S1 |
 | D-46 | Exports contain exact values; rounding and trend wording are display-only | Claude | Exports are for analysis; honest precision applies to what the user sees daily | — |
 | D-47 | No network access anywhere in v1 | Claude | Data stays on watch and phone until the user exports | — |
@@ -518,30 +555,70 @@ Pebble Time 2, 8 Dec 2026: probe v2, then probe v3 (which prints the time range 
 | D-70 | Wakeup run as built: exit when the sync is done or failed, after 15 s without `HELLO`, or after 60 s; the next daily wakeup is scheduled on every launch; settings gain `wake_on` and `wake_min` after the 14 bytes of settings version 1, which still read | Claude | D-37; keeps the user's settings across this update | S7 |
 | D-71 | Phone sessions are stored per start day (`s:YYYY-MM-DD`) instead of per month | Claude | Matches the watch's keys (D-60), so a resent day replaces its sessions without reading a month | — |
 | D-72 | Days without any worn minute send no bitmaps | Claude | Saves phone storage for days the watch was off | — |
+| D-73 | Declare `usesPermissions: ["Health"]` as well as the `health` and `configurable` capabilities | User (ask for health permission) / Claude (both fields) | The Pebble app lists `usesPermissions` for version-2 apps (it showed none); the capability is what SDK 4.44's docs ask for; `configurable` shows the settings gear | When the SDK is updated |
+| D-74 | Settings travel as 7 bytes in `Data` (u8 flags, three u16), the same layout in `META` and `SETTINGS`, instead of one message key each | Claude | One packer and checker in pure C (host-tested) and one in the phone script, tested against each other; fits the 128-B inbox | — |
+| D-75 | `META` always goes out: alone for demo data or an empty store (acknowledged OK, no cursor) and right away after a change in the watch menu | Claude | The page must show the watch's settings in every state; replaces the demo `ERROR` reply of protocol 1 | — |
+| D-76 | Settings saved on the page win: they stay pending on the phone until delivered, go before `HELLO` on the next start, and are not replaced by `META` meanwhile | Claude | The user's last explicit choice on the phone must reach the watch even when the watch app was closed. A change in the watch menu made while page settings are pending is overwritten | If that conflict shows up in use |
+| D-77 | App icon: the pulse line of the launcher mockup, black on transparent; at 25×25 it is drawn on whole pixels (2-px line, flat parts on pixel rows); the store icons put it on the accent. Generated by `tools/make_icons.py` | Claude (from the mockup) | The scaled path blurred over three rows at 25 px; black reads on the launcher's white and highlighted rows | — |
+| D-78 | The first settings page has no export section (M5) and shows the space used in characters | Claude | Export and the capacity both wait for S1 and S2; no controls that do nothing | Export added in v1.7 (§9.3); S2 found no capacity to show (D-87) |
+| D-79 | The phone app's icon: for sideloading, `images.list` in `package.json` pointing to `icon-144.png` at a public https URL; for a store release, the listing icons | Open (user: where to host, or wait for the store) | The pbw's own icon only reaches the watch (§2) | Release (§13.1) |
+| D-80 | S1 and S2 run from a temporary "Tests (prototype)" section of the real settings page, not from a throwaway app | User (plan step 2) / Claude (where) | The same web view, `data:` URL and phone script as the export, so the results apply directly; nothing extra to install | Removed in v1.11 with the `tests` key (the phone deletes it once) |
+| D-81 | The page's `data:` URL is kept under 9,500,000 characters: 95 % of the largest test page that opened on the iPhone (10 MB, S1). Before S1 it was 1,000,000, then 95 % of the largest that opened, or half the smallest that did not | Claude | A data URL too large to open would lose the settings page too; with the plugin (D-86) the page's export is only the fallback | Android (not tested) |
+| D-82 | The export cursor moves only when the page closes with a button and reports the part as saved, and only for the next part in order; a page closed by swiping offers the same part again | Claude | The page can tell the phone script nothing else; a part offered twice costs a tap, a part skipped loses data from the archive | — |
+| D-83 | Archive parts: the summaries, sessions and bitmaps in every part; minute days split by whole months while they fit, a month too big for one part by days; planned from the page's real length | Claude | Each part can be read on its own; months are the unit of "Clear minute data for months already saved" (D-41) | S1 |
+| D-84 | The archive adds `worn_bitmaps`, minute flag names and session type names to the v1 sketch; the CSV and the archive's `daily` share one row function | Claude | Worn time can be recomputed when the wear definition changes (§12); the files describe themselves; `decode_export.py --daily` reproduces the summary CSV exactly | — |
+| D-85 | A page that would exceed the limit leaves out the archive, then the summary CSV, and says so; it never goes over the limit | Claude | The export rides in the settings page: a page too big to open would also lose the settings | §12 (summaries in every part) |
+| D-86 | The export saves through a phone plugin in the pbw: the page asks once for a folder (`WriteFiles`), the plugin reads the phone's keys and writes the summary CSV and the complete archive there; the page's own copy is the fallback; download is dropped | Claude (from S1) / User (no server, from the settings page: kept) | S1: the page is no secure context, so it cannot share or download a file on the iPhone; a plugin can write files and shares `localStorage`, so the archive needs no parts and no page-size limit. Adds a permission the user approves at install | Android (not tested; no Android phone) |
+| D-87 | No storage percentage or 80 % warning: S2 found no limit up to 50 M characters. The banner when a write fails stays (D-41) | Claude (from S2) | There is no capacity to take a percentage of; 50 M characters is 10+ years of data | A write that fails, or Android |
+| D-88 | The page, the summary CSV and the archive's `daily` start at the first day with any data (steps, worn minutes, sleep, RHR samples, a nap, bitmaps or minutes); days without data after it stay. The empty days before it stay stored, unseen | User ("start with the first day of data") / Claude (the rule, phone side) | The first launch reads back 100 days, and on a new watch most are empty (1 Sep – 2 Dec on the user's); a later day without data is a real gap. Nothing is deleted (retention forever); the watch is unchanged | — |
+| D-89 | The wakeup run keeps how it ended (one 8-byte persist value, kind `0x12`), and the prototype menu shows it as "Last wakeup" | User (asked for it) / Claude (outcomes, where) | Every app open syncs, so the Sync row read in the morning shows the morning's own sync, not the night's; the saving screen looks the same with or without the phone. Needed to confirm 7 nights (M6) and whether a closed Pebble app syncs a wakeup (S7) | Before a release: keep it, as a line on the phone page or in the menu's main section, or drop it with the Prototype section |
 
 ## 12. Open items (not blocking)
 
-- Final app name (working name "Joie de vivre", D-04).
-- Licence (AGPL-3.0 was considered for Grosso Modo).
+Decisions for the user:
+- Final app name (working name "Joie de vivre", D-04) and licence (AGPL-3.0 was considered for Grosso Modo).
+- The phone app's icon (D-79): host `design/icons/icon-144.png` at a public https URL (for example in a public repository), or wait for an app store listing.
+- Whether and when to publish in the app store.
+
+Needs data from the watch:
 - Recalibrate SRI bands (S9), `VMC_STILL` (S6), the RHR sample minimum (S5) and the trend thresholds (D-49) from real data.
+- Worn minutes: Pebble may count minutes off the wrist as valid (§10.1, 4 and 7 Dec); if so, use HR samples to decide wear. The app log prints the per-day numbers to decide this.
+- Without the plugin, the summaries in every archive part grow by ≈ 0.6 M characters a year (§9.3); at the measured 9.5 MB that leaves room for minutes for ≈ 15 years (D-85 keeps the page openable beyond that).
+
+Known limits of the prototype:
+- Day boundaries assume 24-hour days (`today_start − n × 86,400`), so days before a DST change are off by an hour; the wakeup time is computed the same way and fires an hour off on the night of the change. Next change: 28 March 2027 (Europe).
+- Gap log (D-39): when the phone is full and unsynced minutes reach 45 days, they are pruned without a record of the gap.
+- Page settings that are pending overwrite a change made in the watch menu meanwhile (D-76).
+- The menu's Prototype section duplicates the phone page's settings and offers the demo data sources; it goes before a release.
+- The archive's `gaps` list stays empty until the gap log (D-39).
+- A schema change of the store state must migrate or clear the old keys; a state that cannot be read leaves them orphaned.
+- If launches or the first backfill feel slow on the watch, pack minute blocks tighter (fewer values per day); S8b puts a write in a full store at ≈ 13 ms.
+
+Elsewhere:
 - Dark mode when PebbleOS exposes it to apps (D-48).
 - Update the evidence brief to v1.2 for the new HRV API (brief §0.2 trigger).
-- Day boundaries assume 24-hour days (`today_start − n × 86,400`), so days before a DST change are off by an hour.
-- If launches or the first backfill feel slow on the watch, pack minute blocks tighter (fewer values per day); S8b puts a write in a full store at ≈ 13 ms.
-- Worn minutes: Pebble may count minutes off the wrist as valid (§10.1, 4 and 7 Dec); if so, use HR samples to decide wear.
-- A schema change of the store state must migrate or clear the old keys; a state that cannot be read leaves them orphaned.
-- Gap log (D-39): when the phone is full and unsynced minutes reach 45 days, they are pruned without a record of the gap.
-- The wakeup time is computed from today's midnight plus the set minutes, so on the night of a DST change it fires an hour off.
-- The phone's storage limit (S2) is unknown; the first full sync of 100 days with 45 days of minutes stores ≈ 420 K characters (host test, synthetic data).
+- The host tests cannot run with sanitizers on this computer (libasan and libubsan are not installed).
 
 ## 13. Milestones
 
-| # | Deliverable | Done when | Status (8 Dec 2026) |
+| # | Deliverable | Done when | Status (9 Dec 2026) |
 |---|---|---|---|
-| M0 | Spikes S1–S8 | Results recorded in this file; provisional decisions updated | Partly (§10.1): S3, S8, S8b done; S4 and S5 waiting for more history; S6, S7, S1, S2 open |
+| M0 | Spikes S1–S8 | Results recorded in this file; provisional decisions updated | Partly (§10.1): S1, S2, S3, S8, S8b done; S7 done but for whether a closed Pebble app still syncs; S4 and S5 waiting for more history; S6 open |
 | M1 | `ingest`, `store`, `derive` (incl. trends) + host unit tests | Fixture days produce the expected daily summaries, SRI, RHR and trend words | Done: `derive`, wording and `store` host-tested; ingest runs on the watch with real data (§10.1). Open: the wear definition (§12) |
 | M2 | Watch UI (home, four details, menu, states, Trends only) | Matches the mockup on the emery emulator | Done on the emulator; device review pending |
-| M3 | Sync + phone storage | 30 days of data sync loss-free; restart mid-sync resumes | Built: protocol host-tested (watch packer and phone script together) and running on the emulator; on the iPhone pending |
-| M4 | Settings page | Settings round-trip to the watch, including toggles changed in the watch menu | — |
-| M5 | Export | Both formats open in a spreadsheet / decode with `decode_export.py` | — |
+| M3 | Sync + phone storage | 30 days of data sync loss-free; restart mid-sync resumes | Built: protocol host-tested (watch packer and phone script together); runs on the emulator and with the iPhone (the Sync row updates, the export holds the watch's days). Not yet checked: a restart mid-sync on the iPhone |
+| M4 | Settings page | Settings round-trip to the watch, including toggles changed in the watch menu | Done: on the Time 2 with the iPhone (§10.1) |
+| M5 | Export | Both formats open in a spreadsheet / decode with `decode_export.py` | Done (§9.3): on the iPhone the plugin saves the summary CSV and the complete archive in a picked folder (D-86), and the page's copy fallback pastes (§10.1); `decode_export.py`; "About these metrics" |
 | M6 | Wakeup + App Glance | Nightly save/sync runs for 7 nights without user action; glance follows D-34 in every state | App Glance done; wakeup built and tested on the emulator; 7 nights on the watch pending |
+
+### 13.1 Plan (9 December 2026)
+
+In order. Steps 1 and 2 can run side by side: step 1 needs only the watch and a few minutes a day.
+
+1. **Confirm on the watch (no new code).** (a) Sync: the menu's Sync row says "Last synced …" (*done 10 Dec*); send the app log of one launch (sync, wear and wake lines). (b) S7: "Test wakeup", close the app (*done 10 Dec*: it ran with the Pebble app closed and the iPhone locked, no backlight, no vibration, and a sync reached the phone). (c) Leave the daily wakeup on for 7 nights to complete M6: each morning, the menu's "Last wakeup" row (D-89) says whether the 04:00 run reached the phone (opening the app does not change it; only the next wakeup does). (d) S5: the log of 4 more nights. (e) M2: a review of every screen on the watch against the mockups.
+2. **S1 and S2 from the settings page** (small; unblocks steps 3 and 4). *Done 10 Dec (§10.1); the section removed in v1.11.* A temporary "Tests" section on the page: S1 tries a file of 0.1, 1, 2 and 5 MB with share(files), download and clipboard and shows what worked; S2 asks the phone script to fill `localStorage` with test keys until it fails, record the capacity in `meta.capacity_chars`, and delete the test keys. One run on the iPhone, results into §10.1.
+3. **M5 export.** *Done 10 Dec: through a plugin (D-86), on the iPhone.* Summary CSV first, then the full archive JSON with monthly parts, by the method S1 found; "Last full archive" and the export cursor; `tools/decode_export.py`; "About these metrics" on the page.
+4. **Storage (D-41, D-87).** S2 found no limit, so no percentage or warning; what is left is "Clear minute data for months already saved" behind a confirmation, which can wait until it is wanted.
+5. **Before the DST change (28 March 2027) and before months of data pile up.** Local midnights from `mktime` instead of 86,400-second days, for the store, the build and the wakeup; the gap log (D-39); a test for each.
+6. **With 2–4 weeks of real data (from about early January).** The wear definition from the per-day log lines; S6 (10 minutes each of sitting, typing, standing and walking, with a logging helper); S4 retention again after mid-January; S9 and the trend thresholds after 4 weeks.
+7. **Release.** The user decides name, licence and whether to publish; then the phone icon (D-79), the Prototype menu section removed (demo data kept only for screenshots), store screenshots from the emulator, the listing text, and `pebble publish`.

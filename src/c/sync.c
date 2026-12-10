@@ -5,7 +5,7 @@
 #include "store.h"
 #include "sync_pack.h"
 
-#define INBOX_SIZE 128        // HELLO and ACK only
+#define INBOX_SIZE 128        // HELLO, ACK and SETTINGS
 #define DICT_OVERHEAD 48      // dictionary header and the Cmd, Seq, Data, Cursor tuples
 #define ACK_TIMEOUT_MS 10000
 #define MAX_RETRIES 3         // after 0.5, 1 and 2 s
@@ -16,9 +16,13 @@ static struct {
   SyncPhase phase;
   bool js_ready, built;
   void (*changed)(void);
+  void (*settings_changed)(const JdvSettings *old);
   uint32_t outbox;         // opened outbox size
+  bool settings_dirty;     // the watch's settings changed while sending
   uint32_t last_sync;      // from the store state, for the menu
   // While sending:
+  bool meta_only;          // META alone (the settings): demo data, nothing stored, or a settings change
+  SyncPhase after;         // the phase a META-only exchange ends in
   JdvStoreState st;
   JdvSyncIter it;
   uint8_t *buf;
@@ -42,12 +46,58 @@ static void stop_timer(void) {
   s.timer = NULL;
 }
 
+static void send_meta(bool only, SyncPhase after);
+
 static void end(SyncPhase phase) {
   stop_timer();
   free(s.buf);
   s.buf = NULL;
+  s.meta_only = false;
   s.phase = phase;
+  if (s.settings_dirty && phase != SYNC_FAILED) {  // changed in the menu meanwhile
+    s.settings_dirty = false;
+    send_meta(true, phase);
+    return;
+  }
   notify();
+}
+
+// ------------------------------------------------------------ settings (§8)
+
+static JdvWireSettings wire_settings(void) {
+  const JdvSettings *g = &g_settings;
+  return (JdvWireSettings){
+    .flags = (uint8_t)((g->trends_only ? JDV_SET_TRENDS_ONLY : 0) | (g->paused ? JDV_SET_PAUSED : 0) |
+                       (g->zone_fixed ? JDV_SET_ZONE_FIXED : 0) | (g->age60 ? JDV_SET_AGE60 : 0) |
+                       (g->hide_nights ? JDV_SET_HIDE_NIGHTS : 0) | (g->rhr_note ? JDV_SET_RHR_NOTE : 0) |
+                       (g->wake_on ? JDV_SET_WAKE_ON : 0)),
+    .zone_low = g->zone_low,
+    .zone_high = g->zone_high,
+    .wake_min = g->wake_min,
+  };
+}
+
+static void apply_settings(const Tuple *data) {
+  JdvWireSettings w;
+  if (!data || data->type != TUPLE_BYTE_ARRAY || !jdv_settings_unpack(data->value->data, data->length, &w)) {
+    APP_LOG(APP_LOG_LEVEL_WARNING, "settings: the phone sent invalid settings");
+    return;
+  }
+  JdvSettings old = g_settings;
+  g_settings.trends_only = (w.flags & JDV_SET_TRENDS_ONLY) != 0;
+  g_settings.paused = (w.flags & JDV_SET_PAUSED) != 0;
+  g_settings.zone_fixed = (w.flags & JDV_SET_ZONE_FIXED) != 0;
+  g_settings.age60 = (w.flags & JDV_SET_AGE60) != 0;
+  g_settings.hide_nights = (w.flags & JDV_SET_HIDE_NIGHTS) != 0;
+  g_settings.rhr_note = (w.flags & JDV_SET_RHR_NOTE) != 0;
+  g_settings.wake_on = (w.flags & JDV_SET_WAKE_ON) != 0;
+  g_settings.zone_low = w.zone_low;
+  g_settings.zone_high = w.zone_high;
+  g_settings.wake_min = w.wake_min;
+  settings_save();
+  APP_LOG(APP_LOG_LEVEL_INFO, "settings: from the phone: flags %02x, zone %u-%u, wake %02d:%02d",
+          w.flags, w.zone_low, w.zone_high, w.wake_min / 60, w.wake_min % 60);
+  if (s.settings_changed) s.settings_changed(&old);
 }
 
 static int32_t tuple_int(const Tuple *t, int32_t fallback) {
@@ -72,7 +122,7 @@ static void retry(const char *why, int code) {
   stop_timer();
   if (++s.retries > MAX_RETRIES) {
     APP_LOG(APP_LOG_LEVEL_WARNING, "sync: %s (%d); giving up after message %d", why, code, s.msgs);
-    end(SYNC_FAILED);
+    end(s.meta_only ? s.after : SYNC_FAILED);
     return;
   }
   APP_LOG(APP_LOG_LEVEL_INFO, "sync: %s (%d); retry %d", why, code, s.retries);
@@ -123,25 +173,25 @@ static void next(void *ctx) {
   pack_next();
 }
 
-static void start(void) {
-  if (s.phase != SYNC_IDLE || !s.js_ready || !s.built) return;
-  if (g_settings.source != JDV_SRC_WATCH) {
-    APP_LOG(APP_LOG_LEVEL_INFO, "sync: demo data is not sent");
-    s.phase = SYNC_DEMO;
-    notify();
-    return;
-  }
-  if (!store_get_state(&s.st, JDV_SRC_WATCH) || s.st.source != JDV_SRC_WATCH) {
-    APP_LOG(APP_LOG_LEVEL_INFO, "sync: nothing stored yet");
-    s.phase = SYNC_DONE;
-    notify();
-    return;
-  }
-  s.cap = (int)s.outbox - DICT_OVERHEAD;
+// The state of the shown source's store; false (and an empty state) if none.
+static bool load_state(void) {
+  if (store_get_state(&s.st, g_settings.source) && s.st.source == g_settings.source) return true;
+  memset(&s.st, 0, sizeof(s.st));
+  s.st.source = g_settings.source;
+  return false;
+}
+
+// Sends META. only: META alone, which carries the settings, and then the
+// phase becomes after; otherwise the records follow it.
+static void send_meta(bool only, SyncPhase after) {
+  s.meta_only = only;
+  s.after = after;
+  s.cap = only ? JDV_META_SIZE : (int)s.outbox - DICT_OVERHEAD;
   s.buf = malloc((size_t)s.cap);
   if (!s.buf) {
     APP_LOG(APP_LOG_LEVEL_ERROR, "sync: out of memory (%d B)", s.cap);
-    s.phase = SYNC_FAILED;
+    s.meta_only = false;
+    s.phase = only ? after : SYNC_FAILED;
     notify();
     return;
   }
@@ -150,23 +200,46 @@ static void start(void) {
   int16_t off_min = (int16_t)(lt->tm_gmtoff / 60);
   uint16_t today = jdv_day_index(lt->tm_year + 1900, lt->tm_mon + 1, lt->tm_mday);
   jdv_sync_begin(&s.it, 0, today, (uint32_t)time_start_of_today());
+  JdvWireSettings set = wire_settings();
   s.cmd = JDV_CMD_META;
-  s.len = jdv_sync_meta(s.buf, &s.st, today, off_min, PERSIST_MAX, APP_VERSION);
+  s.len = jdv_sync_meta(s.buf, &s.st, today, off_min, PERSIST_MAX, APP_VERSION, &set);
   s.seq++;
   s.retries = 0;
   s.msgs = 1;
   s.bytes = (uint32_t)s.len;
   time_ms(&s.t0, &s.ms0);
   s.phase = SYNC_SENDING;
-  APP_LOG(APP_LOG_LEVEL_INFO, "sync: start; outbox %lu B, heap free %u", (unsigned long)s.outbox,
-          (unsigned)heap_bytes_free());
+  if (!only) {
+    APP_LOG(APP_LOG_LEVEL_INFO, "sync: start; outbox %lu B, heap free %u", (unsigned long)s.outbox,
+            (unsigned)heap_bytes_free());
+  }
   send_current();
   notify();
+}
+
+static void start(void) {
+  if (s.phase != SYNC_IDLE || !s.js_ready || !s.built) return;
+  s.settings_dirty = false;  // META carries the current settings
+  bool have = load_state();
+  if (g_settings.source != JDV_SRC_WATCH) {
+    APP_LOG(APP_LOG_LEVEL_INFO, "sync: demo data is not sent (settings only)");
+    send_meta(true, SYNC_DEMO);
+  } else if (!have) {
+    APP_LOG(APP_LOG_LEVEL_INFO, "sync: nothing stored yet (settings only)");
+    send_meta(true, SYNC_DONE);
+  } else {
+    send_meta(false, SYNC_DONE);
+  }
 }
 
 static void on_ack(int seq, int status, int cursor) {
   if (s.phase != SYNC_SENDING || seq != s.seq) return;  // late or for an aborted sync
   stop_timer();
+  if (s.cmd == JDV_CMD_META && s.meta_only) {
+    APP_LOG(APP_LOG_LEVEL_INFO, "sync: settings sent (status %d)", status);
+    end(s.after);
+    return;
+  }
   if (s.cmd == JDV_CMD_META) {
     if (status != JDV_ACK_OK) {
       APP_LOG(APP_LOG_LEVEL_WARNING, "sync: the phone refused (status %d)", status);
@@ -217,11 +290,14 @@ static void inbox_received(DictionaryIterator *it, void *ctx) {
       stop_timer();
       free(s.buf);
       s.buf = NULL;
+      s.meta_only = false;
       s.phase = SYNC_IDLE;
     }
     if (s.phase == SYNC_FAILED) s.phase = SYNC_IDLE;
     start();
     notify();
+  } else if (cmd == JDV_CMD_SETTINGS) {
+    apply_settings(dict_find(it, MESSAGE_KEY_Data));
   } else if (cmd == JDV_CMD_ACK) {
     on_ack((int)tuple_int(dict_find(it, MESSAGE_KEY_Seq), -1),
            (int)tuple_int(dict_find(it, MESSAGE_KEY_Status), JDV_ACK_OK),
@@ -237,8 +313,9 @@ static void outbox_failed(DictionaryIterator *it, AppMessageResult reason, void 
   if (s.phase == SYNC_SENDING) retry("not delivered", reason);
 }
 
-void sync_init(void (*changed)(void)) {
+void sync_init(void (*changed)(void), void (*settings_changed)(const JdvSettings *old)) {
   s.changed = changed;
+  s.settings_changed = settings_changed;
   JdvStoreState st;
   if (store_get_state(&st, JDV_SRC_WATCH) && st.source == JDV_SRC_WATCH) s.last_sync = st.last_sync;
   app_message_register_inbox_received(inbox_received);
@@ -267,8 +344,24 @@ void sync_build_started(void) {
     stop_timer();
     free(s.buf);
     s.buf = NULL;
+    s.meta_only = false;
     s.phase = SYNC_IDLE;
   }
+}
+
+void sync_settings_changed(void) {
+  if (s.phase == SYNC_SENDING) {
+    s.settings_dirty = true;  // sent when this exchange ends
+    return;
+  }
+  if (!s.js_ready || !s.built || s.phase == SYNC_IDLE) return;  // META goes with the next sync
+  if (s.phase == SYNC_FAILED) {  // try the whole sync again
+    s.phase = SYNC_IDLE;
+    start();
+    return;
+  }
+  load_state();
+  send_meta(true, s.phase);
 }
 
 void sync_build_finished(void) {
@@ -283,6 +376,7 @@ bool sync_phone_ready(void) { return s.js_ready; }
 int sync_percent(void) {
   if (s.phase == SYNC_DONE) return 100;
   if (s.phase != SYNC_SENDING) return 0;
+  if (s.meta_only) return 99;
   switch (s.it.cmd) {
     case JDV_CMD_DAY: return 2;
     case JDV_CMD_BMP: return 5;
@@ -301,7 +395,7 @@ void sync_status_text(char *buf, size_t n) {
   char ago[20];
   if (g_settings.source != JDV_SRC_WATCH) {
     snprintf(buf, n, "Demo data is not sent");
-  } else if (s.phase == SYNC_SENDING) {
+  } else if (s.phase == SYNC_SENDING && !s.meta_only) {
     snprintf(buf, n, "Sending to phone… %d%%", sync_percent());
   } else if (s.phase == SYNC_FAILED) {
     snprintf(buf, n, "Phone did not answer");

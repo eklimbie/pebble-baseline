@@ -11,8 +11,31 @@ static void put32(uint8_t *p, uint32_t v) {
   for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i));
 }
 
+void jdv_settings_pack(uint8_t *buf, const JdvWireSettings *set) {
+  buf[0] = set->flags;
+  put16(buf + 1, set->zone_low);
+  put16(buf + 3, set->zone_high);
+  put16(buf + 5, set->wake_min);
+}
+
+bool jdv_settings_unpack(const uint8_t *buf, int len, JdvWireSettings *set) {
+  if (len < JDV_SETTINGS_SIZE) return false;
+  JdvWireSettings v = {
+    .flags = (uint8_t)(buf[0] & 0x7f),
+    .zone_low = (uint16_t)(buf[1] | buf[2] << 8),
+    .zone_high = (uint16_t)(buf[3] | buf[4] << 8),
+    .wake_min = (uint16_t)(buf[5] | buf[6] << 8),
+  };
+  if (v.zone_low < JDV_ZONE_MIN || v.zone_high > JDV_ZONE_MAX || v.zone_low >= v.zone_high ||
+      v.wake_min >= 24 * 60) {
+    return false;
+  }
+  *set = v;
+  return true;
+}
+
 int jdv_sync_meta(uint8_t *buf, const JdvStoreState *st, uint16_t today, int16_t utc_offset_min,
-                  uint32_t persist_max, uint16_t app_version) {
+                  uint32_t persist_max, uint16_t app_version, const JdvWireSettings *set) {
   buf[0] = JDV_SYNC_PROTOCOL;
   buf[1] = JDV_ALGO_VERSION;
   buf[2] = JDV_STORE_VERSION;
@@ -22,6 +45,7 @@ int jdv_sync_meta(uint8_t *buf, const JdvStoreState *st, uint16_t today, int16_t
   put32(buf + 8, st->min_end);
   put32(buf + 12, persist_max);
   put16(buf + 16, app_version);
+  jdv_settings_pack(buf + 18, set);
   return JDV_META_SIZE;
 }
 

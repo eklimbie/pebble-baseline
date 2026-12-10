@@ -1,13 +1,24 @@
-// index.js: the phone side of sync (DESIGN.md §6, §9.1), protocol 1.
+// index.js: the phone side of sync (DESIGN.md §6, §9.1), protocol 2, and the
+// settings page (§8, §9.2).
 //
 // Runs in the Pebble app (iOS JavaScriptCore / Android) while Joie de vivre is
 // open on the watch. The watch drives: after JS says HELLO, the watch sends
 // META; the reply carries this phone's cursor; the watch then streams day
 // records, bitmaps, sessions and minute blocks, one message at a time, and
 // each is acknowledged only after localStorage.setItem() has succeeded.
+//
+// META also carries the watch's settings, which the settings page shows. The
+// page's settings go to the watch as SETTINGS; when the watch cannot be
+// reached they wait ("pending") and go first on the next connection.
+//
+// The settings page carries the export files (§9.3, export.js); the phone
+// plugin (src/plugin) saves them in a folder.
 
-var PROTOCOL = 1;
-var CMD = { HELLO: 1, ACK: 2, META: 10, DAY: 11, BMP: 12, SES: 13, MIN: 14, DONE: 15 };
+var settingsPage = require('./settings_page');
+var exporter = require('./export');
+
+var PROTOCOL = 2;
+var CMD = { HELLO: 1, ACK: 2, SETTINGS: 3, META: 10, DAY: 11, BMP: 12, SES: 13, MIN: 14, DONE: 15 };
 var ACK_OK = 0, ACK_FULL = 1, ACK_ERROR = 2;
 var WATCH_SOURCE = 2;  // only this watch's own data is stored (no demo data)
 
@@ -78,6 +89,256 @@ function put(key, value) {
 
 function saveMeta() { put('meta', JSON.stringify(meta)); }
 
+// Removes a key put() stored, tracking its size.
+function drop(key) {
+  var old = localStorage.getItem(key);
+  if (old === null) return;
+  localStorage.removeItem(key);
+  meta.chars_stored -= key.length + old.length;
+}
+
+// The prototype's tests S1 and S2 (D-80) kept their results in 'tests', and S2 filled the
+// storage with 's2:N' keys. Both are removed once, on the first start without the tests.
+if (localStorage.getItem('tests') !== null) {
+  drop('tests');
+  for (var s2 = 0; s2 < 2000; s2++) localStorage.removeItem('s2:' + s2);
+  delete meta.capacity_chars;
+  saveMeta();
+}
+
+// ------------------------------------------------------------ settings (§8)
+
+// The settings bytes (sync_pack.h): u8 flags, u16 zone low, u16 zone high, u16 wake minute.
+var FLAGS = [['trends_only', 1], ['paused', 2], ['zone_fixed', 4], ['age60', 8],
+             ['hide_nights', 16], ['rhr_note', 32], ['wake_on', 64]];
+var DEFAULTS = { trends_only: false, paused: false, zone_fixed: false, zone_low: 7000, zone_high: 8000,
+                 age60: false, hide_nights: false, rhr_note: false, wake_on: true, wake_min: 240 };
+
+function zoneOk(lo, hi) { return lo >= settingsPage.ZONE_MIN && hi <= settingsPage.ZONE_MAX && lo < hi; }
+
+function packSettings(v) {
+  var f = 0;
+  for (var i = 0; i < FLAGS.length; i++) if (v[FLAGS[i][0]]) f |= FLAGS[i][1];
+  return [f, v.zone_low & 255, v.zone_low >> 8, v.zone_high & 255, v.zone_high >> 8,
+          v.wake_min & 255, v.wake_min >> 8];
+}
+
+// null when short or out of range
+function unpackSettings(a, i) {
+  if (a.length < i + 7) return null;
+  var v = { zone_low: u16(a, i + 1), zone_high: u16(a, i + 3), wake_min: u16(a, i + 5) };
+  for (var k = 0; k < FLAGS.length; k++) v[FLAGS[k][0]] = (a[i] & FLAGS[k][1]) !== 0;
+  return zoneOk(v.zone_low, v.zone_high) && v.wake_min < 1440 ? v : null;
+}
+
+// The page's answer, checked: anything missing or out of range keeps base's value.
+function cleanSettings(v, base) {
+  var out = {};
+  for (var i = 0; i < FLAGS.length; i++) {
+    var k = FLAGS[i][0];
+    out[k] = typeof v[k] === 'boolean' ? v[k] : base[k];
+  }
+  var lo = Math.round(Number(v.zone_low)), hi = Math.round(Number(v.zone_high));
+  out.zone_low = zoneOk(lo, hi) ? lo : base.zone_low;
+  out.zone_high = zoneOk(lo, hi) ? hi : base.zone_high;
+  var w = Math.round(Number(v.wake_min));
+  out.wake_min = w >= 0 && w < 1440 ? w : base.wake_min;
+  return out;
+}
+
+// values: what the page shows; pending: saved on the page, not yet on the watch.
+var settings = readJSON('settings', null) || { values: cleanSettings({}, DEFAULTS), pending: false };
+
+// Saves a phone-only value (not part of a sync), tracking its size.
+function store(key, value) {
+  try {
+    put(key, JSON.stringify(value));
+    saveMeta();
+  } catch (e) {
+    console.log(key + ': not saved on the phone: ' + e);
+  }
+}
+
+function saveSettings() { store('settings', settings); }
+
+function sameSettings(a, b) {
+  for (var k in DEFAULTS) if (a[k] !== b[k]) return false;
+  return true;
+}
+
+// The page's settings: sent to the watch when they changed (or are still pending).
+function applySettings(v) {
+  var clean = cleanSettings(v, settings.values);
+  if (sameSettings(clean, settings.values) && !settings.pending) return;
+  settings.values = clean;
+  settings.pending = true;
+  saveSettings();
+  sendSettings(0, function () {});
+}
+
+// Sends the page's settings to the watch (3 tries), then calls then().
+function sendSettings(tries, then) {
+  var sent = JSON.stringify(settings.values);
+  Pebble.sendAppMessage({ Cmd: CMD.SETTINGS, Data: packSettings(settings.values) }, function () {
+    if (JSON.stringify(settings.values) === sent) {  // not changed again meanwhile
+      settings.pending = false;
+      saveSettings();
+    }
+    console.log('settings: sent to the watch');
+    then();
+  }, function () {
+    if (tries < 2) {
+      setTimeout(function () { sendSettings(tries + 1, then); }, 1000);
+    } else {
+      console.log('settings: the watch did not answer; they go when Joie de vivre opens on it');
+      then();
+    }
+  });
+}
+
+// What the settings page shows.
+// ------------------------------------------------------------ export (§9.3)
+
+var PAGE_LIMIT = 9500000;  // characters of the page's data: URL; 10 MB opened on the iPhone (S1, D-81)
+var PER_DAY = 12600;       // a day of minutes in the URL: 11,520 base64 characters and its key, encoded
+
+// next: the first day of minutes the next part starts with (null: a new archive); done: parts
+// saved of the archive in progress; months: when each month's last day of minutes was saved.
+var exportState = readJSON('export', null) || { next: null, done: 0, last_full: 0, last_csv: 0, months: {} };
+
+// The days that have minute blocks (sorted), kept next to idx.
+var midx = readJSON('midx', null);
+
+function minuteDates() {
+  if (!midx) {  // stored before midx existed: find them once
+    midx = [];
+    var get = function (k) { return localStorage.getItem(k); };
+    for (var i = 0; i < idx.length; i++) if (exporter.hasMinutes(get, idx[i])) midx.push(idx[i]);
+    put('midx', JSON.stringify(midx));
+  }
+  return midx;
+}
+
+function addMinuteDates(dates) {
+  var list = minuteDates(), seen = {}, changed = false;
+  for (var i = 0; i < list.length; i++) seen[list[i]] = true;
+  for (var j = 0; j < dates.length; j++) {
+    if (!seen[dates[j]]) { list.push(dates[j]); seen[dates[j]] = true; changed = true; }
+  }
+  if (changed) { list.sort(); put('midx', JSON.stringify(list)); }
+}
+
+// The days the page shows and the export holds (D-88).
+function dataDates() {
+  return exporter.dataDates(function (k) { return localStorage.getItem(k); }, idx, minuteDates());
+}
+
+function watchInfo() {
+  try {
+    var w = Pebble.getActiveWatchInfo ? Pebble.getActiveWatchInfo() : null;
+    if (w) {
+      var f = w.firmware || {};
+      return { platform: w.platform || 'emery', model: w.model || null,
+               firmware: f.major === undefined ? null : f.major + '.' + f.minor + '.' + f.patch + (f.suffix ? '-' + f.suffix : '') };
+    }
+  } catch (e) { /* not available */ }
+  return { platform: 'emery', model: null, firmware: null };
+}
+
+// A saved export: the summary's time; for an archive part, the cursor moves on (D-82); a
+// complete archive saved by the plugin (D-86) completes the archive and every month.
+function noteSaved(saved, now) {
+  var x = exportState;
+  if (saved.csv) x.last_csv = now;
+  if (saved.full === true) {
+    var days = minuteDates();
+    for (var j = 0; j < days.length; j++) x.months[days[j].slice(0, 7)] = now;
+    x.next = null;
+    x.done = 0;
+    x.last_full = now;
+    console.log('export: complete archive saved in a folder');
+  }
+  var p = saved.full === true ? null : saved.archive;
+  if (p && typeof p === 'object' && p.index === (x.done || 0) + 1) {
+    var all = minuteDates();
+    for (var i = 0; i < all.length; i++) {
+      var d = all[i];
+      if (p.from && d >= p.from && d <= p.to && (i + 1 === all.length || all[i + 1].slice(0, 7) !== d.slice(0, 7))) {
+        x.months[d.slice(0, 7)] = now;  // the month's last day of minutes so far
+      }
+    }
+    if (p.next) {
+      x.next = p.next;
+      x.done = p.index;
+    } else {
+      x.next = null;
+      x.done = 0;
+      x.last_full = now;
+    }
+    console.log('export: archive part ' + p.index + ' of ' + p.count + ' saved');
+  }
+  if (saved.csv) console.log('export: summary saved');
+  store('export', x);
+}
+
+// ------------------------------------------------------------ the settings page (§9.2)
+
+function pageState(now, dates) {
+  return {
+    values: settings.values, pending: settings.pending, watch_seen: !!meta.watch,
+    demo: !!meta.watch && meta.watch.source !== WATCH_SOURCE, days: dates.length,
+    first: dates[0] || null, last: dates[dates.length - 1] || null, chars: meta.chars_stored,
+    full: !!meta.storage_full, last_sync: meta.last_sync, now: now, export: exportState,
+  };
+}
+
+// The page with the summary and the next archive part, as large as the limit allows: whole
+// months of minutes while they fit (export.plan), checked against the real URL length.
+function pageUrl(now) {
+  var dates = dataDates(), st = pageState(now, dates);
+  var get = function (k) { return localStorage.getItem(k); };
+  var info = exporter.info(now, meta, settings.values);
+  st.csv = dates.length ? { name: exporter.fileName('summary', now), text: exporter.csv(get, dates) } : null;
+  var all = minuteDates(), done = exportState.done || 0;
+  var rest = exportState.next ? all.filter(function (d) { return d >= exportState.next; }) : all;
+  if (!rest.length && done) { done = 0; rest = all; }  // the rest is gone: start a new archive
+  function make(days, count) {
+    st.archive = null;
+    if (dates.length) {
+      var part = { index: done + 1, count: count, from: days[0] || null, to: days[days.length - 1] || null,
+                   next: days.length < rest.length ? rest[days.length] : null };
+      st.archive = { name: exporter.fileName('export', now, count > 1 ? part.index : 0),
+                     text: JSON.stringify(exporter.archive(get, dates, days, part, info)), part: part };
+    }
+    return settingsPage.url(st);
+  }
+  var limit = PAGE_LIMIT, base = make([], done + 1).length, perDay = PER_DAY, url;
+  for (var tries = 0; ; tries++) {
+    var chunks = exporter.plan(rest, limit - base, perDay);
+    url = make(chunks[0] || [], done + Math.max(1, chunks.length));
+    if (url.length <= limit || tries >= 4 || !chunks.length || chunks[0].length <= 1) break;
+    perDay = Math.ceil((url.length - base) / chunks[0].length * 1.02);  // measured: plan again
+  }
+  if (url.length > limit && dates.length) {  // the summaries alone are too big: never a page that cannot open (D-85)
+    console.log('export: the page would be ' + url.length + ' characters, the limit is ' + limit + '; archive left out');
+    st.archive = null;
+    st.too_big = true;
+    url = settingsPage.url(st);
+    if (url.length > limit) { st.csv = null; url = settingsPage.url(st); }
+  }
+  return url;
+}
+
+// e.response is the URI-encoded JSON (some versions of the app decode it first).
+function parseResponse(r) {
+  if (!r) return null;
+  var v = null;
+  try { v = JSON.parse(decodeURIComponent(r)); } catch (e) {
+    try { v = JSON.parse(r); } catch (e2) { v = null; }
+  }
+  return v && typeof v === 'object' ? v : null;
+}
+
 function addDates(dates) {
   if (!dates.length) return;
   var seen = {};
@@ -123,19 +384,21 @@ function storeSessions(a) {
 }
 
 function storeMinutes(a) {
-  var n = 0;
+  var n = 0, dates = [];
   for (var i = 0; i + 4 <= a.length; n++) {
-    var day = u16(a, i), block = a[i + 2], minutes = a[i + 3];
-    put('m:' + dateOf(day) + ':' + pad2(block), base64(a, i + 4, i + 4 + minutes * 6));
+    var day = u16(a, i), block = a[i + 2], minutes = a[i + 3], date = dateOf(day);
+    put('m:' + date + ':' + pad2(block), base64(a, i + 4, i + 4 + minutes * 6));
+    if (dates[dates.length - 1] !== date) dates.push(date);
     i += 4 + minutes * 6;
   }
+  addMinuteDates(dates);
   return n;
 }
 
-function ack(seq, status, cursor) {
+function ack(seq, status, cursor, then) {
   var msg = { Cmd: CMD.ACK, Seq: seq, Status: status };
   if (cursor !== undefined) msg.Cursor = cursor;
-  Pebble.sendAppMessage(msg, function () {}, function () {
+  Pebble.sendAppMessage(msg, function () { if (then) then(); }, function () {
     console.log('sync: ack ' + seq + ' not delivered (the watch will resend)');
   });
 }
@@ -144,15 +407,21 @@ function onMessage(p) {
   var cmd = p.Cmd, seq = p.Seq, data = p.Data || [];
   if (cmd === CMD.META) {
     session = null;
+    meta.watch = { protocol: data[0], algo: data[1], schema: data[2], source: data[3],
+                   today: dateOf(u16(data, 4)), utc_offset_min: i16(data, 6), persist_max: u32(data, 12),
+                   app: u16(data, 16) };
+    // The watch's settings, unless the page's are still on their way (they go after this ack).
+    var watchSettings = unpackSettings(data, 18);
+    if (watchSettings && !settings.pending) settings.values = watchSettings;
+    saveSettings();
+    var then = settings.pending ? function () { sendSettings(0, function () {}); } : undefined;
     if (data[3] !== WATCH_SOURCE) {
-      console.log('sync: the watch shows demo data; nothing is stored');
-      ack(seq, ACK_ERROR);
+      console.log('sync: the watch shows demo data; only its settings are stored');
+      ack(seq, ACK_OK, undefined, then);
       return;
     }
     session = { started: Date.now(), days: 0, bitmaps: 0, sessions: 0, blocks: 0 };
-    meta.watch = { protocol: data[0], algo: data[1], schema: data[2], today: dateOf(u16(data, 4)),
-                   utc_offset_min: i16(data, 6), persist_max: u32(data, 12), app: u16(data, 16) };
-    ack(seq, ACK_OK, meta.sync_day || 0);
+    ack(seq, ACK_OK, meta.sync_day || 0, then);
     return;
   }
   if (!session) { ack(seq, ACK_ERROR); return; }
@@ -193,7 +462,37 @@ function hello(tries) {
 
 Pebble.addEventListener('ready', function () {
   console.log('sync: ready; ' + idx.length + ' days stored, cursor ' + meta.sync_day);
-  hello(0);
+  var wi = watchInfo();  // for the plugin's archive, which cannot ask (D-86)
+  if (JSON.stringify(wi) !== JSON.stringify(meta.watch_info)) { meta.watch_info = wi; saveMeta(); }
+  if (settings.pending) sendSettings(0, function () { hello(0); });  // before META reports the old ones
+  else hello(0);
 });
 
 Pebble.addEventListener('appmessage', function (e) { onMessage(e.payload); });
+
+Pebble.addEventListener('showConfiguration', function () {
+  Pebble.openURL(pageUrl(Date.now()));
+});
+
+// The settings page, while open (Pebble app 2.0+): it reports a save to a folder right away,
+// so it counts even if the page is then closed without a button.
+Pebble.addEventListener('configmessage', function (e) {
+  var m = e && e.data;
+  if (typeof m === 'string') { try { m = JSON.parse(m); } catch (x) { m = null; } }
+  if (m && m.type === 'saved' && m.saved && typeof m.saved === 'object') {
+    noteSaved(m.saved, Date.now());
+    if (e.respond) e.respond({ ok: true });
+  } else if (e && e.respond) {
+    e.respond({ error: 'unknown message' });
+  }
+});
+
+Pebble.addEventListener('webviewclosed', function (e) {
+  var r = parseResponse(e && e.response);
+  if (!r) {
+    console.log('settings: page closed without saving');
+    return;
+  }
+  applySettings(r.settings && typeof r.settings === 'object' ? r.settings : r);  // version 1: the settings alone
+  if (r.saved && typeof r.saved === 'object') noteSaved(r.saved, Date.now());
+});

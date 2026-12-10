@@ -4,9 +4,17 @@
 # Feel free to customize this to your needs.
 #
 import os.path
+import sys
 
 top = '.'
 out = 'build'
+
+
+def make_plugin(ctx):
+    # The phone plugin's script is two source files joined (tools/make_plugin.py)
+    sys.path.insert(0, os.path.join(ctx.path.abspath(), 'tools'))
+    import make_plugin as mp
+    mp.make()
 
 
 def options(ctx):
@@ -20,10 +28,12 @@ def configure(ctx):
     change after calling ctx.load('pebble_sdk') and make sure to set the correct environment first.
     Universal configuration: add your change prior to calling ctx.load('pebble_sdk').
     """
+    make_plugin(ctx)  # before the SDK checks that the plugin script exists
     ctx.load('pebble_sdk')
 
 
 def build(ctx):
+    make_plugin(ctx)
     ctx.load('pebble_sdk')
 
     build_worker = os.path.exists('worker_src')

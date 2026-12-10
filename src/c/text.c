@@ -56,6 +56,26 @@ void jdv_fmt_ago(char *buf, size_t n, int32_t seconds) {
   else snprintf(buf, n, "%d days ago", (int)(m / 1440));
 }
 
+const char *jdv_wake_text(int outcome) {
+  switch (outcome) {
+    case JDV_WAKE_SYNCED: return "sent to phone";
+    case JDV_WAKE_NO_PHONE: return "phone not reached";
+    case JDV_WAKE_SYNC_FAILED: return "sync broke off";
+    case JDV_WAKE_DEMO: return "demo, not sent";
+    case JDV_WAKE_TIME_LIMIT: return "out of time";
+    case JDV_WAKE_CLOSED: return "closed early";
+    default: return "unknown";
+  }
+}
+
+void jdv_fmt_last_wake(char *buf, size_t n, int days, int mday, int mon, int hour, int min, int outcome) {
+  char when[20];
+  if (days <= 0) snprintf(when, sizeof(when), "Today %02d:%02d", hour, min);
+  else if (days == 1) snprintf(when, sizeof(when), "Yesterday %02d:%02d", hour, min);
+  else snprintf(when, sizeof(when), "%d %s %02d:%02d", mday, MONTHS[(mon + 11) % 12], hour, min);
+  snprintf(buf, n, "%s · %s", when, jdv_wake_text(outcome));
+}
+
 // ------------------------------------------------------------ trend words (§4.7)
 
 static const char LEARNING[] = "learning your usual";
