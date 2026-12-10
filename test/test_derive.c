@@ -31,7 +31,7 @@ static int failures, checks;
 #define DAY0 1000000000u  // arbitrary local midnight (UTC epoch); offset 0
 
 static JdvMinute prev[JDV_MIN_PER_DAY], cur[JDV_MIN_PER_DAY];
-static JdvSession ses[16];
+static JdvSession ses[32];
 static int nses;
 
 // All minutes worn and moving a little (steps 1, so never "still").
@@ -56,14 +56,17 @@ static void set_range(int from_min, int to_min, JdvMinute m) {
   for (int i = from_min; i < to_min; i++) *minute_at(i) = m;
 }
 
-static void derive(JdvDay *out, uint8_t *timeline) {
+// Derives cur as a day that is still going on at now_min (JDV_MIN_PER_DAY = a complete day).
+static void derive_at(JdvDay *out, uint8_t *timeline, int now_min) {
   JdvDayInput in = {
     .day_index = 100, .day_start = DAY0, .mins = cur, .prev_mins = prev,
     .sessions = ses, .n_sessions = nses, .steps_total = -1,
-    .now_min = JDV_MIN_PER_DAY, .vmc_still = JDV_VMC_UNCALIBRATED,
+    .now_min = (int16_t)now_min, .vmc_still = JDV_VMC_UNCALIBRATED,
   };
   jdv_derive_day(&in, out, NULL, timeline);
 }
+
+static void derive(JdvDay *out, uint8_t *timeline) { derive_at(out, timeline, JDV_MIN_PER_DAY); }
 
 // ------------------------------------------------------------ tests
 
@@ -372,6 +375,183 @@ static void test_weekly(void) {
   CHECK_EQ(w[11], 435);
 }
 
+// ------------------------------------------------------------ edge fixtures (docs/CODE-REVIEW.md §11)
+//
+// These pin what the code does at the edges of each rule. Where an approved
+// fix changes a result, the expected value changes in the same commit, with
+// the finding's number beside it.
+
+static void test_edges_day(void) {
+  JdvDay day;
+  static uint8_t tl[JDV_MIN_PER_DAY];
+  const JdvMinute still = { .steps = 0, .vmc = 10 };
+
+  // Fixture 3: a night from 22:30 to 06:30 with HR samples on both dates.
+  reset_day();
+  add_sleep(-90, 390);
+  const uint8_t evening[3] = { 48, 49, 50 };
+  for (int i = 0; i < 3; i++) minute_at(-85 + 30 * i)->hr_bpm = evening[i];
+  for (int i = 0; i < 13; i++) minute_at(30 * i)->hr_bpm = (uint8_t)(52 + i);
+  derive(&day, NULL);
+  CHECK_EQ(day.sleep_start, -90);
+  CHECK_EQ(day.sleep_end, 390);
+  CHECK_EQ(day.time_in_bed_min, 480);
+  CHECK_EQ(day.rhr_samples, 16);
+  CHECK_EQ(day.rhr_bpm, 49);  // P10 of 16 = the 2nd lowest, from the evening before
+  // A session that starts 30 s after a whole minute (F-25: truncated toward zero).
+  ses[0].start += 30;
+  derive(&day, NULL);
+  CHECK_EQ(day.sleep_start, -89);
+
+  // Fixture 4: awake gaps inside a sleep period (F-05).
+  reset_day();
+  add_sleep(-60, 120);
+  add_sleep(160, 420);  // a 40-minute gap, merged into one period
+  set_range(120, 160, still);
+  derive(&day, tl);
+  CHECK_EQ(day.time_in_bed_min, 480);
+  CHECK_EQ(day.est_sleep_min, 440);
+  CHECK_EQ(day.still_minutes, 40);
+  CHECK_EQ(day.long_still_spells, 0);
+  CHECK_EQ(tl[130], JDV_TL_STILL);
+  reset_day();
+  add_sleep(-60, 120);
+  add_sleep(180, 420);  // a 60-minute gap: still merged (≤ 60 min)
+  set_range(120, 180, still);
+  derive(&day, tl);
+  CHECK_EQ(day.time_in_bed_min, 480);
+  CHECK_EQ(day.still_minutes, 60);
+  CHECK_EQ(day.long_still_spells, 1);
+  CHECK_EQ(day.longest_spell_min, 60);
+  CHECK_EQ(tl[150], JDV_TL_LONG);
+  // The gap's worn minutes count toward the 10 h of a valid day.
+  reset_day();
+  set_range(0, JDV_MIN_PER_DAY, (JdvMinute){ .flags = JDV_MF_INVALID });
+  add_sleep(-60, 120);
+  add_sleep(160, 420);
+  set_range(120, 160, still);                              // 40 worn minutes in the gap
+  set_range(600, 1160, (JdvMinute){ .steps = 1, .vmc = 300 });  // 560 worn awake minutes
+  derive(&day, NULL);
+  CHECK_EQ(day.worn_minutes, 600);
+  CHECK(day.flags & JDV_DF_VALID);
+
+  // Fixture 5: today at 10:00.
+  reset_day();
+  derive_at(&day, tl, 600);
+  CHECK(day.flags & JDV_DF_PARTIAL);
+  CHECK_EQ(tl[599], JDV_TL_MOVING);
+  CHECK_EQ(tl[600], JDV_TL_FUTURE);
+  derive(&day, NULL);
+  CHECK(!(day.flags & JDV_DF_PARTIAL));
+
+  // Fixture 9: a day the watch was not worn.
+  reset_day();
+  set_range(0, JDV_MIN_PER_DAY, (JdvMinute){ .flags = JDV_MF_INVALID });
+  derive(&day, NULL);
+  CHECK_EQ(day.worn_minutes, 0);
+  CHECK(!(day.flags & JDV_DF_VALID));
+
+  // Fixture 10: 25 sleep sessions, 30 min apart: only the first 24 are used (F-26).
+  reset_day();
+  for (int k = 0; k < 25; k++) add_sleep(-600 + 35 * k, -600 + 35 * k + 5);
+  derive(&day, NULL);
+  CHECK_EQ(day.sleep_start, -600);
+  CHECK_EQ(day.sleep_end, 210);  // the 24th session's end; the 25th ends at 245
+  CHECK_EQ(day.est_sleep_min, 120);
+}
+
+static void test_edges_summary(void) {
+  JdvConfig cfg = { 0 };
+  JdvSummary s;
+  const uint16_t today = 1000 + 40;
+
+  // Fixture 1: SRI bands from the stored, rounded value (F-03, option B).
+  const struct { int8_t sri; JdvSriBand band; } bands[] = {
+    { 71, JDV_BAND_VARIABLE }, { 72, JDV_BAND_FAIRLY }, { 83, JDV_BAND_FAIRLY }, { 84, JDV_BAND_VERY },
+  };
+  make_days(41, 7400);
+  days[40].flags |= JDV_DF_SRI_VALID;
+  for (unsigned i = 0; i < sizeof(bands) / sizeof(bands[0]); i++) {
+    days[40].sri_7d = bands[i].sri;
+    jdv_summarize(days, 41, today, &cfg, &s);
+    CHECK_EQ(s.sri_band, bands[i].band);
+  }
+
+  // Fixture 2: wake-time spread, rounded to 5 min (F-04).
+  const struct { int16_t ends[7]; int spread; const char *word; } spreads[] = {
+    { { 386, 391, 402, 405, 433, 443, 466 }, 25, "a little" },  // SD 27.6
+    { { 368, 375, 402, 405, 408, 426, 465 }, 30, "a little" },  // SD 30.0
+    { { 376, 384, 395, 406, 418, 457, 467 }, 30, "a little" },  // SD 32.6
+    { { 342, 351, 396, 461, 469, 469, 508 }, 60, "somewhat" },  // SD 60.0
+  };
+  for (unsigned i = 0; i < sizeof(spreads) / sizeof(spreads[0]); i++) {
+    make_days(41, 7400);
+    for (int k = 0; k < 7; k++) days[34 + k].sleep_end = spreads[i].ends[k];
+    jdv_summarize(days, 41, today, &cfg, &s);
+    CHECK(s.spread_ok);
+    CHECK_EQ(s.wake_spread_min, spreads[i].spread);
+    CHECK_STR(jdv_word_spread(s.wake_spread_min), spreads[i].word);
+  }
+
+  // Fixture 6: the zone from exactly 3 valid, complete days; a partial day is left out.
+  make_days(5, 7000);
+  days[3].flags |= JDV_DF_PARTIAL;
+  days[3].steps = 20000;
+  jdv_apply_zone(days, 5, 4, &cfg);
+  CHECK_EQ(days[4].zone_low, 6500);
+  CHECK_EQ(days[4].zone_high, 7500);
+  days[2].flags = 0;
+  jdv_apply_zone(days, 5, 4, &cfg);
+  CHECK_EQ(days[4].zone_low, 0);
+
+  // Fixture 7: trend edges (§4.7). The baseline is 7,400 steps, 435 min of sleep, 1 spell a day.
+  const struct { uint32_t steps; JdvTrend trend; } st[] = {
+    { 8140, JDV_TREND_USUAL }, { 8141, JDV_TREND_MORE }, { 6660, JDV_TREND_USUAL }, { 6659, JDV_TREND_LESS },
+  };
+  for (unsigned i = 0; i < sizeof(st) / sizeof(st[0]); i++) {
+    make_days(41, 7400);
+    for (int k = 1; k <= 7; k++) days[40 - k].steps = st[i].steps;
+    jdv_summarize(days, 41, today, &cfg, &s);
+    CHECK_EQ(s.steps_trend, st[i].trend);
+  }
+  const struct { uint16_t sleep; JdvTrend trend; } sl[] = {
+    { 455, JDV_TREND_USUAL }, { 456, JDV_TREND_MORE }, { 415, JDV_TREND_USUAL }, { 414, JDV_TREND_LESS },
+  };
+  for (unsigned i = 0; i < sizeof(sl) / sizeof(sl[0]); i++) {
+    make_days(41, 7400);
+    for (int k = 0; k <= 6; k++) days[40 - k].est_sleep_min = sl[i].sleep;
+    jdv_summarize(days, 41, today, &cfg, &s);
+    CHECK_EQ(s.sleep_trend, sl[i].trend);
+  }
+  // Still time: 9 spells in 7 days (1.29 → 1.3) is usual, 10 (1.43 → 1.4) is more.
+  make_days(41, 7400);
+  for (int k = 1; k <= 7; k++) days[40 - k].long_still_spells = k <= 2 ? 2 : 1;
+  jdv_summarize(days, 41, today, &cfg, &s);
+  CHECK_EQ(s.spells_x10, 13);
+  CHECK_EQ(s.still_trend, JDV_TREND_USUAL);
+  days[37].long_still_spells = 2;
+  jdv_summarize(days, 41, today, &cfg, &s);
+  CHECK_EQ(s.spells_x10, 14);
+  CHECK_EQ(s.still_trend, JDV_TREND_MORE);
+  // 8 spells in 6 valid days is 1.33, shown as 1.3: usual, as shown (F-03, option B).
+  make_days(41, 7400);
+  for (int k = 1; k <= 7; k++) days[40 - k].long_still_spells = k <= 3 ? 2 : 1;
+  days[39].flags &= (uint8_t)~JDV_DF_VALID;  // yesterday (k = 1) does not count
+  jdv_summarize(days, 41, today, &cfg, &s);
+  CHECK_EQ(s.spells_x10, 13);
+  CHECK_EQ(s.still_trend, JDV_TREND_USUAL);
+
+  // Fixture 8: the elevation note at exactly baseline + 5, and with one night missing.
+  cfg.rhr_note = true;
+  make_days(41, 7400);
+  for (int k = 0; k < 3; k++) days[40 - k].rhr_bpm = 59;
+  jdv_summarize(days, 41, today, &cfg, &s);
+  CHECK(s.rhr_elevated);
+  days[39].flags &= (uint8_t)~JDV_DF_RHR_VALID;
+  jdv_summarize(days, 41, today, &cfg, &s);
+  CHECK(!s.rhr_elevated);
+}
+
 static void test_text(void) {
   char b[48];
   jdv_fmt_k(b, sizeof(b), 7412); CHECK_STR(b, "7.4k");
@@ -489,6 +669,8 @@ int main(void) {
   test_sri();
   test_summary();
   test_weekly();
+  test_edges_day();
+  test_edges_summary();
   test_text();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

@@ -2,7 +2,7 @@
 # Usage: make -C test
 CC ?= cc
 CFLAGS = -std=c11 -Wall -Wextra -Werror -O1 -g -I../src/c
-# make SAN=1 adds ASan/UBSan (needs libasan and libubsan installed)
+# make SAN=1 adds ASan/UBSan (needs libasan and libubsan installed); make ubsan needs neither
 ifdef SAN
 CFLAGS += -fsanitize=address,undefined
 endif
@@ -32,6 +32,18 @@ run: build/test_derive build/test_store build/test_sync
 	node test_pkjs.js build/sync_dump.json
 	python3 test_decode.py
 
+# The C tests with UBSan in trap mode: no runtime library needed; undefined behaviour stops
+# the test at once (SIGILL) instead of printing a report.
+UBSAN = -fsanitize=undefined -fsanitize-trap=all
+ubsan: $(DERIVE_SRC) $(STORE_SRC) $(SYNC_SRC)
+	@mkdir -p build/ubsan
+	$(CC) $(CFLAGS) $(UBSAN) $(DERIVE_SRC) -o build/ubsan/test_derive
+	$(CC) $(CFLAGS) $(UBSAN) $(STORE_SRC) -o build/ubsan/test_store
+	$(CC) $(CFLAGS) $(UBSAN) $(SYNC_SRC) -o build/ubsan/test_sync
+	./build/ubsan/test_derive
+	./build/ubsan/test_store
+	./build/ubsan/test_sync build/ubsan/sync_dump.json
+
 # The settings page in headless Chrome (needs google-chrome); screenshots in build/page-*.png
 page:
 	@mkdir -p build
@@ -40,4 +52,4 @@ page:
 clean:
 	rm -rf build
 
-.PHONY: all run page clean
+.PHONY: all run ubsan page clean
