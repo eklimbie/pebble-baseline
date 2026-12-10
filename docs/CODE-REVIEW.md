@@ -140,6 +140,7 @@ The OS reports at exit: 52,756 B used at the peak of a normal launch, 52,124 B f
 - **Evidence:** 57 KB are free when `g_model` is allocated, so it cannot fail today; the demo buffer is about 3 KB for a 100-day backfill (3 sessions of 10 B per night). Either one failing is a NULL write, a crash.
 - **Fix:** check both; for `g_model`, log and exit cleanly (no window); for the demo, skip sessions when `s_all` is NULL. The other allocations are checked (`model.c:643-666`, `sync.c:191-198`, `source_watch.c:46`).
 - **Changes:** none.
+- **As applied (group 3):** before it returns, `init` still schedules the daily wakeup. Otherwise a wakeup run that failed here would leave none (D-37). `deinit` then returns at once. On the emulator, a copy forced to fail exited to the watch face with 0 B still allocated.
 
 ### F-19 · Low · Home's tap recognizer is never freed (88 B at every exit)
 - **Where:** `home.c:247`: `window_attach_recognizer(w, tap_recognizer_create(on_tap, NULL)); // the window owns it`.
@@ -329,6 +330,7 @@ Finding: **F-33** (§4). Nothing else.
 - **Evidence:** if the watch's clock was ever ahead (records stamped in the future) and is then corrected, `min_end` stays in the future: the source reads no minutes until real time passes it, and the minutes in between are never read.
 - **Fix:** in `start_derive`, if `min_end` is after now, use now (log it).
 - **Changes:** none with a correct clock.
+- **As applied (group 3):** the cursor moves back to yesterday's start, not to now. From now, the source would re-read only the last hour and skip any minutes between the clock change and then. The daily wakeup runs at least once a day, so yesterday's start covers that gap. Only a cursor more than a minute ahead counts: in a normal build the end of the minute in progress is up to 60 s ahead (`source_demo.c:166`, `source_watch.c:88`). `jdv_check_cursor` (`store.c:374`) is pure and tested in `test_plan`. On the emulator, a cursor forced an hour ahead logged the warning, and the build re-read the day before yesterday's last hour, then yesterday and today.
 
 ### F-16 · Medium · A test wakeup that cannot be scheduled leaves no daily wakeup
 - **Where:** `wake_schedule_test` cancels all wakeups, then schedules the test one (`wake.c:50-57`); if that fails, nothing is scheduled until the app is opened again.

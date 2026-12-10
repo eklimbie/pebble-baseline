@@ -171,3 +171,10 @@ typedef struct {
 // D-10), though the source re-reads only minutes from near the cursor (D-100).
 void jdv_build_plan(const JdvStoreState *st, uint16_t today, uint32_t today_start,
                     int history_days, int backfill_days, JdvBuildPlan *p);
+
+// An ingest cursor in the future means the clock went back (F-09): the
+// source would read nothing until real time passed it. A cursor more than a
+// minute after now (the newest minute's end can be up to a minute ahead) is
+// moved back to yesterday's start, so yesterday and today are read again.
+// Returns true if it moved. Call it before jdv_build_plan.
+bool jdv_check_cursor(JdvStoreState *st, uint32_t now, uint32_t today_start);

@@ -69,7 +69,7 @@ JdvConfig settings_config(void);
 void model_build(void (*progress)(void), void (*done)(void));
 void model_resummarize(void);  // after a settings change
 void model_log(int elapsed_ms);  // summary to the app log
-void model_init(void);
+bool model_init(void);  // false: out of memory (g_model is NULL)
 void model_deinit(void);
 
 // A source reads one local day (DESIGN.md §3 "ingest"). It overlays the

@@ -611,6 +611,24 @@ static void test_plan(void) {
   st.min_end = t0 - 365 * JDV_DAY_SECONDS;
   jdv_build_plan(&st, today, t0, 100, 100, &p);
   CHECK_EQ(p.src_from, today - 99);
+
+  // F-09: the cursor in the future (the clock went back). Up to a minute
+  // ahead is normal (the end of the minute in progress) and stays.
+  const uint32_t now = t0 + 600 * 60;
+  st.min_end = now + 60;
+  CHECK(!jdv_check_cursor(&st, now, t0));
+  CHECK_EQ(st.min_end, now + 60);
+  st.min_end = now + 61;
+  CHECK(jdv_check_cursor(&st, now, t0));
+  CHECK_EQ(st.min_end, t0 - JDV_DAY_SECONDS);
+  jdv_build_plan(&st, today, t0, 100, 100, &p);
+  CHECK_EQ(p.src_from, today - 2);  // from the day that holds the cursor's last minute
+  st.min_end = t0 + 3 * JDV_DAY_SECONDS;  // days ahead
+  CHECK(jdv_check_cursor(&st, now, t0));
+  CHECK_EQ(st.min_end, t0 - JDV_DAY_SECONDS);
+  st.min_end = 0;  // nothing ingested: nothing to check
+  CHECK(!jdv_check_cursor(&st, now, t0));
+  CHECK_EQ(st.min_end, 0);
 }
 
 int main(void) {

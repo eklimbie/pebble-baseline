@@ -18,6 +18,8 @@ static void watch_begin(uint16_t first_day, uint16_t today, time_t today_start) 
   (void)first_day; (void)today; (void)today_start;
   s_warned = false;
   s_buf = malloc(sizeof(HealthMinuteData) * CHUNK);
+  // Safe without it (no minutes read, so the cursor stays, D-58), but say so (F-38).
+  if (!s_buf) APP_LOG(APP_LOG_LEVEL_WARNING, "minute history: out of memory, no minutes read");
 }
 
 static void watch_end(void) {

@@ -4,6 +4,7 @@
 #include "prof.h"
 #include "store.h"
 #include "sync.h"
+#include "sync_pack.h"
 
 #include <stddef.h>
 
@@ -29,18 +30,37 @@ static void settings_defaults(void) {
   };
 }
 
+// A stored bool is one byte that may hold any value (a C bool must be 0 or
+// 1): read it as a byte (F-17).
+static bool stored_flag(const bool *b) { return *(const uint8_t *)b != 0; }
+
 void settings_load(void) {
   settings_defaults();
   JdvSettings s = g_settings;  // fields a shorter stored value lacks keep their defaults
   if (persist_exists(SETTINGS_KEY) &&
       persist_read_data(SETTINGS_KEY, &s, sizeof(s)) >= SETTINGS_V1_SIZE &&
       s.version == SETTINGS_VERSION && s.source < JDV_SRC_COUNT && s.wake_min < 24 * 60) {
+    s.trends_only = stored_flag(&s.trends_only);
+    s.paused = stored_flag(&s.paused);
+    s.age60 = stored_flag(&s.age60);
+    s.hide_nights = stored_flag(&s.hide_nights);
+    s.rhr_note = stored_flag(&s.rhr_note);
+    s.zone_fixed = stored_flag(&s.zone_fixed);
+    s.wake_on = stored_flag(&s.wake_on);
+    // The zone the phone's settings must pass too (jdv_settings_unpack).
+    if (s.zone_low < JDV_ZONE_MIN || s.zone_high > JDV_ZONE_MAX || s.zone_low >= s.zone_high) {
+      APP_LOG(APP_LOG_LEVEL_WARNING, "settings: stored zone %u-%u is not valid; the default kept",
+              s.zone_low, s.zone_high);
+      s.zone_low = g_settings.zone_low;
+      s.zone_high = g_settings.zone_high;
+    }
     g_settings = s;
   }
 }
 
 void settings_save(void) {
-  persist_write_data(SETTINGS_KEY, &g_settings, sizeof(g_settings));
+  int w = persist_write_data(SETTINGS_KEY, &g_settings, sizeof(g_settings));
+  if (w != (int)sizeof(g_settings)) APP_LOG(APP_LOG_LEVEL_WARNING, "settings: not saved (%d)", w);
 }
 
 JdvConfig settings_config(void) {
@@ -402,6 +422,10 @@ static void timeline_day(Builder *b, int slot) {
 
 static void start_derive(Builder *b) {
   JdvModel *m = g_model;
+  if (jdv_check_cursor(&b->st, (uint32_t)time(NULL), (uint32_t)b->today_start)) {
+    APP_LOG(APP_LOG_LEVEL_WARNING, "ingest cursor was in the future (clock went back): "
+            "reading from yesterday again");
+  }
   jdv_build_plan(&b->st, m->today, (uint32_t)b->today_start, JDV_HISTORY_DAYS, b->backfill, &b->plan);
   const JdvBuildPlan *p = &b->plan;
   // Minutes before this are stored; the hour before the cursor is read
@@ -705,8 +729,9 @@ void model_build(void (*progress)(void), void (*done)(void)) {
   b->timer = app_timer_register(1, tick, NULL);
 }
 
-void model_init(void) {
+bool model_init(void) {
   g_model = calloc(1, sizeof(JdvModel));
+  return g_model != NULL;
 }
 
 void model_deinit(void) {

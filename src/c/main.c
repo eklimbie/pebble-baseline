@@ -114,7 +114,13 @@ static void init(void) {
   app_touch_navigation_enable(true);  // taps and swipes on menus and pages (D-98)
   uint32_t t_set = prof_ms();
   settings_load();
-  model_init();
+  if (!model_init()) {
+    // Cannot happen today (≈ 57 KB are free here), but if it does: keep the
+    // daily wakeup and push no window, so the app exits at once (F-13).
+    APP_LOG(APP_LOG_LEVEL_ERROR, "out of memory for the model");
+    wake_schedule();
+    return;
+  }
   uint32_t t_sync = prof_ms();
   sync_init(on_sync_changed, on_phone_settings);
   uint32_t t_win = prof_ms();
@@ -143,6 +149,7 @@ static void init(void) {
 }
 
 static void deinit(void) {
+  if (!g_model) return;  // init stopped early (F-13): nothing else was set up
   if (s_wakeup && !s_exiting) wake_record(JDV_WAKE_CLOSED, s_started, s_cookie);  // Back
   if (s_hello_timer) app_timer_cancel(s_hello_timer);
   if (s_limit_timer) app_timer_cancel(s_limit_timer);

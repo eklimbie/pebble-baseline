@@ -50,8 +50,14 @@ void wake_schedule(void) {
 time_t wake_schedule_test(void) {
   wakeup_cancel_all();
   s_id = schedule(time(NULL) + 90, COOKIE_TEST);
+  if (s_id < 0) {
+    // Nothing is scheduled now: put the daily wakeup back (F-16).
+    APP_LOG(APP_LOG_LEVEL_WARNING, "wake: test wakeup not scheduled (%d)", (int)s_id);
+    wake_schedule();
+    return 0;
+  }
   time_t at = 0;
-  if (s_id >= 0) wakeup_query(s_id, &at);
+  wakeup_query(s_id, &at);
   APP_LOG(APP_LOG_LEVEL_INFO, "wake: test wakeup in %d s (id %d)", (int)(at - time(NULL)), (int)s_id);
   return at;
 }

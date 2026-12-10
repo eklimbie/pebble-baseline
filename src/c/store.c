@@ -371,6 +371,12 @@ int store_clear_days(const JdvStoreState *st) {
 
 // ------------------------------------------------------------ plan
 
+bool jdv_check_cursor(JdvStoreState *st, uint32_t now, uint32_t today_start) {
+  if (st->min_end <= now + 60) return false;
+  st->min_end = today_start - JDV_DAY_SECONDS;
+  return true;
+}
+
 void jdv_build_plan(const JdvStoreState *st, uint16_t today, uint32_t today_start,
                     int history_days, int backfill_days, JdvBuildPlan *p) {
   int t = today;

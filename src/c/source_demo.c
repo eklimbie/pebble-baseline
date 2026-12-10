@@ -35,6 +35,7 @@ static time_t start_of(uint16_t day) {
 static bool weekend(uint16_t day) { return jdv_weekday(day) >= 5; }
 
 static void add(uint8_t type, time_t a, time_t b) {
+  if (!s_all) return;  // out of memory: no sessions (F-13)
   time_t now = time(NULL);
   if (a >= now) return;
   if (b > now) b = now;
@@ -67,6 +68,7 @@ static void demo_begin(uint16_t first_day, uint16_t today, time_t today_start) {
   s_today_start = today_start;
   int nights = today - first_day + 2;
   s_all = malloc(sizeof(JdvSession) * (size_t)nights * 3);
+  if (!s_all) APP_LOG(APP_LOG_LEVEL_WARNING, "demo: out of memory, no sessions");
   s_n_all = 0;
   for (int i = 0; i < nights; i++) make_night((uint16_t)(first_day + i));
 }
