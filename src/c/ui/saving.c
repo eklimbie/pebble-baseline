@@ -48,7 +48,7 @@ static void update(Layer *layer, GContext *ctx) {
   int fill = 118 * percent() / 100;
   if (fill > 0) ui_rect(ctx, GRect(cx - 59, y + 1, fill, 3), JDV_C_ACCENT);
   y += 5 + gap;
-  ui_para(ctx, BODY, TX_SUB, cx - s_bw / 2, y, s_bw, GTextAlignmentCenter, JDV_C_SECONDARY);
+  ui_para(ctx, BODY, TX_SUB, cx - s_bw / 2, y, s_bw, GTextAlignmentCenter, JDV_C_TEXT);
 }
 
 static void load(Window *w) {

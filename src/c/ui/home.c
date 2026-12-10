@@ -54,16 +54,16 @@ static int row_put(GContext *ctx, int i, int w, bool sel) {
   }
   Row g;
   row_get(i, w, &g);
-  GColor sec = sel ? JDV_C_ON_ACCENT : JDV_C_SECONDARY, val = sel ? JDV_C_ON_ACCENT : JDV_C_TEXT;
-  ui_text(ctx, g.r.label, TX_LABEL, M, y, w, GTextAlignmentLeft, sec);
+  const GColor fg = sel ? JDV_C_ON_ACCENT : JDV_C_TEXT;
+  ui_text(ctx, g.r.label, TX_LABEL, M, y, w, GTextAlignmentLeft, fg);
   if (g.r.qualifier[0] && !g.qual_below) {
-    ui_text(ctx, g.r.qualifier, TX_LABEL, M, y, w, GTextAlignmentRight, sec);
+    ui_text(ctx, g.r.qualifier, TX_LABEL, M, y, w, GTextAlignmentRight, fg);
   }
   y += ui_line_h(TX_LABEL);
-  y += ui_para(ctx, g.r.value, g.value_role, M, y, w, GTextAlignmentLeft, val);
+  y += ui_para(ctx, g.r.value, g.value_role, M, y, w, GTextAlignmentLeft, fg);
   JdvTextRole last = g.value_role;
   if (g.qual_below) {
-    y += ui_para(ctx, g.r.qualifier, TX_LABEL, M, y, w, GTextAlignmentLeft, sec);
+    y += ui_para(ctx, g.r.qualifier, TX_LABEL, M, y, w, GTextAlignmentLeft, fg);
     last = TX_LABEL;
   }
   return y + ui_desc(last) + PAD_B[s];
@@ -128,8 +128,8 @@ static void draw_centered_message(GContext *ctx, GRect b, const char *title, con
   int hh = hint ? 10 + ui_height(hint, TX_HINT, w) : 0;
   int y = (b.size.h - (icon_h + th + 6 + bh + hh)) / 2;
   if (pause_icon) {
-    ui_rect(ctx, GRect(b.size.w / 2 - 8, y + 4, 5, 20), JDV_C_SECONDARY);
-    ui_rect(ctx, GRect(b.size.w / 2 + 3, y + 4, 5, 20), JDV_C_SECONDARY);
+    ui_rect(ctx, GRect(b.size.w / 2 - 8, y + 4, 5, 20), JDV_C_MUTED);
+    ui_rect(ctx, GRect(b.size.w / 2 + 3, y + 4, 5, 20), JDV_C_MUTED);
     y += icon_h;
   }
   // Wrapped lines balanced, each box kept centred.
@@ -137,7 +137,7 @@ static void draw_centered_message(GContext *ctx, GRect b, const char *title, con
   y += ui_para(ctx, title, TX_HEADLINE_W, x + (w - tw) / 2, y, tw, GTextAlignmentCenter,
                JDV_C_TEXT) + 6;
   y += ui_para(ctx, body, TX_SUB, x + (w - bw) / 2, y, bw, GTextAlignmentCenter, JDV_C_TEXT) + 10;
-  if (hint) ui_para(ctx, hint, TX_HINT, x, y, w, GTextAlignmentCenter, JDV_C_SECONDARY);
+  if (hint) ui_para(ctx, hint, TX_HINT, x, y, w, GTextAlignmentCenter, JDV_C_TEXT);
 }
 
 static void draw_loading(GContext *ctx, GRect b) {

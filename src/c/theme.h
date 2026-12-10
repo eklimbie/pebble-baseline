@@ -5,8 +5,8 @@
 #include <pebble.h>
 
 #define JDV_C_BG GColorWhite
-#define JDV_C_TEXT GColorBlack
-#define JDV_C_SECONDARY GColorDarkGray   // secondary text, "asleep"
+#define JDV_C_TEXT GColorBlack           // all text (D-102)
+#define JDV_C_MUTED GColorDarkGray       // marks only, never text: "asleep", the pause icon
 #define JDV_C_BAND GColorLightGray       // bands, separators, "still"
 #define JDV_C_ACCENT GColorJaegerGreen   // data marks, selected row (#00AA55)
 #define JDV_C_ON_ACCENT GColorBlack      // text on the accent (≈ 6.9:1)

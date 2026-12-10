@@ -295,7 +295,6 @@ void jdv_detail_text(const JdvSummary *s, const JdvToday *today, JdvMetric m, bo
     case JDV_METRIC_SLEEP:
       o->title = "Sleep";
       o->header_right = "Last 7 nights";
-      o->footer_black = true;
       if (!s->sleep_ok) {
         more_nights(o->headline, sizeof(o->headline), s->sleep_need);
         COPY(o->sub, "until your weekly average");
@@ -359,7 +358,6 @@ void jdv_detail_text(const JdvSummary *s, const JdvToday *today, JdvMetric m, bo
         break;
       }
       o->header_right = "Today";
-      o->footer_black = true;
       if (today->today_spells == 0) COPY(o->headline, "No long spells");
       else jdv_fmt_count(o->headline, sizeof(o->headline), today->today_spells, "long spell", "long spells");
       if (today->today_spells == 0) {

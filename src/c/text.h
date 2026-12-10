@@ -58,7 +58,6 @@ typedef struct {
   bool headline_words;          // words (Gothic 24 bold), not a number (28 bold)
   char sub[40];
   char footer[40];
-  bool footer_black;
 } JdvDetailText;
 
 typedef struct {

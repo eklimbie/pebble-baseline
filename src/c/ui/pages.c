@@ -201,28 +201,27 @@ static int header(GContext *ctx, Kind k, int w) {
 static void letter(GContext *ctx, uint16_t di, int cx, int cy, bool bold) {
   char s[2] = { ui_day_letter(di), 0 };
   JdvTextRole r = bold ? TX_CHART_B : TX_CHART;
-  ui_text(ctx, s, r, cx - 10, cy - ui_caps_mid(r), 20, CENTER,
-          bold ? JDV_C_TEXT : JDV_C_SECONDARY);
+  ui_text(ctx, s, r, cx - 10, cy - ui_caps_mid(r), 20, CENTER, JDV_C_TEXT);
 }
 
 // Labels centred at the given x positions.
 static int ticks(GContext *ctx, int y, const char *const *labels, const int *xs, int n) {
   for (int k = 0; k < n; k++) {
-    ui_text(ctx, labels[k], TX_CHART, xs[k] - 12, y, 24, CENTER, JDV_C_SECONDARY);
+    ui_text(ctx, labels[k], TX_CHART, xs[k] - 12, y, 24, CENTER, JDV_C_TEXT);
   }
   return ui_line_h(TX_CHART);
 }
 
 static int ends(GContext *ctx, int y, int w, const char *left, const char *right) {
-  ui_text(ctx, left, TX_CHART, M, y, w, LEFT, JDV_C_SECONDARY);
-  ui_text(ctx, right, TX_CHART, M, y, w, RIGHT, JDV_C_SECONDARY);
+  ui_text(ctx, left, TX_CHART, M, y, w, LEFT, JDV_C_TEXT);
+  ui_text(ctx, right, TX_CHART, M, y, w, RIGHT, JDV_C_TEXT);
   return ui_line_h(TX_CHART);
 }
 
 // The footer leaves room at its right for the "more below" arrow.
 // A footer keeps clear of the arrow at its right (JDV_IND_W); if it wraps, its lines are
 // balanced. Widths are measured once per layout (D-96), not on every frame of a page change.
-static int footer(GContext *ctx, int y, int w, const char *s, GColor c) {
+static int footer(GContext *ctx, int y, int w, const char *s) {
   int bw = -1;
   for (int i = 0; i < s_c.n_fw && bw < 0; i++) {
     if (s_c.fw_s[i] == s) bw = s_c.fw[i];
@@ -234,10 +233,8 @@ static int footer(GContext *ctx, int y, int w, const char *s, GColor c) {
       s_c.fw[s_c.n_fw++] = bw;
     }
   }
-  return ui_para(ctx, s, TX_FOOTER, M, y, bw, LEFT, c);
+  return ui_para(ctx, s, TX_FOOTER, M, y, bw, LEFT, JDV_C_TEXT);
 }
-
-static GColor footer_color(void) { return s_c.t.footer_black ? JDV_C_TEXT : JDV_C_SECONDARY; }
 
 // ------------------------------------------------------------ text blocks (ctx NULL: measure)
 
@@ -277,11 +274,11 @@ static int sleep_weeks_text(GContext *ctx, int y, int w) {
     return y - y0 + gap_below(TX_SUB);
   } else {
     char hm[16], b[24];
-    y += ui_text(ctx, "Time in bed", TX_SUB, M, y, w, LEFT, JDV_C_SECONDARY);
+    y += ui_text(ctx, "Time in bed", TX_SUB, M, y, w, LEFT, JDV_C_TEXT);
     jdv_fmt_hm(hm, sizeof(hm), s_c.bed_mean, 15);
     snprintf(b, sizeof(b), "≈%s", hm);
     y += ui_text(ctx, b, TX_VALUE, M, y, w, LEFT, JDV_C_TEXT);
-    y += ui_text(ctx, "Estimated sleep", TX_SUB, M, y, w, LEFT, JDV_C_SECONDARY);
+    y += ui_text(ctx, "Estimated sleep", TX_SUB, M, y, w, LEFT, JDV_C_TEXT);
     jdv_fmt_hm(hm, sizeof(hm), s_c.sleep_mean, 15);
     snprintf(b, sizeof(b), "≈%s", hm);
     y += ui_text(ctx, b, TX_VALUE, M, y, w, LEFT, JDV_C_TEXT);
@@ -330,39 +327,37 @@ static int bottom_block(GContext *ctx, Kind k, int y, int w) {
                i == 7);
       }
       y += ui_line_h(TX_CHART) + 2;
-      y += footer(ctx, y, w, s_c.t.footer, footer_color());
+      y += footer(ctx, y, w, s_c.t.footer);
       break;
     case K_SLEEP_WEEK:
       y += ticks(ctx, y, SLEEP_AX, SLEEP_AXX, 4) + 2;
-      y += footer(ctx, y, w, s_c.t.footer, footer_color());
+      y += footer(ctx, y, w, s_c.t.footer);
       break;
     case K_RHR:
       if (s_c.note) {
-        y += footer(ctx, y, w, RHR_NOTE, JDV_C_TEXT);
+        y += footer(ctx, y, w, RHR_NOTE);
       } else {
         y += ends(ctx, y, w, "90 nights ago", "now") + 2;
-        y += footer(ctx, y, w, s_c.t.footer, footer_color());
+        y += footer(ctx, y, w, s_c.t.footer);
       }
       break;
     case K_STILL_TODAY:
-      y += footer(ctx, y, w, s_c.t.footer, footer_color());
+      y += footer(ctx, y, w, s_c.t.footer);
       break;
     case K_STEPS_WEEKS:
       y += ends(ctx, y, w, "12 weeks ago", "this week") + 2;
       y += footer(ctx, y, w,
                   s_c.trends_only ? "Grey band: reference range"
                   : s_c.age60     ? "Band: 6–8k reference"
-                                  : "Band: 7–10k reference",
-                  JDV_C_SECONDARY);
+                                  : "Band: 7–10k reference");
       break;
     case K_SLEEP_WEEKS:
       y += ends(ctx, y, w, "12 weeks ago", "this week") + 2;
-      y += footer(ctx, y, w, s_c.trends_only ? "Grey band: guideline range" : "Grey band: 7–9 h",
-                  JDV_C_SECONDARY);
+      y += footer(ctx, y, w, s_c.trends_only ? "Grey band: guideline range" : "Grey band: 7–9 h");
       break;
     case K_STILL_WEEK:
       y += ticks(ctx, y, DAY_AX, WEEK_AXX, 4) + 2;
-      y += footer(ctx, y, w, "Green: long spells (60+ min)", JDV_C_SECONDARY);
+      y += footer(ctx, y, w, "Green: long spells (60+ min)");
       break;
     default:
       break;
@@ -417,9 +412,9 @@ static void steps_weeks_chart(GContext *ctx, GRect r) {
   if (!s_c.trends_only) {
     char s[8];
     snprintf(s, sizeof(s), "%dk", bhi / 1000);
-    ui_text(ctx, s, TX_CHART, M, yb0 - lh - 1, 184, RIGHT, JDV_C_SECONDARY);
+    ui_text(ctx, s, TX_CHART, M, yb0 - lh - 1, 184, RIGHT, JDV_C_TEXT);
     snprintf(s, sizeof(s), "%dk", blo / 1000);
-    ui_text(ctx, s, TX_CHART, M, yb1 + 1, 184, RIGHT, JDV_C_SECONDARY);
+    ui_text(ctx, s, TX_CHART, M, yb1 + 1, 184, RIGHT, JDV_C_TEXT);
   }
   graphics_context_set_stroke_color(ctx, JDV_C_ACCENT);
   graphics_context_set_stroke_width(ctx, 2);
@@ -461,7 +456,7 @@ static void sleep_week_chart(GContext *ctx, GRect r) {
       ui_rect(ctx, GRect(sleep_x(ms), y0 + (h - bh) / 2, sleep_x(me) - sleep_x(ms), bh), JDV_C_ACCENT);
       const char *lbl = "Average of 7 nights";
       ui_rect(ctx, GRect(26, y0 + 4, ui_width(lbl, TX_CHART) + 4, ui_line_h(TX_CHART) + 1), JDV_C_BG);
-      ui_text(ctx, lbl, TX_CHART, 28, y0 + 4, 160, LEFT, JDV_C_SECONDARY);
+      ui_text(ctx, lbl, TX_CHART, 28, y0 + 4, 160, LEFT, JDV_C_TEXT);
     }
     return;
   }
@@ -516,7 +511,7 @@ static GColor state_color(uint8_t st) {
   switch (st) {
     case JDV_TL_LONG: return JDV_C_ACCENT;
     case JDV_TL_STILL: return JDV_C_BAND;
-    case JDV_TL_SLEEP: return JDV_C_SECONDARY;
+    case JDV_TL_SLEEP: return JDV_C_MUTED;
     default: return JDV_C_BG;
   }
 }
@@ -567,7 +562,7 @@ static int legend_item(GContext *ctx, int x, int y, const char *label, uint8_t s
 static int still_today_block(GContext *ctx, GRect r) {
   int y = r.origin.y;
   if (s_c.trends_only) {
-    y += ui_text(ctx, "Today so far", TX_CHART, M, y, 184, LEFT, JDV_C_SECONDARY) + 2;
+    y += ui_text(ctx, "Today so far", TX_CHART, M, y, 184, LEFT, JDV_C_TEXT) + 2;
   }
   y += 5;  // the now line reaches 5 px above the bar
   if (ctx) timeline(ctx, GRect(M, y, 184, 28), s_c.tl_today, s_c.now_min);

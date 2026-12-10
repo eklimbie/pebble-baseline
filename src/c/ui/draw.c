@@ -132,9 +132,9 @@ int ui_header(GContext *ctx, int y, int w, const char *title, const char *meta) 
     int mh = ui_line_h(TX_META);
     if (h == ui_line_h(TX_TITLE) && ui_width(title, TX_TITLE) + 6 + ui_width(meta, TX_META) <= w) {
       // Beside the title, bottoms aligned so the baselines roughly meet.
-      ui_text(ctx, meta, TX_META, x, y + h - mh, w, GTextAlignmentRight, JDV_C_SECONDARY);
+      ui_text(ctx, meta, TX_META, x, y + h - mh, w, GTextAlignmentRight, JDV_C_TEXT);
     } else {
-      h += ui_para(ctx, meta, TX_META, x, y + h, w, GTextAlignmentLeft, JDV_C_SECONDARY);
+      h += ui_para(ctx, meta, TX_META, x, y + h, w, GTextAlignmentLeft, JDV_C_TEXT);
       last = TX_META;
     }
   }

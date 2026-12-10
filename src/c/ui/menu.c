@@ -151,7 +151,7 @@ static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *idx, void *dat
   ui_text(ctx, title, TX_MENU_T, JDV_MARGIN, y, toggle >= 0 ? w - TOGGLE_W : w,
           GTextAlignmentLeft, JDV_C_TEXT);
   ui_para_max(ctx, sub, TX_MENU_S, JDV_MARGIN, y + th, w, 2, GTextAlignmentLeft,
-              sel ? JDV_C_ON_ACCENT : JDV_C_SECONDARY);
+              sel ? JDV_C_ON_ACCENT : JDV_C_TEXT);
   if (toggle >= 0) {  // checkbox, centred on the title's capitals
     const int x = b.size.w - JDV_MARGIN - 16, by = y + ui_caps_mid(TX_MENU_T) - 8;
     GRect box = GRect(x, by, 16, 16);
