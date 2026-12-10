@@ -429,7 +429,7 @@ function html(st) {
   if (st.pending) notes += '<div class="note">Your last changes reach the watch the next time Joie de vivre is open on it.</div>';
 
   var zoneHelpA = 'Sits just above a typical day of your last 10 days, so it stays within reach and rises as you do. ' +
-                  'If your days are around 5,600 steps, your zone is about 5,500–6,500. Never above ' +
+                  'Never rises above ' +
                   '<span id="cap">' + (v.age60 ? '8,000' : '10,000') + '</span>.';
   var zoneHelpF = 'The same zone every day. A day counts once it reaches the lower number.';
 
