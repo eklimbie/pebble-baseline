@@ -1,0 +1,15 @@
+make: Entering directory '/home/ewout/src/pebble-joie-de-vivre/test'
+cc -std=c11 -Wall -Wextra -Werror -O1 -g -I../src/c -fsanitize=undefined -fsanitize-trap=all ../src/c/derive.c ../src/c/text.c test_derive.c -o build/ubsan/test_derive
+cc -std=c11 -Wall -Wextra -Werror -O1 -g -I../src/c -fsanitize=undefined -fsanitize-trap=all ../src/c/store.c ../src/c/derive.c test_store.c -o build/ubsan/test_store
+cc -std=c11 -Wall -Wextra -Werror -O1 -g -I../src/c -fsanitize=undefined -fsanitize-trap=all ../src/c/sync_pack.c ../src/c/store.c ../src/c/derive.c test_sync.c -o build/ubsan/test_sync
+./build/ubsan/test_derive
+273 checks, 0 failures
+./build/ubsan/test_store
+store: 222 checks, 0 failures
+./build/ubsan/test_sync build/ubsan/sync_dump.json
+  cap 8170:  42 messages (1 DAY, 2 BMP, 3 SES, 35 MIN), 0 AGAIN, max 50 reads, max 8012 B
+  cap  600: 567 messages (6 DAY, 24 BMP, 13 SES, 523 MIN), 0 AGAIN, max 12 reads, max 588 B
+  cap  512: 588 messages (7 DAY, 24 BMP, 13 SES, 543 MIN), 0 AGAIN, max 11 reads, max 512 B
+  gap: 35 messages, 6 AGAIN, max 50 reads
+sync: 22219 checks, 0 failures
+make: Leaving directory '/home/ewout/src/pebble-joie-de-vivre/test'

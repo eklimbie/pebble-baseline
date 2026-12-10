@@ -1,0 +1,53 @@
+
+Validating Pebble Watchface Project
+Project: /home/ewout/src/pebble-joie-de-vivre
+
+Checking file structure...
+  ✓ package.json exists
+  ✓ wscript exists
+  ! appinfo.json not found (optional)
+
+Validating package.json...
+  ! pebble.watchapp.watchface is not true (not marked as watchface)
+  ✓ package.json is valid
+
+Checking source structure...
+  ✓ Found 19 C source file(s)
+  ✓ main.c found
+
+Analyzing C source code...
+  ℹ source_demo.c: Uses dynamic memory allocation
+  ℹ source_watch.c: Uses dynamic memory allocation
+  ✓ derive.c: Has main() function
+  ℹ model.c: Uses dynamic memory allocation
+  ✓ main.c: Has main() function
+  ℹ sync.c: Uses dynamic memory allocation
+  ! source_demo.c: Missing #include <pebble.h>
+  ! source_watch.c: Missing #include <pebble.h>
+  ! prof.c: Missing #include <pebble.h>
+  ! text.c: Missing #include <pebble.h>
+  ! wake.c: Missing #include <pebble.h>
+  ! derive.c: Missing #include <pebble.h>
+  ! store.c: Missing #include <pebble.h>
+  ! model.c: Missing #include <pebble.h>
+  ! sync_pack.c: Missing #include <pebble.h>
+  ! sync.c: Missing #include <pebble.h>
+  ! about.c: Missing #include <pebble.h>
+  ! saving.c: Missing #include <pebble.h>
+  ! menu.c: Missing #include <pebble.h>
+  ! draw.c: Missing #include <pebble.h>
+  ! detail.c: Missing #include <pebble.h>
+  ! pages.c: Missing #include <pebble.h>
+  ! home.c: Missing #include <pebble.h>
+
+Checking resources...
+  ✓ resources/ directory exists
+  ℹ Found 1 image resource(s)
+
+Summary
+All validations passed!
+
+Next steps:
+  1. cd /home/ewout/src/pebble-joie-de-vivre
+  2. pebble build
+  3. pebble install --emulator emery

@@ -1,4 +1,4 @@
-# Code review: Joie de vivre (Phase 1)
+# Code review: Joie de vivre (Phase 1, applied in Phase 2, verified in Phase 3)
 
 Review of every file in `src/c`, `src/pkjs`, `src/plugin`, `test/`, `tools/`, `package.json` and `wscript` against DESIGN.md v1.15, evidence brief §6 and design/UI-REVIEW.md. Date: 10 December 2026. Nothing in the repo was changed for this review except this file and the logs in `docs/code-review/`.
 
@@ -7,6 +7,7 @@ How to read it:
 - **Severity**: **Critical** = data loss, crash or privacy leak; **High** = wrong value shown, or a mismatch with DESIGN.md; **Medium** = robustness or performance; **Low** = readability or style.
 - **Changes**: whether the proposed fix changes behaviour (anything you see on the watch or phone, a derived value, a trend word), a stored format (§5, §6, §9.1, §9.3), or a "User" decision (§11).
 - What I need from you is at the end: [Decisions for you](#decisions-for-you).
+- Phase 2 added an **As applied** note to each finding it fixed. The result is at the end: [Phase 3: verification and final report](#phase-3-verification-and-final-report).
 
 ---
 
@@ -626,3 +627,105 @@ Nothing proposed here removes a learning state, display rounding, Trends only, P
 | Commits | Option (a) | One group at a time; you commit |
 
 Fixtures 11 to 13 (§11) test new behaviour, so they come with their fixes (groups 2, 4 and 5); fixtures 1 to 10 pin today's behaviour first (group 1).
+
+---
+
+## Phase 3: verification and final report
+
+10 December 2026, at `0a727fc` (DESIGN.md v1.16). The logs are in `docs/code-review/`, named `final-*` next to the baseline's.
+
+### Acceptance
+
+| Check | Baseline (§0) | Now | Log |
+|---|---|---|---|
+| `pebble clean && pebble build` | 0 warnings; RAM 58,449 B; heap 72,623 B | **0 warnings**; RAM 59,504 B (+1,055 B, see below); heap 71,568 B | [final-build.log](code-review/final-build.log) |
+| Host tests (`make -C test`) | derive 166, store 197, sync 14,551, pkjs 215, decode 18; at most 56 lookups per message | derive 273, store 222, sync 22,219, pkjs 273, decode 18: **0 failures**; at most 50 lookups per message (D-68) | [final-tests.log](code-review/final-tests.log) |
+| Host C tests with UBSan (trap mode) | Same counts, no trap | Same counts as above, **no trap** | [final-ubsan.log](code-review/final-ubsan.log) |
+| Settings page in headless Chrome (`make -C test page`) | 67 checks, 0 failures (run on `2a05bea` in Phase 3) | 67 checks, 0 failures | [final-page.log](code-review/final-page.log) |
+| `gcc -fanalyzer` with `-Wconversion -Wsign-conversion` on the pure files | One sign-conversion warning (F-36) | **No warning** | [final-analyzer.log](code-review/final-analyzer.log) |
+| cppcheck (style) | Style hints, among them F-39's duplicate condition | The same hints at shifted line numbers, without F-39's; none new. The watch run now also covers the pure files, so their two hints appear twice | [final-cppcheck.log](code-review/final-cppcheck.log) |
+| `scripts/validate_project.py` (skill) | Passes, with false positives | Passes, the same lines in another order | [final-validate.log](code-review/final-validate.log) |
+| Emulator (emery) | See §0 | See below: no error or warning from the app in the log, and 0 B still allocated at every exit (the baseline left 88 B, F-19) | [final-emulator.log](code-review/final-emulator.log) |
+
+**On the emulator,** with the committed build:
+- **Screens:** home, the four details (4, 4, 2 and 3 pages at Large, as at the baseline), the menu, About and the learning states, all drawn in full.
+- **Test wakeups:** two. On demo data: "demo, not sent". On This watch: "sent to phone" in under a second, with the next 04:00 wakeup scheduled first.
+- **Settings page:** opened through `pebble emu-app-config`, with a headless Chrome as `$BROWSER` (a script in the session's scratch folder, not in the repo). The page showed the phone's data; Save with Pause insights on reached the watch ("Insights paused"), and off again brought the home screen back.
+- **Export:** the files embedded in that page decode with `tools/decode_export.py`: app 0.2.0, algorithm 2, and `algo_version` as the CSV's last column.
+- **Glance:** "Learning your baseline" with one day of watch data, and "≈8.4k steps · ≈7 h 30 m" with demo data.
+- **Heap:** a 100-day This watch build in a wakeup run leaves 45,984 B free (baseline 45,996 B).
+- **Afterwards:** the emulator is back on demo data, as it was.
+
+**RAM per commit** (`Total footprint in RAM`, code and static data):
+
+| Commit | Footprint | Change |
+|---|---|---|
+| `2a05bea` baseline, `26c8f08` fixtures | 58,449 B | — |
+| `4e39171` F-01 | 58,857 B | +408 |
+| `64b0d66` group 3 | 59,601 B | +744 |
+| `79daa98` group 4 | 59,837 B | +236 |
+| `45648bc` group 5 (phone only) | 59,837 B | 0 |
+| `c3e9a82` group 6 | 60,009 B | +172 |
+| `7185a70` F-02 (off) | 59,125 B | −884 |
+| `c35a960` group 8 | 59,396 B | +271 |
+| `004ca22` documentation | 59,396 B | 0 |
+| `bad4b41` F-04 | 59,416 B | +20 |
+| `cf0ff8c` F-05 | 59,512 B | +96 |
+| `3e9a64a` export column (phone only) | 59,512 B | 0 |
+| `3376187` F-07 | 59,472 B | −40 |
+| `611d8ac` F-23 | 59,504 B | +32 |
+| `0a727fc` DESIGN.md v1.16 | 59,504 B | 0 |
+
+The checks and log lines of the fixes cost about 2.0 KB; the F-02 switch takes 0.9 KB of log text out again. The heap the app runs in is 1 KB smaller, with about 45 KB still free after a build.
+
+### Stored formats, protocol and what you see: every change
+
+| Change | Where | Approved |
+|---|---|---|
+| Still minutes, long still spells, the valid-day flag and the still-time timeline leave out whole sleep periods; with the valid day, step averages and zones can change on days near the limit; `algo_version` 2 | DAY records (§5), watch screens | F-05, option A |
+| Each exported day carries its `algo_version` (last CSV column, `daily` in the archive) | Export (§9.3) | Your "add, algo version" |
+| `META` is 27 B: the app's patch at the end, version from `package.json`, storage limit from `persist_get_max_size()`; the phone keeps `app_patch`; the archive header says "0.2.0" | Protocol (§6), phone `meta` (§9.1), export header | F-23, with the layout proposal |
+| Wake-time spread at the 5-minute edges, and its word | Sleep detail | F-04 |
+| The glance with Health off, and when the app closes mid-build | Launcher | F-07 |
+| No health values in the app log unless `JDV_LOG_HEALTH` is 1 | App log | F-02, default off |
+| Messages split at 50 store lookups instead of 56; the records and their bytes are unchanged | Sync (§6) | Batch (F-20) |
+| Only after a failure: the phone answers `ERROR` to malformed messages, a `DONE` without a valid cursor and unknown commands; the sync cursor waits at a day whose writes failed; a phone cursor after today sends everything | Sync (§6) | Batch (F-01, F-11, F-15, F-34) |
+| Only when the page's files cannot be built: the page opens with "Nothing to export yet." instead of not at all | Settings page | Batch (F-12); the wording is open, below |
+
+Nothing else changed: the persist keys, the minute, session, bitmap and settings records, the store state, the phone's keys (apart from the added `app_patch`) and the CSV's other columns are as they were. The full sync the phone tests replay (162 messages, from `test_sync.c`) is byte for byte the baseline's, except `META` (27 B instead of 25).
+
+### Waiting for you
+
+1. **F-12 wording.** When the page's files cannot be built, the page opens without them, and its Export section says "Nothing to export yet.", the sentence it uses when there is no data. That is true from your side, but it hides that something failed. Keep it, or give it a sentence of its own, such as "The export could not be prepared. Your data is still on this phone."?
+2. **F-10 (b)** waits for spike S16.
+3. **F-08 (DST) and the gap log** stay in plan step 5, before 28 March 2027.
+4. **Your own build for S5 and the wear check** (plan step 1) needs `JDV_LOG_HEALTH` set to 1 in `model.h` (D-103). The committed default is 0.
+
+### Where Phase 2 differs from the proposals above
+
+Each **As applied** note gives the reason. In short:
+- **F-01:** whole days of every kind are read again, and sync holds its cursor at the failed day.
+- **F-09:** the cursor goes back to yesterday's start, not to now.
+- **F-10 (a):** a damaged `idx` also resets the cursor.
+- **F-11:** stricter checks of block lengths and session counts.
+- **F-15:** one existing test now expects the new rule.
+- **F-20:** the packer yields whenever it packed nothing and the command has more to send, because one step can cost 2 lookups.
+- **F-21:** the guard sits at the top of `jdv_sync_next`.
+- **F-30:** two helpers, taking an offset.
+- **F-34:** `DONE` without a valid cursor is answered `ERROR`.
+- **Group 9:** two concept notes more than planned.
+- **F-07:** no special case for Health off is left, with the same texts as proposed.
+- **S15:** the storage-limit part is dropped, because S8 had already measured it.
+
+### What only the Time 2 can check
+
+- **Spikes S13 to S17** (DESIGN §10):
+  - S13: whether the app log leaves the watch.
+  - S14: home's tap recognizer and touch.
+  - S15: a write to full storage.
+  - S16: the iPhone's `setItem` exception.
+  - S17: sleep availability before the first night.
+- **The first launch of this build on your watch:** it re-derives the last 8 days as version 2, as on the emulator. The `prof` lines show whether launch time stayed where D-100 left it (data at ≈ 271 ms). On the emulator the build times are within its usual spread, but only the watch's count.
+- **The export through the plugin on the iPhone:** `app_version` "0.2.0" in the archive header, `algo_version` as the CSV's last column.
+- **M6:** seven nights of wakeups, now with the outcome in the menu (D-89).
+

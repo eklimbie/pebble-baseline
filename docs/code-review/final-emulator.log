@@ -1,0 +1,257 @@
+# Phase 3, 2026-12-10, emery emulator, build 0a727fc. Left out: the phone simulator's 1,229 'Exception decoding QemuInboundPacket.footer' warnings, which come in bursts with each screenshot and button command; the baseline run's raw log had them too (155), and baseline-emulator.log leaves them out as well.
+[22:22:22] draw.c:47> text size 2: Large
+[22:22:22] essage_outbox.c:71> app_message_open() called with app_message_outbox_size_maximum().
+[22:22:22] essage_outbox.c:72> This consumes 8200 bytes of heap memory, potentially more in the future!
+[22:22:22] wake.c:52> wake: next at 04:00, in 337 min
+[22:22:22] main.c:162> prof init: 33 ms: ui 1 set 18 sync 2 win 1 wake 2 build 9
+[22:22:22] prof.c:73> prof init: persist 15 rd 7 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[22:22:22] prof.c:77> prof init: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[22:22:22] prof.c:82> prof init: rd by ms 0:14 1:0 2-3:0 4-7:1 8-31:0 32+:0
+[22:22:22] prof.c:85> prof init: slow rd 03098000 7@25 00000000 0@0 00000000 0@0
+[22:22:22] home.c:178> prof first frame: 36 ms (loading)
+[22:22:22] pkjs> sync: ready; 100 days stored, cursor 2534
+[22:22:22] model.c:604> plan: first 2436, source from 2534, derive from 2528; 2 source days, 1 minute values wr
+[22:22:22] model.c:608> prof ready: at 79 ms; zones+days 1 ms, prune 0 ms, state 1 ms
+[22:22:22] prof.c:73> prof build: persist 119 rd 11 ms, 0 absent 0 ms, 4 wr 1 ms, 0 del 0 ms
+[22:22:22] prof.c:77> prof build: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[22:22:22] prof.c:82> prof build: rd by ms 0:112 1:6 2-3:0 4-7:1 8-31:0 32+:0
+[22:22:22] prof.c:85> prof build: slow rd 0409df00 5@61 0409e100 1@66 0109e503 1@67
+[22:22:22] sync.c:310> sync: phone ready (protocol 2)
+[22:22:23] model.c:560> prof timelines: done at 1138 ms
+[22:22:23] prof.c:73> prof timelines: persist 251 rd 9 ms, 1 absent 5 ms, 0 wr 0 ms, 0 del 0 ms
+[22:22:23] prof.c:77> prof timelines: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[22:22:23] prof.c:82> prof timelines: rd by ms 0:245 1:5 2-3:0 4-7:1 8-31:0 32+:0
+[22:22:23] prof.c:85> prof timelines: slow rd 0109df00 4@94 0109e006 1@99 0109e103 1@106
+[22:22:23] model.c:646> built 100 days (source 0) in 55 ms; heap free 47404
+[22:22:23] sync.c:240> sync: demo data is not sent (settings only)
+[22:22:23] pkjs> sync: the watch shows demo data; only its settings are stored
+[22:22:23] sync.c:254> sync: settings sent (status 0)
+[22:22:31] pages.c:708> page steps week: header 28, text 52, chart 104 (min 70)
+[22:22:31] pages.c:708> page steps 12 weeks: header 28, text 24, chart 132 (min 60)
+[22:22:31] pages.c:724> detail 0: 4 pages
+[22:22:31] detail.c:41> detail: page 1 of 4
+[22:22:35] detail.c:41> detail: page 2 of 4
+[22:22:38] detail.c:41> detail: page 3 of 4
+[22:22:41] detail.c:41> detail: page 4 of 4
+[22:22:52] pages.c:708> page sleep week: header 28, text 52, chart 104 (min 84)
+[22:22:52] pages.c:708> page sleep 12 weeks: header 28, text 96, chart 60 (min 60)
+[22:22:52] pages.c:724> detail 1: 4 pages
+[22:22:52] detail.c:41> detail: page 1 of 4
+[22:22:55] detail.c:41> detail: page 2 of 4
+[22:22:59] detail.c:41> detail: page 3 of 4
+[22:23:02] detail.c:41> detail: page 4 of 4
+[22:23:12] pages.c:708> page resting HR: header 28, text 52, chart 104 (min 60)
+[22:23:12] pages.c:724> detail 2: 2 pages
+[22:23:12] detail.c:41> detail: page 1 of 2
+[22:23:16] detail.c:41> detail: page 2 of 2
+[22:23:33] pages.c:708> page still today: header 28, text 52, chart 124 (min 123)
+[22:23:33] pages.c:708> page still week: header 28, text 35, chart 121 (min 98)
+[22:23:33] pages.c:724> detail 3: 3 pages
+[22:23:33] detail.c:41> detail: page 1 of 3
+[22:23:37] detail.c:41> detail: page 2 of 3
+[22:23:40] detail.c:41> detail: page 3 of 3
+[22:25:27] wake.c:67> wake: test wakeup in 90 s (id 1796937028)
+[22:25:32] ocess_manager.c:497> Heap Usage for App <Joie de vi: Total Size <71568B> Used <47956B> Still allocated <0B>
+[22:26:57] draw.c:47> text size 2: Large
+[22:26:57] essage_outbox.c:71> app_message_open() called with app_message_outbox_size_maximum().
+[22:26:57] essage_outbox.c:72> This consumes 8200 bytes of heap memory, potentially more in the future!
+[22:26:57] main.c:150> wakeup run: cookie 2
+[22:26:57] wake.c:52> wake: next at 04:00, in 333 min
+[22:26:57] main.c:162> prof init: 34 ms: ui 1 set 18 sync 2 win 3 wake 2 build 8
+[22:26:57] prof.c:73> prof init: persist 15 rd 6 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[22:26:57] prof.c:77> prof init: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[22:26:57] prof.c:82> prof init: rd by ms 0:14 1:0 2-3:0 4-7:1 8-31:0 32+:0
+[22:26:57] prof.c:85> prof init: slow rd 03098000 6@27 00000000 0@0 00000000 0@0
+[22:26:57] pkjs> sync: ready; 100 days stored, cursor 2534
+[22:26:57] model.c:604> plan: first 2436, source from 2534, derive from 2528; 2 source days, 2 minute values wr
+[22:26:57] model.c:608> prof ready: at 87 ms; zones+days 2 ms, prune 0 ms, state 0 ms
+[22:26:57] prof.c:73> prof build: persist 119 rd 8 ms, 0 absent 0 ms, 5 wr 14 ms, 0 del 0 ms
+[22:26:57] prof.c:77> prof build: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[22:26:57] prof.c:82> prof build: rd by ms 0:115 1:3 2-3:0 4-7:1 8-31:0 32+:0
+[22:26:57] prof.c:85> prof build: slow rd 0409df00 5@55 0409df01 1@60 0109e515 1@62
+[22:26:57] model.c:646> built 100 days (source 0) in 60 ms; heap free 48036
+[22:26:57] sync.c:310> sync: phone ready (protocol 2)
+[22:26:57] sync.c:240> sync: demo data is not sent (settings only)
+[22:26:57] pkjs> sync: the watch shows demo data; only its settings are stored
+[22:26:57] sync.c:254> sync: settings sent (status 0)
+[22:26:57] wake.c:89> wakeup run: demo, not sent after 0 s (test)
+[22:26:58] ocess_manager.c:497> Heap Usage for App <Joie de vi: Total Size <71568B> Used <47324B> Still allocated <0B>
+[22:27:55] draw.c:47> text size 2: Large
+[22:27:55] essage_outbox.c:71> app_message_open() called with app_message_outbox_size_maximum().
+[22:27:55] essage_outbox.c:72> This consumes 8200 bytes of heap memory, potentially more in the future!
+[22:27:55] wake.c:52> wake: next at 04:00, in 332 min
+[22:27:55] main.c:162> prof init: 31 ms: ui 1 set 17 sync 2 win 1 wake 2 build 8
+[22:27:55] prof.c:73> prof init: persist 15 rd 6 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[22:27:55] prof.c:77> prof init: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[22:27:55] prof.c:82> prof init: rd by ms 0:14 1:0 2-3:0 4-7:1 8-31:0 32+:0
+[22:27:55] prof.c:85> prof init: slow rd 03098000 6@24 00000000 0@0 00000000 0@0
+[22:27:55] home.c:178> prof first frame: 34 ms (loading)
+[22:27:55] pkjs> sync: ready; 100 days stored, cursor 2534
+[22:27:55] model.c:604> plan: first 2436, source from 2534, derive from 2528; 2 source days, 1 minute values wr
+[22:27:55] model.c:608> prof ready: at 85 ms; zones+days 1 ms, prune 0 ms, state 1 ms
+[22:27:55] prof.c:73> prof build: persist 120 rd 10 ms, 0 absent 0 ms, 4 wr 2 ms, 0 del 0 ms
+[22:27:55] prof.c:77> prof build: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[22:27:55] prof.c:82> prof build: rd by ms 0:114 1:5 2-3:0 4-7:1 8-31:0 32+:0
+[22:27:55] prof.c:85> prof build: slow rd 0409df00 5@59 0409e001 1@64 0109e503 1@65
+[22:27:55] sync.c:310> sync: phone ready (protocol 2)
+[22:27:55] model.c:560> prof timelines: done at 136 ms
+[22:27:55] prof.c:73> prof timelines: persist 251 rd 10 ms, 1 absent 4 ms, 0 wr 0 ms, 0 del 0 ms
+[22:27:55] prof.c:77> prof timelines: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[22:27:55] prof.c:82> prof timelines: rd by ms 0:244 1:6 2-3:0 4-7:1 8-31:0 32+:0
+[22:27:55] prof.c:85> prof timelines: slow rd 0109df00 4@92 0109df08 1@96 0109e00f 1@97
+[22:27:55] model.c:646> built 100 days (source 0) in 53 ms; heap free 47404
+[22:27:55] sync.c:240> sync: demo data is not sent (settings only)
+[22:27:55] pkjs> sync: the watch shows demo data; only its settings are stored
+[22:27:55] sync.c:254> sync: settings sent (status 0)
+[22:28:10] model.c:746> data source changed: clearing the store (100 days left)
+[22:28:15] model.c:746> data source changed: clearing the store (62 days left)
+[22:28:19] model.c:604> plan: first 2436, source from 2534, derive from 2528; 2 source days, 3 minute values wr
+[22:28:19] model.c:608> prof ready: at 24071 ms; zones+days 10 ms, prune 0 ms, state 3 ms
+[22:28:19] prof.c:73> prof build: persist 1 rd 5 ms, 0 absent 0 ms, 20 wr 59 ms, 1824 del 16027 ms
+[22:28:19] prof.c:77> prof build: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[22:28:19] prof.c:82> prof build: rd by ms 0:0 1:0 2-3:0 4-7:1 8-31:0 32+:0
+[22:28:19] prof.c:85> prof build: slow rd 0209e600 5@24035 00000000 0@0 00000000 0@0
+[22:28:19] model.c:646> built 8 days (source 0) in 79 ms; heap free 46488
+[22:28:19] sync.c:240> sync: demo data is not sent (settings only)
+[22:28:19] pkjs> sync: the watch shows demo data; only its settings are stored
+[22:28:19] sync.c:254> sync: settings sent (status 0)
+[22:28:30] model.c:746> data source changed: clearing the store (8 days left)
+[22:28:31] model.c:498> store cleared
+[22:28:31] model.c:604> plan: first 2436, source from 2532, derive from 2528; 4 source days, 138 minute values 
+[22:28:31] model.c:608> prof ready: at 35971 ms; zones+days 10 ms, prune 0 ms, state 0 ms
+[22:28:31] prof.c:73> prof build: persist 1 rd 0 ms, 0 absent 0 ms, 160 wr 180 ms, 57 del 1114 ms
+[22:28:31] prof.c:77> prof build: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[22:28:31] prof.c:82> prof build: rd by ms 0:1 1:0 2-3:0 4-7:0 8-31:0 32+:0
+[22:28:31] prof.c:85> prof build: slow rd 00000000 0@0 00000000 0@0 00000000 0@0
+[22:28:31] model.c:646> built 8 days (source 1) in 357 ms; heap free 46488
+[22:28:31] sync.c:240> sync: demo data is not sent (settings only)
+[22:28:31] pkjs> sync: the watch shows demo data; only its settings are stored
+[22:28:31] sync.c:254> sync: settings sent (status 0)
+[22:28:33] model.c:746> data source changed: clearing the store (8 days left)
+[22:28:34] model.c:498> store cleared
+[22:28:34] source_watch.c:63> prof minute history: 240 rec from 16:40 in 1 ms @38795
+[22:28:34] source_watch.c:63> prof minute history: 240 rec from 16:40 in 2 ms @38804
+[22:28:34] source_watch.c:63> prof minute history: 240 rec from 16:40 in 2 ms @38811
+[22:28:34] source_watch.c:63> prof minute history: 240 rec from 16:40 in 2 ms @38818
+[22:28:35] model.c:604> plan: first 2436, source from 2436, derive from 2436; 100 source days, 10 minute values
+[22:28:35] model.c:608> prof ready: at 39761 ms; zones+days 61 ms, prune 0 ms, state 0 ms
+[22:28:35] prof.c:73> prof build: persist 1 rd 0 ms, 0 absent 0 ms, 84 wr 259 ms, 166 del 1243 ms
+[22:28:35] prof.c:77> prof build: health min 101 calls 24109 rec 159 ms, ses 100 19 ms, sum 100 7 ms
+[22:28:35] prof.c:82> prof build: rd by ms 0:1 1:0 2-3:0 4-7:0 8-31:0 32+:0
+[22:28:35] prof.c:85> prof build: slow rd 00000000 0@0 00000000 0@0 00000000 0@0
+[22:28:35] model.c:646> built 100 days (source 2) in 2262 ms; heap free 44436
+[22:28:35] sync.c:228> sync: start; outbox 8200 B, heap free 36280
+[22:28:35] sync.c:276> sync: the phone has days before 2534
+[22:28:35] pkjs> sync: done in 201 ms: 2 days, 1 bitmaps, 0 session days, 10 minute blocks; 35194 characters stored
+[22:28:35] sync.c:288> sync: done; 5 messages, 3021 B in 208 ms: 2 days, 1 bitmaps, 0 session days, 10 minute 
+[22:28:35] prof.c:73> prof sync: persist 20 rd 23 ms, 23 absent 9 ms, 3 wr 10 ms, 0 del 0 ms
+[22:28:35] prof.c:77> prof sync: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 2 4 ms
+[22:28:35] prof.c:82> prof sync: rd by ms 0:14 1:3 2-3:1 4-7:0 8-31:2 32+:0
+[22:28:35] prof.c:85> prof sync: slow rd 0309e000 9@39772 0409e600 9@39854 11000000 2@20294
+[22:28:52] pages.c:708> page steps week: header 28, text 52, chart 104 (min 70)
+[22:28:53] pages.c:708> page steps 12 weeks: header 28, text 24, chart 132 (min 60)
+[22:28:53] pages.c:724> detail 0: 4 pages
+[22:28:53] detail.c:41> detail: page 1 of 4
+[22:28:55] detail.c:41> detail: page 2 of 4
+[22:28:55] detail.c:41> detail: page 3 of 4
+[22:28:56] detail.c:41> detail: page 4 of 4
+[22:29:06] ocess_manager.c:497> Heap Usage for App <Joie de vi: Total Size <71568B> Used <53632B> Still allocated <0B>
+[22:31:04] draw.c:47> text size 2: Large
+[22:31:04] essage_outbox.c:71> app_message_open() called with app_message_outbox_size_maximum().
+[22:31:04] essage_outbox.c:72> This consumes 8200 bytes of heap memory, potentially more in the future!
+[22:31:04] wake.c:52> wake: next at 04:00, in 328 min
+[22:31:04] main.c:162> prof init: 61 ms: ui 1 set 39 sync 3 win 1 wake 2 build 15
+[22:31:04] prof.c:73> prof init: persist 15 rd 12 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[22:31:04] prof.c:77> prof init: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 1 1 ms
+[22:31:04] prof.c:82> prof init: rd by ms 0:13 1:1 2-3:0 4-7:0 8-31:1 32+:0
+[22:31:04] prof.c:85> prof init: slow rd 03098000 11@49 11000000 1@40 00000000 0@0
+[22:31:04] home.c:178> prof first frame: 63 ms (loading)
+[22:31:04] pkjs> sync: ready; 100 days stored, cursor 2534
+[22:31:04] source_watch.c:63> prof minute history: 63 rec from 21:29 in 1 ms @111
+[22:31:04] model.c:604> plan: first 2436, source from 2534, derive from 2528; 2 source days, 1 minute values wr
+[22:31:04] model.c:608> prof ready: at 117 ms; zones+days 1 ms, prune 0 ms, state 0 ms
+[22:31:04] prof.c:73> prof build: persist 26 rd 17 ms, 23 absent 9 ms, 4 wr 1 ms, 0 del 0 ms
+[22:31:04] prof.c:77> prof build: health min 1 calls 63 rec 1 ms, ses 2 0 ms, sum 2 2 ms
+[22:31:04] prof.c:82> prof build: rd by ms 0:23 1:1 2-3:0 4-7:1 8-31:1 32+:0
+[22:31:04] prof.c:85> prof build: slow rd 0409df00 9@83 0109e717 7@104 0409e201 1@92
+[22:31:04] sync.c:310> sync: phone ready (protocol 2)
+[22:31:04] model.c:560> prof timelines: done at 154 ms
+[22:31:04] prof.c:73> prof timelines: persist 0 rd 0 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[22:31:04] prof.c:77> prof timelines: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[22:31:04] model.c:646> built 100 days (source 2) in 68 ms; heap free 45352
+[22:31:04] sync.c:228> sync: start; outbox 8200 B, heap free 37196
+[22:31:04] sync.c:276> sync: the phone has days before 2534
+[22:31:05] pkjs> sync: done in 230 ms: 2 days, 1 bitmaps, 0 session days, 10 minute blocks; 35194 characters stored
+[22:31:05] sync.c:288> sync: done; 5 messages, 3021 B in 233 ms: 2 days, 1 bitmaps, 0 session days, 10 minute 
+[22:31:05] prof.c:73> prof sync: persist 15 rd 26 ms, 23 absent 10 ms, 1 wr 1 ms, 0 del 0 ms
+[22:31:05] prof.c:77> prof sync: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[22:31:05] prof.c:82> prof sync: rd by ms 0:13 1:0 2-3:0 4-7:0 8-31:2 32+:0
+[22:31:05] prof.c:85> prof sync: slow rd 0309e000 17@198 0409e600 9@1281 00000000 0@0
+[22:31:23] wake.c:67> wake: test wakeup in 90 s (id 1796937032)
+[22:31:28] ocess_manager.c:497> Heap Usage for App <Joie de vi: Total Size <71568B> Used <52716B> Still allocated <0B>
+[22:32:53] draw.c:47> text size 2: Large
+[22:32:53] essage_outbox.c:71> app_message_open() called with app_message_outbox_size_maximum().
+[22:32:53] essage_outbox.c:72> This consumes 8200 bytes of heap memory, potentially more in the future!
+[22:32:53] main.c:150> wakeup run: cookie 2
+[22:32:53] wake.c:52> wake: next at 04:00, in 327 min
+[22:32:53] main.c:162> prof init: 62 ms: ui 0 set 38 sync 3 win 3 wake 2 build 16
+[22:32:53] prof.c:73> prof init: persist 15 rd 13 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[22:32:53] prof.c:77> prof init: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 1 2 ms
+[22:32:53] prof.c:82> prof init: rd by ms 0:13 1:1 2-3:0 4-7:0 8-31:1 32+:0
+[22:32:53] prof.c:85> prof init: slow rd 03098000 12@49 11000000 1@38 00000000 0@0
+[22:32:53] pkjs> sync: ready; 100 days stored, cursor 2534
+[22:32:53] source_watch.c:63> prof minute history: 61 rec from 21:32 in 1 ms @116
+[22:32:53] model.c:604> plan: first 2436, source from 2534, derive from 2528; 2 source days, 1 minute values wr
+[22:32:53] model.c:608> prof ready: at 123 ms; zones+days 1 ms, prune 0 ms, state 0 ms
+[22:32:53] prof.c:73> prof build: persist 26 rd 15 ms, 23 absent 13 ms, 4 wr 1 ms, 0 del 0 ms
+[22:32:53] prof.c:77> prof build: health min 1 calls 61 rec 1 ms, ses 2 0 ms, sum 2 2 ms
+[22:32:53] prof.c:82> prof build: rd by ms 0:23 1:2 2-3:0 4-7:0 8-31:1 32+:0
+[22:32:53] prof.c:85> prof build: slow rd 0409df00 13@85 0409e400 1@98 0109e71e 1@115
+[22:32:53] model.c:646> built 100 days (source 2) in 74 ms; heap free 45984
+[22:32:53] sync.c:310> sync: phone ready (protocol 2)
+[22:32:53] sync.c:228> sync: start; outbox 8200 B, heap free 37828
+[22:32:53] sync.c:276> sync: the phone has days before 2534
+[22:32:53] pkjs> sync: done in 247 ms: 2 days, 1 bitmaps, 0 session days, 10 minute blocks; 35194 characters stored
+[22:32:53] sync.c:288> sync: done; 5 messages, 3021 B in 283 ms: 2 days, 1 bitmaps, 0 session days, 10 minute 
+[22:32:53] prof.c:73> prof sync: persist 16 rd 27 ms, 23 absent 14 ms, 1 wr 0 ms, 0 del 0 ms
+[22:32:53] prof.c:77> prof sync: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[22:32:53] prof.c:82> prof sync: rd by ms 0:13 1:1 2-3:0 4-7:0 8-31:2 32+:0
+[22:32:53] prof.c:85> prof sync: slow rd 0309e000 13@205 0409e600 13@288 0109e720 1@322
+[22:32:53] wake.c:89> wakeup run: sent to phone after 0 s (test)
+[22:32:54] ocess_manager.c:497> Heap Usage for App <Joie de vi: Total Size <71568B> Used <52084B> Still allocated <0B>
+[22:33:09] draw.c:47> text size 2: Large
+[22:33:09] essage_outbox.c:71> app_message_open() called with app_message_outbox_size_maximum().
+[22:33:09] essage_outbox.c:72> This consumes 8200 bytes of heap memory, potentially more in the future!
+[22:33:09] wake.c:52> wake: next at 04:00, in 326 min
+[22:33:09] main.c:162> prof init: 67 ms: ui 0 set 40 sync 3 win 1 wake 2 build 20
+[22:33:09] prof.c:73> prof init: persist 15 rd 18 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[22:33:09] prof.c:77> prof init: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 1 1 ms
+[22:33:09] prof.c:82> prof init: rd by ms 0:12 1:2 2-3:0 4-7:0 8-31:1 32+:0
+[22:33:09] prof.c:85> prof init: slow rd 03098000 16@50 11000000 1@41 03098800 1@66
+[22:33:09] home.c:178> prof first frame: 70 ms (loading)
+[22:33:09] pkjs> sync: ready; 100 days stored, cursor 2534
+[22:33:09] source_watch.c:63> prof minute history: 61 rec from 21:33 in 1 ms @126
+[22:33:09] model.c:604> plan: first 2436, source from 2534, derive from 2528; 2 source days, 1 minute values wr
+[22:33:09] model.c:608> prof ready: at 130 ms; zones+days 0 ms, prune 0 ms, state 1 ms
+[22:33:09] prof.c:73> prof build: persist 26 rd 12 ms, 23 absent 16 ms, 4 wr 1 ms, 0 del 0 ms
+[22:33:09] prof.c:77> prof build: health min 1 calls 61 rec 1 ms, ses 2 0 ms, sum 2 1 ms
+[22:33:09] prof.c:82> prof build: rd by ms 0:24 1:1 2-3:0 4-7:0 8-31:1 32+:0
+[22:33:09] prof.c:85> prof build: slow rd 0409df00 11@95 0109e71c 1@125 00000000 0@0
+[22:33:09] sync.c:310> sync: phone ready (protocol 2)
+[22:33:09] model.c:560> prof timelines: done at 169 ms
+[22:33:09] prof.c:73> prof timelines: persist 0 rd 0 ms, 0 absent 0 ms, 0 wr 0 ms, 0 del 0 ms
+[22:33:09] prof.c:77> prof timelines: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[22:33:09] model.c:646> built 100 days (source 2) in 81 ms; heap free 45352
+[22:33:09] sync.c:228> sync: start; outbox 8200 B, heap free 37196
+[22:33:09] sync.c:276> sync: the phone has days before 2534
+[22:33:10] pkjs> sync: done in 265 ms: 2 days, 1 bitmaps, 0 session days, 10 minute blocks; 35194 characters stored
+[22:33:10] sync.c:288> sync: done; 5 messages, 3021 B in 1268 ms: 2 days, 1 bitmaps, 0 session days, 10 minute
+[22:33:10] prof.c:73> prof sync: persist 15 rd 33 ms, 23 absent 11 ms, 1 wr 1 ms, 0 del 0 ms
+[22:33:10] prof.c:77> prof sync: health min 0 calls 0 rec 0 ms, ses 0 0 ms, sum 0 0 ms
+[22:33:10] prof.c:82> prof sync: rd by ms 0:12 1:1 2-3:0 4-7:0 8-31:2 32+:0
+[22:33:10] prof.c:85> prof sync: slow rd 0409e600 22@304 0309e000 10@219 0109e717 1@349
+[22:33:18] sync.c:104> settings: from the phone: flags 42, zone 7000-8000, wake 04:00
+[22:33:18] pkjs> settings: sent to the watch
+[22:33:51] sync.c:104> settings: from the phone: flags 40, zone 7000-8000, wake 04:00
+[22:33:51] pkjs> settings: sent to the watch
+[22:34:06] ocess_manager.c:497> Heap Usage for App <Joie de vi: Total Size <71568B> Used <52716B> Still allocated <0B>

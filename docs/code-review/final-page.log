@@ -1,0 +1,4 @@
+make: Entering directory '/home/ewout/src/pebble-joie-de-vivre/test'
+node test_page.js
+page: 67 checks, 0 failures
+make: Leaving directory '/home/ewout/src/pebble-joie-de-vivre/test'
