@@ -81,7 +81,7 @@ The build keeps its working state in a `Builder`, which is freed when the build 
    - `store_get_minutes()` reads this day's stored minutes.
 3. **For a source day, the source reads new data** with `src->day()`. On the watch that is `watch_day()` in [source_watch.c](../src/c/source_watch.c):
    - `health_service_get_minute_history()` reads the minutes from an hour before the cursor on (D-100).
-   - `health_service_activities_iterate()` reads the sleep and activity sessions. PebbleOS keeps only last night's and today's (DESIGN §10.1 S18).
+   - `health_service_activities_iterate()` reads the sleep and activity sessions. PebbleOS keeps only last night's and today's (S18 in [spikes.md](spikes.md)).
    - `health_service_sum()` reads the day's step total.
 
    It lays the new records over the stored minutes (D-58, D-62).

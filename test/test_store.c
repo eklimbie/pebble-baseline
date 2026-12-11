@@ -488,7 +488,7 @@ static void test_clear(void) {
   CHECK_EQ(store_clear_days(&st), 0);
 }
 
-// Lookups of absent keys are slow on the watch (§10.1, S8b): a first
+// Lookups of absent keys are slow on the watch (S8b): a first
 // backfill and a re-read of known days must not do any.
 static void test_no_absent_lookups(void) {
   wipe();

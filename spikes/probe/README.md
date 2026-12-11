@@ -1,4 +1,4 @@
-# JdV probe: hardware spikes (DESIGN.md §10)
+# JdV probe: hardware spikes (docs/spikes.md)
 
 A throwaway watchapp that answers the spikes that need a real Pebble Time 2.
 Results appear on screen (scroll with Up/Down) and in the app log.
@@ -13,7 +13,7 @@ pebble logs --phone <ip>             # only while you read results; stop it afte
 The probe waits 3 s after launch before it starts, so you can start
 `pebble logs` and then open the app and still catch the first results (S8).
 
-| On launch / button | Spike | What to record in DESIGN.md §10 |
+| On launch / button | Spike | What to record in docs/spikes.md |
 |---|---|---|
 | launch | S8 | `persist_get_max_size()` and the time for 35 × 256 B writes/reads |
 | launch | S3 (sizes) | `app_message_inbox/outbox_size_maximum()` |

@@ -22,7 +22,7 @@
 // health values, a wear check per day and the week's summary (model_log).
 // Those lines reach a phone whenever a log connection is open, so any build
 // that leaves your hands keeps 0. Set it to 1 in your own build for spike S5
-// and the wear check (DESIGN.md §12, §13.1 step 1).
+// and the wear check (docs/STATUS.md).
 #ifndef JDV_LOG_HEALTH
 #define JDV_LOG_HEALTH 0
 #endif

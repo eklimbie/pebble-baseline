@@ -10,23 +10,24 @@ A Pebble Time 2 watchapp in C. It shows weekly trends for steps, sleep, resting 
 
 | To know | Read |
 | --- | --- |
-| What the app must do: metrics, storage, sync, UI, settings, phone side | DESIGN.md §1–9 |
-| Why something is the way it is (D-numbers) | DESIGN.md §11, the decision log |
-| What the watch and phone do, as measured (S-numbers) | DESIGN.md §10 and §10.1 |
-| What is open or next | DESIGN.md §12 and §13 |
+| What the app must do: metrics, storage, sync, UI, settings, phone side | DESIGN.md, the spec |
+| Why something is the way it is (D-numbers) | docs/decisions.md |
+| What the watch and phone do, as measured (S-numbers) | docs/spikes.md |
+| Where the build stands, what comes next, what is open | docs/STATUS.md |
 | The health evidence ("brief §3.5") | design/pebble-health-evidence-brief.md |
 | How one launch runs through the code | docs/READING-THE-CODE.md |
 | What a screen should look like | DESIGN.md §7, then design/mockups/ (index in its README) |
 | A code-review finding (F-numbers) | docs/CODE-REVIEW.md: closed, history only |
 | The UI review | design/UI-REVIEW.md: closed, history only; its outcome is DESIGN.md §7 |
 
-DESIGN.md is over 120 KB: don't read it whole. Find the part, then read only those lines:
+DESIGN.md (60 KB) and docs/decisions.md (35 KB) are long: don't read them whole. Find the part, then read only those lines:
 
 ```bash
-grep -n '^##' DESIGN.md            # the outline, with line numbers
-grep -n '^### 7.13' DESIGN.md      # one section
-grep -n '| D-49 ' DESIGN.md        # one decision: a single table row
-grep -rn 'D-49\|§7.13' src test    # where the code implements it
+grep -n '^##' DESIGN.md               # the outline, with line numbers
+grep -n '^### 7.13' DESIGN.md         # one section
+grep -n '| D-49 ' docs/decisions.md   # one decision: a single table row
+grep -n '^| \**S18' docs/spikes.md    # one spike: its question and its results
+grep -rn 'D-49\|§7.13' src test       # where the code implements it
 ```
 
 Open the reviews, the evidence brief and `spikes/` only when the task needs them.
@@ -35,11 +36,11 @@ Open the reviews, the evidence brief and `spikes/` only when the task needs them
 
 - **One fact, one place.** Link to it instead of repeating it. This file is the only map of the code.
 - **The spec follows the code.** Change DESIGN.md in the same change as the code it describes, in place, in the present tense. §1–9 say what is true now: no "was", "no longer" or "since v1.x". Git keeps the history.
-- **Decisions are added, not edited.** A new or changed decision gets a new D-row with the next free number. Mark the row it replaces "Superseded by D-xx" in its Revisit column. Don't add dated notes to old rows.
-- **Spikes:** the result goes in §10.1. The spec gets only the conclusion, with its S-number.
-- **Status:** delete finished plan steps and open items. Don't mark them done.
-- **IDs are permanent.** Never renumber or reuse a §, D-, S- or F-number: the code cites them. New code comments cite D- and § numbers, not F-numbers.
-- **Revisions:** bump DESIGN.md's version and add one line to its Revisions table, naming the version, the date, and the sections and D-numbers that changed. No prose: the details are in those sections and rows.
+- **Decisions are added, not edited.** A new or changed decision gets a new D-row with the next free number. Mark the row it replaces "Superseded by D-xx" in its Revisit column and move it to "No longer in effect" at the end. Don't add dated notes to old rows.
+- **Spikes:** a new question goes in the Questions table of docs/spikes.md, its result in Results. The spec gets only the conclusion, with its S-number.
+- **Status:** in docs/STATUS.md, delete finished steps and open items. Don't mark them done.
+- **IDs are permanent.** Never renumber or reuse a § (DESIGN.md), D-, S- or F-number: the code cites them. New code comments cite D- and § numbers, not F-numbers.
+- **Versions:** when the spec changes, bump the version and date in DESIGN.md's header. There is no revisions table: git keeps what changed.
 - **Closed reviews are frozen.** Don't edit docs/CODE-REVIEW.md or design/UI-REVIEW.md.
 - **The code map below:** update it when a file is added, moved or removed.
 

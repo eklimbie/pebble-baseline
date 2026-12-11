@@ -2,10 +2,10 @@
 //
 // Every record is placed by the time_start the call returns, never by the
 // requested start: for a range without data the call can return records from
-// another time (§10.1, D-58). Records outside the day are dropped; the day
+// another time (S4, D-58). Records outside the day are dropped; the day
 // that holds them reads them itself.
 //
-// Sessions: PebbleOS keeps only today's (§10.1 S18). At local midnight it
+// Sessions: PebbleOS keeps only today's (S18). At local midnight it
 // deletes the sleep sessions that ended before 21:00 the evening before and
 // the other sessions that ended before midnight, so for yesterday this
 // returns last night's sleep at most. model.c merges in what the store kept
@@ -13,7 +13,7 @@
 //
 // In a launch (§3): step 1, ingest: model.c calls watch_day for each day from
 // the plan's src_from to today.
-// Spec: §3 step 1, §10.1 (S4: what a read costs; S18: which sessions the OS
+// Spec: §3 step 1; S4 (what a read costs), S18 (which sessions the OS
 // keeps); D-06, D-58, D-62, D-100, D-106.
 // Owns: one chunk of minute records (s_buf, watch_begin … watch_end).
 #include "model.h"
@@ -52,7 +52,7 @@ static int32_t watch_day(uint16_t di, time_t day_start, time_t from, int16_t now
   (void)di;
   time_t day_end = (time_t)jdv_day_start((uint32_t)day_start, 1);
   time_t stop = now_min < JDV_MIN_PER_DAY ? day_start + (now_min + 1) * 60 : day_end;
-  // A whole day costs ≈ 280 ms (§10.1 S4): read only what the store lacks.
+  // A whole day costs ≈ 280 ms (S4): read only what the store lacks.
   time_t t = from > day_start ? from : day_start;
   int last = -1;  // newest minute placed
   // A call may return fewer records than asked: loop until the day is covered.

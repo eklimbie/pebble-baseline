@@ -286,7 +286,7 @@ bool store_get_state(JdvStoreState *st, uint8_t source) {
 }
 
 // It changes with every build, and reading it back first is slow: the watch
-// reads a value written before the one read last in ≈ 30 ms (§10.1, D-100).
+// reads a value written before the one read last in ≈ 30 ms (D-100).
 void store_put_state(const JdvStoreState *st) { write_value(STATE_KEY, st, (int)sizeof(*st)); }
 
 // ------------------------------------------------------------ pruning

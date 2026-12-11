@@ -1,4 +1,4 @@
-// probe.c: answers the hardware spikes of DESIGN.md §10 on a Pebble Time 2.
+// probe.c: answers the hardware spikes of docs/spikes.md on a Pebble Time 2.
 //
 // On launch (after a 3 s pause so `pebble logs` can attach): S8 (persist),
 // S3 sizes, health accessibility, S4 (minute-history cost, lag and reach), S5

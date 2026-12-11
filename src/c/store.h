@@ -60,13 +60,13 @@ typedef struct JdvStoreState JdvStoreState;
 
 // Every function takes the state: the put functions record the day in it
 // (oldest and newest per kind) and no function looks up a key outside that
-// range, because lookups of absent keys are slow (§10.1, S8b).
+// range, because lookups of absent keys are slow (S8b).
 
 // Minutes of one local day. Blocks where every minute is missing are not
 // stored, so absent = missing.
 //
 // Persist lookups of absent keys and writes get slower as the store grows
-// (§10.1, S8b), so the minute functions avoid lookups they can answer from
+// (S8b), so the minute functions avoid lookups they can answer from
 // the state: store_get_minutes does not look for days before the oldest
 // stored day, after the newest, or blocks after the ingest cursor (min_end;
 // 0 = nothing stored), and returns a mask

@@ -6,7 +6,7 @@
 //
 // In a launch (§3): all of it. init() starts the clock and each part logs its
 // share when it ends (prof_log). It measures and changes nothing.
-// Spec: §10.1 (the spikes' measurements behind D-100).
+// Spec: D-100 and the measurements behind it (S8b).
 // Owns: a few counters per section (static, no heap).
 #pragma once
 
@@ -14,7 +14,7 @@
 
 typedef enum {
   PROF_READ,    // persist read of a key that exists
-  PROF_ABSENT,  // persist read of a key that does not exist (slow, §10.1 S8b)
+  PROF_ABSENT,  // persist read of a key that does not exist (slow, S8b)
   PROF_WRITE,
   PROF_DELETE,
   PROF_HS_MIN,  // health_service_get_minute_history (items = records returned)

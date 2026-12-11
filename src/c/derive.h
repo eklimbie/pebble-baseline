@@ -266,7 +266,7 @@ int jdv_percentile_u8(const uint8_t *vals, int n, int pct);  // nearest-rank
 bool jdv_bit(const uint8_t *bmp, int i);
 
 // Local days in UTC seconds (F-30). Prototype: every day is 24 hours, so
-// these are an hour off across a DST change; DST support (§13.1 step 5,
+// these are an hour off across a DST change; DST support (docs/STATUS.md,
 // F-08) changes only these two.
 uint32_t jdv_day_start(uint32_t start, int days);  // the day `days` after the one at start (< 0: before)
 int jdv_days_back(uint32_t today_start, uint32_t t);  // 0: t is today or later, 1: yesterday, ...
@@ -275,7 +275,7 @@ int jdv_days_back(uint32_t today_start, uint32_t t);  // 0: t is today or later,
 // sessions JdvDayInput.sessions takes (F-31).
 bool jdv_session_for_day(const JdvSession *s, uint32_t day_start);
 
-// PebbleOS keeps only today's activity sessions (§10.1 S18, D-106). At local
+// PebbleOS keeps only today's activity sessions (S18, D-106). At local
 // midnight it deletes the sleep sessions that ended before 21:00 the evening
 // before, and the other sessions that ended before midnight; HealthService
 // never returns them again. True if s is one it has deleted by now, a time

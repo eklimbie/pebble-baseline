@@ -1,0 +1,59 @@
+# Status
+
+Where the build stands, what comes next, and what is still open. Delete what is finished: git keeps the history. § numbers point to DESIGN.md, D-numbers to [decisions.md](decisions.md), S-numbers to [spikes.md](spikes.md).
+
+The app is a prototype. M1 to M6 run on the emulator; M3, M4 and M5 also run on the Time 2 with the iPhone.
+
+## Milestones
+
+| # | Deliverable | Done when | State |
+| --- | --- | --- | --- |
+| M0 | Spikes S1–S8 | Results recorded in spikes.md; provisional decisions updated | S1, S2, S3, S7, S8 and S8b done; S4 and S5 wait for more history; S6 not run |
+| M1 | `ingest`, `store`, `derive` (incl. trends) + host unit tests | Fixture days produce the expected daily summaries, SRI, RHR and trend words | Done: `derive.c`, `text.c` and `store.c` host-tested; ingest runs on the Time 2 with real data. Open: the wear definition (open items) |
+| M2 | Watch UI (home, four details, menu, states, Trends only) | Matches the mockup on the emery emulator | Done on the emulator, at Medium, Large and ExtraLarge. On the watch: a review of every screen, and touch, which the emulator cannot test (S10–S12) |
+| M3 | Sync + phone storage | 30 days of data sync loss-free; restart mid-sync resumes | Built and host-tested (the watch's packer and the phone script together); runs on the emulator and with the iPhone (the Sync row updates, the export holds the watch's days). Not yet checked: a restart mid-sync on the iPhone |
+| M4 | Settings page | Settings round-trip to the watch, including toggles changed in the watch menu | Done: on the Time 2 with the iPhone, both ways |
+| M5 | Export | Both formats open in a spreadsheet / decode with `decode_export.py` | Done: on the iPhone the plugin saves the summary CSV and the complete archive in a picked folder (D-86), and the page's copy fallback pastes. Plugin and page are also tested on the computer, with fakes of the Pebble app's APIs |
+| M6 | Wakeup + App Glance | Nightly save/sync runs for 7 nights without user action; glance follows D-34 in every state | App Glance done. The wakeup runs on the emulator, with and without the phone; on the Time 2 a test wakeup ran with the Pebble app closed and the iPhone locked. Still to do: 7 nights on the watch |
+
+## Next steps
+
+In this order:
+
+1. **On the watch, no new code:**
+   - Send the app log of one launch: the sync, wear and wake lines. The wear lines need `JDV_LOG_HEALTH` set to 1 (D-103).
+   - M6: leave the daily wakeup on for 7 nights. Each morning, the menu's "Last wakeup" row (D-89) says whether the 23:55 run reached the phone. Opening the app does not change it; only the next wakeup does. A watch that had the app before the 23:55 default keeps 04:00 until the time is changed on the settings page (D-107).
+   - S5: the log of 4 more nights, with `JDV_LOG_HEALTH` set to 1.
+   - M2: a review of every screen on the watch against the mockups, at each Text Size and with touch (S10–S12).
+   - S18: for 7 days, each day keeps its night and resting HR. The home's Sleep and Resting HR rows stop counting down, and the Sleep detail's nights match Pebble Health's.
+2. **Storage (D-41, D-87):** "Clear minute data for months already saved", behind a confirmation, once it is wanted. S2 found no limit, so there is no percentage or warning.
+3. **Before the DST change (28 March 2027), and before months of data pile up:** local midnights from `mktime` instead of 86,400-second days, for the store, the build and the wakeup; the gap log (D-39); a test for each.
+4. **With 2–4 weeks of real data (from about early January):** the wear definition from the per-day log lines; S6 (10 minutes each of sitting, typing, standing and walking, with a logging helper); S4 retention again after mid-January; S9 and the trend thresholds after 4 weeks.
+5. **Release:** the user decides the name, the licence and whether to publish. Then: the phone icon (D-79), the Prototype menu section removed (demo data kept only for screenshots), store screenshots from the emulator, the listing text, and `pebble publish`.
+
+## Open items (not blocking)
+
+Decisions for the user:
+- Final app name (working name "Joie de vivre", D-04) and licence (AGPL-3.0 was considered for Grosso Modo).
+- The phone app's icon (D-79): host `design/icons/icon-144.png` at a public https URL (for example in a public repository), or wait for an app store listing.
+- Whether and when to publish in the app store.
+
+Needs data from the watch:
+- Recalibrate SRI bands (S9), `VMC_STILL` (S6), the RHR sample minimum (S5) and the trend thresholds (D-49) from real data.
+- Worn minutes: Pebble may count minutes off the wrist as valid (spikes.md, the results for 4 and 7 Dec); if so, use HR samples to decide wear. The app log prints the per-day numbers to decide this, in a build with `JDV_LOG_HEALTH` set to 1 (D-103).
+- Without the plugin, the summaries in every archive part grow by ≈ 0.6 M characters a year (§9.3); at the measured 9.5 MB that leaves room for minutes for ≈ 15 years (D-85 keeps the page openable beyond that).
+
+Known limits of the prototype:
+- PebbleOS deletes sessions at midnight (S18): a session that ends after the day's last run and before midnight is never read (with the 23:55 wakeup, at most its last five minutes' worth), and on a day with no run at all (the wakeup off or missed, the watch off) the day's walks and the night that ended that morning are lost.
+- Day boundaries assume 24-hour days (`today_start − n × 86,400`), so days before a DST change are off by an hour; the wakeup time is computed the same way and fires an hour off on the night of the change. Next change: 28 March 2027 (Europe).
+- Gap log (D-39): when the phone is full and unsynced minutes reach 45 days, they are pruned without a record of the gap.
+- Page settings that are pending overwrite a change made in the watch menu meanwhile (D-76).
+- The menu's Prototype section duplicates the phone page's settings and offers the demo data sources; it goes before a release.
+- The archive's `gaps` list stays empty until the gap log (D-39).
+- A schema change of the store state must migrate or clear the old keys; a state that cannot be read leaves them orphaned.
+- If launches or the first backfill feel slow on the watch, pack minute blocks tighter (fewer values per day); S8b puts a write in a full store at ≈ 13 ms.
+
+Elsewhere:
+- Dark mode: follow the system once an installed SDK has `dark_mode_service` (D-48).
+- Update the evidence brief to v1.2 for the new HRV API (brief §0.2 trigger).
+- The host tests run with UBSan in trap mode (`make -C test ubsan`), which needs no runtime library; ASan and UBSan's reports (`make SAN=1`) need libasan and libubsan, which are not installed on this computer.
