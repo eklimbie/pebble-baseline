@@ -144,6 +144,45 @@ bool jdv_session_for_day(const JdvSession *s, uint32_t day_start) {
   return s->end > jdv_day_start(day_start, -1) && s->start < jdv_day_start(day_start, 1);
 }
 
+// PebbleOS (services/activity/activity_sessions.c,
+// prv_get_earliest_end_times_utc): sleep sessions are kept while they end at
+// or after 21:00 the evening before (midnight − 3 h), the others while they
+// end at or after midnight. Naps and restful sleep count as sleep.
+#define OS_SLEEP_KEPT_BEFORE_MIDNIGHT_S (3 * 3600)
+
+bool jdv_session_pruned(const JdvSession *s, uint32_t today_start) {
+  bool sleep = (s->type & (JDV_ACT_SLEEP | JDV_ACT_RESTFUL)) != 0;
+  uint32_t kept_from = sleep ? today_start - OS_SLEEP_KEPT_BEFORE_MIDNIGHT_S : today_start;
+  return s->end < kept_from;
+}
+
+int jdv_add_pruned(JdvSession *ses, int n, int max, const JdvSession *stored, int n_stored,
+                   uint32_t today_start) {
+  for (int i = 0; i < n_stored && n < max; i++) {
+    const JdvSession *s = &stored[i];
+    if (!jdv_session_pruned(s, today_start)) continue;
+    bool overlapped = false;
+    for (int j = 0; j < n && !overlapped; j++) {
+      overlapped = ses[j].type == s->type && ses[j].start < s->end && s->start < ses[j].end;
+    }
+    if (!overlapped) ses[n++] = *s;
+  }
+  // Insertion sort by start, then end, then type: the same sessions always
+  // come out in the same order, so a build that changed nothing writes nothing.
+  for (int i = 1; i < n; i++) {
+    JdvSession v = ses[i];
+    int j = i - 1;
+    while (j >= 0 && (ses[j].start > v.start ||
+                      (ses[j].start == v.start && (ses[j].end > v.end ||
+                                                   (ses[j].end == v.end && ses[j].type > v.type))))) {
+      ses[j + 1] = ses[j];
+      j--;
+    }
+    ses[j + 1] = v;
+  }
+  return n;
+}
+
 const JdvDay *jdv_find_day(const JdvDay *days, int n, uint16_t day_index) {
   int lo = 0, hi = n - 1;
   while (lo <= hi) {

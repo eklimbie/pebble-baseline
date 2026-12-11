@@ -81,10 +81,12 @@ The build keeps its working state in a `Builder`, which is freed when the build 
    - `store_get_minutes()` reads this day's stored minutes.
 3. **For a source day, the source reads new data** with `src->day()`. On the watch that is `watch_day()` in [source_watch.c](../src/c/source_watch.c):
    - `health_service_get_minute_history()` reads the minutes from an hour before the cursor on (D-100).
-   - `health_service_activities_iterate()` reads the sleep and activity sessions.
+   - `health_service_activities_iterate()` reads the sleep and activity sessions. PebbleOS keeps only last night's and today's (DESIGN §10.1 S18).
    - `health_service_sum()` reads the day's step total.
 
    It lays the new records over the stored minutes (D-58, D-62).
+
+   For a source day before today (yesterday, mostly), the source no longer returns every session: PebbleOS deleted yesterday's walks and the night before at midnight. So `build_day()` also reads the stored sessions of that day and the day before, and `jdv_add_pruned()` ([derive.c](../src/c/derive.c)) adds the ones the OS has deleted to what the source returned (D-106). Without that, each launch would derive yesterday without its night.
 4. **`jdv_derive_day()`** ([derive.c](../src/c/derive.c)) computes the day's record from the minutes and sessions: steps, worn time, the sleep period, the night's resting HR and the still spells. It also fills the sleep and worn bitmaps and the timeline. It is pure C: no Pebble calls, so the host tests run it.
 5. **Writes**, in the order the next build will read them:
    - `store_put_minutes()` writes the minute blocks that changed.
@@ -151,7 +153,7 @@ When the last window closes, `app_event_loop()` returns and `deinit()` runs:
 
 ## 7. A wakeup launch
 
-At the set time (04:00 by default), PebbleOS starts the app with `launch_reason()` = `APP_LAUNCH_WAKEUP`. The run is the same as above with three differences:
+At the set time (23:55 by default, before PebbleOS deletes the day's sessions at midnight, D-107), PebbleOS starts the app with `launch_reason()` = `APP_LAUNCH_WAKEUP`. The run is the same as above with three differences:
 
 1. **The screen.** `saving_push()` shows "Saving today's data…" with a progress bar instead of home ([saving.c](../src/c/ui/saving.c)).
 2. **The time limits.** `init()` starts two timers: `hello_wait_over()` after 15 s, and `time_limit()` after 60 s.

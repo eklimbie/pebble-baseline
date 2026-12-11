@@ -26,7 +26,7 @@ var CSV = 'date,steps\r\n2026-12-07,8123\r\n2026-12-08,4410\r\n';
 var ARCHIVE = { format: 'joie-de-vivre-export', schema_version: 1, note: 'a < b </script> c',
                 part: { index: 1, count: 2, from: '2026-10-25', to: '2026-11-30' }, minutes: { days: {} } };
 var DEFAULTS = { trends_only: false, paused: false, zone_fixed: false, zone_low: 7000, zone_high: 8000, age60: false,
-                 hide_nights: false, rhr_note: false, wake_on: true, wake_min: 240 };
+                 hide_nights: false, rhr_note: false, wake_on: true, wake_min: 1435 };
 var STATES = {
   settings: {
     values: DEFAULTS, pending: false, watch_seen: true, demo: false, days: 312, first: '2025-12-02',

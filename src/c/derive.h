@@ -7,7 +7,7 @@
 // it builds, then jdv_apply_zone and jdv_summarize; the screens read the
 // results from g_model, never from here.
 // Spec: §4 (every metric), §4.7 (thresholds), §5 (record layouts); D-09, D-11,
-// D-12, D-13, D-15, D-17, D-18, D-19, D-20, D-49, D-51.
+// D-12, D-13, D-15, D-17, D-18, D-19, D-20, D-49, D-51, D-106.
 // Owns: no heap memory. Callers pass every array in; jdv_derive_day keeps the
 // night's HR samples in one static buffer.
 #pragma once
@@ -274,3 +274,22 @@ int jdv_days_back(uint32_t today_start, uint32_t t);  // 0: t is today or later,
 // Whether s overlaps the day before the one at day_start, or that day: the
 // sessions JdvDayInput.sessions takes (F-31).
 bool jdv_session_for_day(const JdvSession *s, uint32_t day_start);
+
+// PebbleOS keeps only today's activity sessions (§10.1 S18, D-106). At local
+// midnight it deletes the sleep sessions that ended before 21:00 the evening
+// before, and the other sessions that ended before midnight; HealthService
+// never returns them again. True if s is one it has deleted by now, a time
+// in the day that starts at today_start.
+bool jdv_session_pruned(const JdvSession *s, uint32_t today_start);
+
+// A source day before today (D-106): the source no longer returns every
+// session of it, and the store still has them. Adds to the n sessions in ses
+// (room for max) each stored session that PebbleOS has deleted, unless a
+// session of the same type in ses overlaps it (the OS's later version of it,
+// such as a walk the last build saw while it was still going on), then sorts
+// ses by start. A stored session the OS still keeps is not added: the
+// source's copy is the current one, and one the source no longer returns
+// was dropped by the OS. Returns the new count; stored sessions past max are
+// left out.
+int jdv_add_pruned(JdvSession *ses, int n, int max, const JdvSession *stored, int n_stored,
+                   uint32_t today_start);

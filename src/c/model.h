@@ -5,7 +5,7 @@
 // which runs steps 1 and 2 (ingest, derive) a few days per timer tick. When it
 // has finished, sync may start (step 3) and the screens show g_model (step 4).
 // Spec: §3 steps 1–2, §4 through derive.c, §5 through store.c, the settings
-// of §8; D-10, D-27, D-58, D-62, D-63, D-66, D-70, D-100.
+// of §8; D-10, D-27, D-58, D-62, D-63, D-66, D-70, D-100, D-106, D-107.
 // Owns: g_model (model_init … model_deinit) and, while a build runs, the
 // Builder with its minute buffers (model_build … free_builder, model.c).
 #pragma once

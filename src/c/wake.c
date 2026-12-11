@@ -23,11 +23,16 @@ _Static_assert(offsetof(LastRun, secs) == 4 && offsetof(LastRun, outcome) == 6 &
 
 static WakeupId s_id = -1;
 
-// The OS refuses a wakeup within a minute of another app's (E_RANGE): try
-// the following minutes.
-static WakeupId schedule(time_t t, int32_t cookie) {
+// The OS refuses a wakeup within a minute of another app's (E_RANGE): try up
+// to 10 minutes before t (step -60; the daily run must stay before midnight,
+// when PebbleOS drops the day's sessions, D-107) or after it (step 60), but
+// none less than a minute from now.
+static WakeupId schedule(time_t t, int step, int32_t cookie) {
   WakeupId id = E_RANGE;
-  for (int i = 0; i <= 10 && id == E_RANGE; i++) id = wakeup_schedule(t + i * 60, cookie, false);
+  time_t earliest = time(NULL) + 60;
+  for (int i = 0; i <= 10 && id == E_RANGE && t + i * step >= earliest; i++) {
+    id = wakeup_schedule(t + i * step, cookie, false);
+  }
   return id;
 }
 
@@ -42,7 +47,7 @@ void wake_schedule(void) {
   time_t today_start = time_start_of_today();
   time_t t = today_start + g_settings.wake_min * 60;
   if (t < now + 60) t = (time_t)jdv_day_start((uint32_t)today_start, 1) + g_settings.wake_min * 60;
-  s_id = schedule(t, COOKIE_DAILY);
+  s_id = schedule(t, -60, COOKIE_DAILY);
   if (s_id < 0) {
     APP_LOG(APP_LOG_LEVEL_WARNING, "wake: could not schedule (%d)", (int)s_id);
     return;
@@ -55,7 +60,7 @@ void wake_schedule(void) {
 
 time_t wake_schedule_test(void) {
   wakeup_cancel_all();
-  s_id = schedule(time(NULL) + 90, COOKIE_TEST);
+  s_id = schedule(time(NULL) + 90, 60, COOKIE_TEST);
   if (s_id < 0) {
     // Nothing is scheduled now: put the daily wakeup back (F-16).
     APP_LOG(APP_LOG_LEVEL_WARNING, "wake: test wakeup not scheduled (%d)", (int)s_id);

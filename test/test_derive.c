@@ -161,6 +161,98 @@ static void test_rhr(void) {
   CHECK_EQ(day.rhr_bpm, 0);
 }
 
+// A session from from_min to to_min, relative to cur's midnight (DAY0).
+static JdvSession at(uint8_t type, int from_min, int to_min) {
+  return (JdvSession){ .type = type, .start = (uint32_t)((int)DAY0 + from_min * 60),
+                       .end = (uint32_t)((int)DAY0 + to_min * 60) };
+}
+
+// PebbleOS keeps only today's sessions; a build the day after merges in the
+// stored ones it has deleted (D-106). cur is yesterday; today starts at T.
+static void test_pruned_sessions(void) {
+  const uint32_t T = DAY0 + 86400;
+  // The OS's cutoffs: sleep (and restful sleep) that ended before 21:00
+  // yesterday, the other types before midnight.
+  JdvSession s = at(JDV_ACT_SLEEP, 0, 21 * 60);
+  CHECK(!jdv_session_pruned(&s, T));  // ends at 21:00: kept
+  s.end -= 60;
+  CHECK(jdv_session_pruned(&s, T));
+  s.type = JDV_ACT_RESTFUL;
+  CHECK(jdv_session_pruned(&s, T));
+  s = at(JDV_ACT_WALK, 23 * 60, 24 * 60);
+  CHECK(!jdv_session_pruned(&s, T));  // ends at midnight: kept
+  s.end -= 60;
+  CHECK(jdv_session_pruned(&s, T));
+  s.type = JDV_ACT_RUN;
+  CHECK(jdv_session_pruned(&s, T));
+
+  // The night before yesterday ended yesterday at 07:00, in two sessions: one
+  // stored under the day before (it began at 23:00), one under yesterday.
+  // Yesterday also had a walk and a restful spell; the day before, a walk.
+  // The 23:55 run stored last night's sleep and a late walk while they were
+  // still going on; the OS now has them as they ended.
+  JdvSession stored_prev[] = { at(JDV_ACT_WALK, -14 * 60, -13 * 60), at(JDV_ACT_SLEEP, -60, 120) };
+  JdvSession stored_day[] = {
+    at(JDV_ACT_SLEEP, 150, 420), at(JDV_ACT_RESTFUL, 180, 240), at(JDV_ACT_WALK, 720, 750),
+    at(JDV_ACT_SLEEP, 1390, 1435), at(JDV_ACT_WALK, 1430, 1435),
+  };
+  JdvSession os[] = { at(JDV_ACT_SLEEP, 1390, 1830), at(JDV_ACT_WALK, 1430, 1450) };
+
+  // Before D-106: what the OS still returns for yesterday has no night that
+  // ends on it, so neither sleep nor resting HR.
+  JdvDay day;
+  reset_day();
+  for (int i = 0; i < 20; i++) minute_at(-50 + i * 20)->hr_bpm = (uint8_t)(50 + i);
+  memcpy(ses, os, sizeof(os));
+  nses = 2;
+  derive(&day, NULL);
+  CHECK(!(day.flags & JDV_DF_MAIN_SLEEP));
+  CHECK(!(day.flags & JDV_DF_RHR_VALID));
+
+  // With the stored sessions merged in: this day's, then the day before's.
+  nses = jdv_add_pruned(ses, nses, 32, stored_day, 5, T);
+  nses = jdv_add_pruned(ses, nses, 32, stored_prev, 2, T);
+  // Added: the night's two sessions, the restful spell and both walks. Not:
+  // last night's sleep as stored (the OS still keeps it: its copy counts) and
+  // the late walk as stored (the OS's walk overlaps it).
+  CHECK_EQ(nses, 7);
+  const JdvSession want[] = {
+    at(JDV_ACT_WALK, -14 * 60, -13 * 60), at(JDV_ACT_SLEEP, -60, 120), at(JDV_ACT_SLEEP, 150, 420),
+    at(JDV_ACT_RESTFUL, 180, 240), at(JDV_ACT_WALK, 720, 750), at(JDV_ACT_SLEEP, 1390, 1830),
+    at(JDV_ACT_WALK, 1430, 1450),
+  };
+  CHECK(memcmp(ses, want, sizeof(want)) == 0);  // sorted by start
+  derive(&day, NULL);
+  CHECK(day.flags & JDV_DF_MAIN_SLEEP);
+  CHECK_EQ(day.sleep_start, -60);
+  CHECK_EQ(day.sleep_end, 420);
+  CHECK_EQ(day.est_sleep_min, 450);
+  CHECK(day.flags & JDV_DF_RHR_VALID);
+  CHECK_EQ(day.rhr_samples, 20);
+
+  // The next build of the same day finds what this one stored (the sessions
+  // starting on it) and comes to the same list, in the same order: nothing
+  // to write.
+  JdvSession again[32];
+  memcpy(again, os, sizeof(os));
+  int n = jdv_add_pruned(again, 2, 32, want + 2, 5, T);
+  n = jdv_add_pruned(again, n, 32, stored_prev, 2, T);
+  CHECK_EQ(n, 7);
+  CHECK(memcmp(again, want, sizeof(want)) == 0);
+
+  // Equal starts sort by end, then type (overlaps of other types stay); max
+  // caps what is added.
+  JdvSession tie[4] = { at(JDV_ACT_RESTFUL, 60, 120) };
+  JdvSession more[] = { at(JDV_ACT_SLEEP, 60, 120), at(JDV_ACT_WALK, 60, 90), at(JDV_ACT_RUN, 0, 30) };
+  CHECK_EQ(jdv_add_pruned(tie, 1, 4, more, 3, T), 4);
+  CHECK_EQ(tie[0].type, JDV_ACT_RUN);
+  CHECK_EQ(tie[1].type, JDV_ACT_WALK);
+  CHECK_EQ(tie[2].type, JDV_ACT_SLEEP);
+  CHECK_EQ(tie[3].type, JDV_ACT_RESTFUL);
+  JdvSession small[2] = { at(JDV_ACT_WALK, 0, 30) };
+  CHECK_EQ(jdv_add_pruned(small, 1, 2, stored_day, 5, T), 2);
+}
+
 static void test_still_spells(void) {
   JdvDay day;
   static uint8_t tl[JDV_MIN_PER_DAY];
@@ -751,6 +843,7 @@ int main(void) {
   test_helpers();
   test_sleep_periods();
   test_rhr();
+  test_pruned_sessions();
   test_still_spells();
   test_valid_day();
   test_zone();

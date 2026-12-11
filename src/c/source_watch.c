@@ -5,9 +5,16 @@
 // another time (§10.1, D-58). Records outside the day are dropped; the day
 // that holds them reads them itself.
 //
+// Sessions: PebbleOS keeps only today's (§10.1 S18). At local midnight it
+// deletes the sleep sessions that ended before 21:00 the evening before and
+// the other sessions that ended before midnight, so for yesterday this
+// returns last night's sleep at most. model.c merges in what the store kept
+// (D-106).
+//
 // In a launch (§3): step 1, ingest: model.c calls watch_day for each day from
 // the plan's src_from to today.
-// Spec: §3 step 1, §10.1 (S4: what a read costs); D-06, D-58, D-62, D-100.
+// Spec: §3 step 1, §10.1 (S4: what a read costs; S18: which sessions the OS
+// keeps); D-06, D-58, D-62, D-100, D-106.
 // Owns: one chunk of minute records (s_buf, watch_begin … watch_end).
 #include "model.h"
 #include "prof.h"

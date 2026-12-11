@@ -41,7 +41,7 @@ typedef enum {
 
 const char *jdv_wake_text(int outcome);  // JDV_WAKE_SYNCED -> "sent to phone"
 // The menu's Last wakeup line. days: 0 today, 1 yesterday, else the date (mon 1-12).
-// "Today 04:00 · sent to phone", "Yesterday 04:00 · phone not reached", "8 Dec 04:00 · out of time"
+// "Today 23:55 · sent to phone", "Yesterday 23:55 · phone not reached", "8 Dec 23:55 · out of time"
 void jdv_fmt_last_wake(char *buf, size_t n, int days, int mday, int mon, int hour, int min, int outcome);
 
 // One home row (§7.2). value_words: the value is words (Gothic 18 bold), not a

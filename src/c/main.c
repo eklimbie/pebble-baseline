@@ -52,8 +52,9 @@ static void glance_reload(AppGlanceReloadSession *session, size_t limit, void *c
 
 // ------------------------------------------------------------ wakeup launch
 
-// Pebble: a wakeup launch opens the app over the watch face at 04:00,
-// unasked. So it saves, syncs and leaves (D-37: keep the interruption short).
+// Pebble: a wakeup launch opens the app over the watch face (at 23:55 by
+// default), unasked. So it saves, syncs and leaves (D-37: keep the
+// interruption short).
 // Closing every window ends app_event_loop(), and with it the app.
 static void do_exit(void *ctx) { window_stack_pop_all(false); }
 

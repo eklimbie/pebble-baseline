@@ -46,7 +46,7 @@ static void settings_defaults(void) {
     .zone_high = 8000,
     .source = JDV_SRC_WATCH,  // a fresh install reads this watch; the demos are in the menu
     .wake_on = true,
-    .wake_min = 4 * 60,  // 04:00 (D-36)
+    .wake_min = 23 * 60 + 55,  // 23:55, before the OS drops the day's sessions (D-107)
   };
 }
 
@@ -98,12 +98,14 @@ JdvConfig settings_config(void) {
 //
 // The run sequence's ingest and derive steps (§3): days from the plan's
 // src_from to today are read from the source, merged into the store and
-// derived again. Older days load from their stored DAY records: with nothing
-// new for them, deriving them again gives the same record (D-10). Of those,
-// the last 8 days (derive_from..src_from-1) also have a timeline, which needs
-// their minutes: it is derived once the data is on screen, never in a wakeup
-// run (nothing shows it). A day without a current record is derived in the
-// build.
+// derived again. A source day before today also keeps the stored sessions
+// that PebbleOS has deleted since (yesterday's night and walks, D-106): the
+// source alone would leave that day without them. Older days load from their
+// stored DAY records: with nothing new for them, deriving them again gives
+// the same record (D-10). Of those, the last 8 days (derive_from..src_from-1)
+// also have a timeline, which needs their minutes: it is derived once the
+// data is on screen, never in a wakeup run (nothing shows it). A day without
+// a current record is derived in the build.
 
 #define REREAD_S (60 * 60)  // the source reads again the hour before the ingest cursor
 #define SNAP_BLOCKS 3       // stored blocks that hour can touch (42 minutes each)
@@ -136,6 +138,7 @@ typedef struct {
   JdvMinute snap[SNAP_BLOCKS][JDV_MIN_PER_BLOCK];  // stored blocks the source may change
   JdvDayBitmaps bmp_old;  // a source day's stored bitmaps and sessions
   JdvSession ses_old[JDV_SES_PER_BLOCK * JDV_SES_BLOCKS];
+  JdvSession ses_prev[JDV_SES_PER_BLOCK * JDV_SES_BLOCKS];  // the day before's, stored (D-106)
   uint16_t ses_old_day;  // timelines: the day whose stored sessions ses_old holds
   int n_ses_old;
   JdvSession ses[MAX_DAY_SESSIONS];
@@ -281,25 +284,35 @@ static void build_day(Builder *b) {
     return;
   }
 
+  // A source day before today: PebbleOS has deleted some of its sessions
+  // (sleep that ended before 21:00 the evening before today, the others
+  // before midnight), so the stored ones of this day and the day before are
+  // read and merged with the source's (D-106).
+  bool merge = from_src && di < m->today;
   // The 7 days before for SRI, and the previous day's minutes, in the order
-  // they were written: a day's minutes before its bitmaps.
+  // they were written: a day's minutes before its sessions and bitmaps.
   ring_fill(b, di - 7, di - 2);
   load_prev(b, di);
+  int n_prev_ses = merge && di > 0 ? store_get_sessions(&b->st, (uint16_t)(di - 1), b->ses_prev,
+                                                        (int)ARRAY_LENGTH(b->ses_prev))
+                                   : 0;
   ring_fill(b, di - 1, di - 1);
   uint64_t present = store_get_minutes(&b->st, di, (uint32_t)day_start, b->cur);
   // A source day's stored sessions and bitmaps, to write only what changed:
   // the state has their hashes for the newest source day (today, mostly),
   // which are not where the last build left off (D-100); the other source
   // days' are read now, in the order the last build wrote them (minutes,
-  // sessions, bitmaps), and compared in memory.
+  // sessions, bitmaps), and compared in memory. A merge needs the stored
+  // sessions themselves, so it reads them even when hashed.
   bool keep_bmp = di >= b->plan.keep_bmp_from;
   bool hashed = from_src && keep_bmp && b->st.hash_day == di;
+  bool ses_hashed = hashed && !merge;
   int n_old_ses = 0;
   bool have_old_bmp = false;
-  if (from_src && !hashed) {
+  if (from_src && !ses_hashed) {
     n_old_ses = store_get_sessions(&b->st, di, b->ses_old, (int)ARRAY_LENGTH(b->ses_old));
-    have_old_bmp = keep_bmp && store_get_bitmaps(&b->st, di, &b->bmp_old);
   }
+  if (from_src && !hashed) have_old_bmp = keep_bmp && store_get_bitmaps(&b->st, di, &b->bmp_old);
   uint64_t min_skip = ~(uint64_t)0;  // minute blocks to leave alone (all, unless a source day)
   int n_day_ses = -1;                // sessions to store (source days)
   int n_ses = 0;
@@ -322,6 +335,13 @@ static void build_day(Builder *b) {
                         b->ses, &n_ses, MAX_DAY_SESSIONS, &newest);
     if (newest > b->newest) b->newest = newest;
     b->src_days++;
+    if (merge) {
+      // This day's stored sessions first: any left out past the cap would be
+      // deleted from the store below; the day before's only feed derive.
+      uint32_t ts = (uint32_t)b->today_start;
+      n_ses = jdv_add_pruned(b->ses, n_ses, MAX_DAY_SESSIONS, b->ses_old, n_old_ses, ts);
+      n_ses = jdv_add_pruned(b->ses, n_ses, MAX_DAY_SESSIONS, b->ses_prev, n_prev_ses, ts);
+    }
     if (di >= b->plan.keep_min_from) {
       min_skip = first_block >= JDV_MIN_BLOCKS ? ~(uint64_t)0 : ((uint64_t)1 << first_block) - 1;
       for (int i = 0; i < n_snap; i++) {
@@ -363,8 +383,9 @@ static void build_day(Builder *b) {
   if (from_src) {
     int ses_bytes = n_day_ses * (int)sizeof(JdvSession);
     uint32_t h_ses = store_hash(b->day_ses, ses_bytes);
-    bool ses_changed = hashed ? h_ses != b->st.hash_ses
-                              : n_day_ses != n_old_ses || memcmp(b->day_ses, b->ses_old, (size_t)ses_bytes) != 0;
+    bool ses_changed = ses_hashed ? h_ses != b->st.hash_ses
+                                  : n_day_ses != n_old_ses ||
+                                        memcmp(b->day_ses, b->ses_old, (size_t)ses_bytes) != 0;
     if (ses_changed) store_put_sessions(&b->st, di, b->day_ses, n_day_ses);  // reads back: only when they changed
     if (keep_bmp) {
       uint32_t h_sleep = store_hash(bmp->sleep, JDV_BMP_BYTES), h_worn = store_hash(bmp->worn, JDV_BMP_BYTES);

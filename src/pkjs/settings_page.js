@@ -466,7 +466,8 @@ function html(st) {
          'After 3 nights at 5+ bpm above your baseline. A line of text on the watch; no alerts.', true)) +
     section('Daily save and sync',
       sw('wake_on', 'Wake once a day', v.wake_on,
-         'The app opens by itself for up to a minute to save the day’s data and send it to this phone.', true) +
+         'The app opens by itself for up to a minute to save the day’s data and send it to this phone. ' +
+         'Keep it late in the evening: at midnight the watch deletes the day’s walks and last night’s sleep.', true) +
       '<label class="rw sep"><span>Time</span><input class="fld" id="wake_time" type="time" value="' +
         hhmm(v.wake_min) + '"' + (v.wake_on ? '' : ' disabled') + '></label>') +
     section('Data on this phone', dataSection(st)) +
