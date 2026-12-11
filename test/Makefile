@@ -1,4 +1,5 @@
-# Host unit tests for the pure watch code (DESIGN.md M1) and the phone side.
+# Host unit tests for the pure watch code (M1, docs/STATUS.md) and the phone side, and a check
+# that every D-, S-, F- and § number the code and the docs cite exists.
 # Usage: make -C test
 CC ?= cc
 CFLAGS = -std=c11 -Wall -Wextra -Werror -O1 -g -I../src/c
@@ -31,6 +32,11 @@ run: build/test_derive build/test_store build/test_sync
 	python3 ../tools/make_plugin.py
 	node test_pkjs.js build/sync_dump.json
 	python3 test_decode.py
+	python3 ../tools/check_doc_refs.py
+
+# Only the check of the IDs the code and the docs cite
+docs:
+	python3 ../tools/check_doc_refs.py
 
 # The C tests with UBSan in trap mode: no runtime library needed; undefined behaviour stops
 # the test at once (SIGILL) instead of printing a report.
@@ -52,4 +58,4 @@ page:
 clean:
 	rm -rf build
 
-.PHONY: all run ubsan page clean
+.PHONY: all run docs ubsan page clean
