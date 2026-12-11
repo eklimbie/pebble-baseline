@@ -16,6 +16,7 @@ A Pebble Time 2 watchapp in C. It shows weekly trends for steps, sleep, resting 
 | Where the build stands, what comes next, what is open | docs/STATUS.md |
 | The health evidence ("brief §3.5") | design/pebble-health-evidence-brief.md |
 | How one launch runs through the code | docs/READING-THE-CODE.md |
+| What the export files hold, field by field (CSV, JSON) | docs/EXPORT-FORMATS.md |
 | What a screen should look like | DESIGN.md §7, then design/mockups/ (index in its README) |
 | A code-review finding (F-numbers) | docs/CODE-REVIEW.md: closed, history only |
 | The UI review | design/UI-REVIEW.md: closed, history only; its outcome is DESIGN.md §7 |
@@ -35,7 +36,7 @@ Open the reviews, the evidence brief and `spikes/` only when the task needs them
 ## Keeping the docs right
 
 - **One fact, one place.** Link to it instead of repeating it. This file is the only map of the code.
-- **The spec follows the code.** Change DESIGN.md in the same change as the code it describes, in place, in the present tense. §1–9 say what is true now: no "was", "no longer" or "since v1.x". Git keeps the history.
+- **The spec follows the code.** Change DESIGN.md in the same change as the code it describes, in place, in the present tense. §1–9 say what is true now: no "was", "no longer" or "since v1.x". Git keeps the history. The same goes for docs/EXPORT-FORMATS.md and the code that writes or reads the files (`export.js`, `decode_export.py`).
 - **Decisions are added, not edited.** A new or changed decision gets a new D-row with the next free number. Mark the row it replaces "Superseded by D-xx" in its Revisit column and move it to "No longer in effect" at the end. Don't add dated notes to old rows.
 - **Spikes:** a new question goes in the Questions table of docs/spikes.md, its result in Results. The spec gets only the conclusion, with its S-number.
 - **Status:** in docs/STATUS.md, delete finished steps and open items. Don't mark them done.

@@ -27,7 +27,7 @@ In this order:
    - M2: a review of every screen on the watch against the mockups, at each Text Size and with touch (S10–S12).
    - S18: for 7 days, each day keeps its night and resting HR. The home's Sleep and Resting HR rows stop counting down, and the Sleep detail's nights match Pebble Health's.
 2. **Storage (D-41, D-87):** "Clear minute data for months already saved", behind a confirmation, once it is wanted. S2 found no limit, so there is no percentage or warning.
-3. **Before the DST change (28 March 2027), and before months of data pile up:** local midnights from `mktime` instead of 86,400-second days, for the store, the build and the wakeup; the gap log (D-39); a test for each.
+3. **Before the DST change (28 March 2027), and before months of data pile up:** local midnights from `mktime` instead of 86,400-second days, for the store, the build and the wakeup; a test for each.
 4. **With 2–4 weeks of real data (from about early January):** the wear definition from the per-day log lines; S6 (10 minutes each of sitting, typing, standing and walking, with a logging helper); S4 retention again after mid-January; S9 and the trend thresholds after 4 weeks.
 5. **Release:** the user decides the licence and whether to publish. Then: the phone icon (D-79), the Prototype menu section removed (demo data kept only for screenshots), store screenshots from the emulator, the listing text, and `pebble publish`.
 
@@ -46,10 +46,8 @@ Needs data from the watch:
 Known limits of the prototype:
 - PebbleOS deletes sessions at midnight (S18): a session that ends after the day's last run and before midnight is never read (with the 23:55 wakeup, at most its last five minutes' worth), and on a day with no run at all (the wakeup off or missed, the watch off) the day's walks and the night that ended that morning are lost.
 - Day boundaries assume 24-hour days (`today_start − n × 86,400`), so days before a DST change are off by an hour; the wakeup time is computed the same way and fires an hour off on the night of the change. Next change: 28 March 2027 (Europe).
-- Gap log (D-39): when the phone is full and unsynced minutes reach 45 days, they are pruned without a record of the gap.
 - Page settings that are pending overwrite a change made in the watch menu meanwhile (D-76).
 - The menu's Prototype section duplicates the phone page's settings and offers the demo data sources; it goes before a release.
-- The archive's `gaps` list stays empty until the gap log (D-39).
 - A schema change of the store state must migrate or clear the old keys; a state that cannot be read leaves them orphaned.
 - If launches or the first backfill feel slow on the watch, pack minute blocks tighter (fewer values per day); S8b puts a write in a full store at ≈ 13 ms.
 

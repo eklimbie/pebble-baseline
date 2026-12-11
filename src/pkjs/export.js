@@ -6,7 +6,8 @@
 //
 // In a launch (§3): when the settings page opens (index.js builds the files
 // into it) and when the plugin saves to a folder.
-// Spec: §9.3; D-45, D-46, D-83, D-84, D-88.
+// Spec: §9.3; D-45, D-46, D-83, D-84, D-88. The formats, field by field:
+// docs/EXPORT-FORMATS.md (change it with this file).
 
 var DF = { VALID: 1, MAIN_SLEEP: 2, RHR_VALID: 4, SRI_VALID: 8, PAUSED: 16, PARTIAL: 32, ZONE_OVERRIDE: 64 };
 var SESSION_TYPES = { 1: 'sleep', 2: 'restful_sleep', 4: 'walk', 8: 'run', 16: 'workout' };
@@ -237,7 +238,6 @@ function archive(get, dates, minuteDates, part, info) {
     watch: info.watch,
     settings: info.settings,
     part: { index: part.index, count: part.count, from: part.from, to: part.to },
-    gaps: [],
     daily: rows(get, dates),
     sessions: sessions,
     sleep_bitmaps: sleep,

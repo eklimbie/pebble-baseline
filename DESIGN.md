@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.21, 11 December 2026. What changed and when: `git log -p DESIGN.md` (until v1.19 this file also had a revisions table, the decision log, the spikes and the status) |
+| **Version** | 1.22, 11 December 2026. What changed and when: `git log -p DESIGN.md` (until v1.19 this file also had a revisions table, the decision log, the spikes and the status) |
 | **Evidence base** | `design/pebble-health-evidence-brief.md` v1.1. Section references like "brief §3.10" point there |
 | **SDK checked** | Pebble SDK 4.44 docs (HealthService, Preferences, PebbleKit JS, Storage, Wakeup, Background Worker, AppMessage), 8 December 2026 |
 | **Name** | "Baseline" (D-109). Code identifiers: project `baseline`, prefix `jdv` |
@@ -170,12 +170,12 @@ Key = `uint32 (kind << 24) | (day_index << 8) | block`, where `day_index` is day
 
 | Kind | Content | Record | Per 256-B value | Retention on watch |
 |---|---|---|---|---|
-| `0x01` MIN | Minute records | 6 B | 42 minutes (252 B) → 35 values/day; a block whose minutes are all missing is not stored | Unsynced: up to 45 days. Synced (days before `synced_day`): 14 days (D-69) |
+| `0x01` MIN | Minute records | 6 B | 42 minutes (252 B) → 35 values/day; a block whose minutes are all missing is not stored | Unsynced: up to 45 days, then dropped (D-110). Synced (days before `synced_day`): 14 days (D-69) |
 | `0x02` SES | Activity sessions (all types), keyed by the local day they start on (D-60) | 10 B | 25 sessions; block 1 only while block 0 is full | Synced and > 90 days: pruned |
 | `0x03` DAY | Daily summary | 32 B | 8 days; the key's day is the group's first day (day_index rounded down to a multiple of 8) | 400 days |
 | `0x04` BMP | Sleep bitmap (block 0) and worn bitmap (block 1) (D-59) | 180 B | 1 bitmap | 30 days |
 | `0x10` | Settings (§8) | 18 B | 1 value | — |
-| `0x11` | State: ingest cursor (`min_end`, D-58), oldest and newest stored day per kind, sync cursor and last sync, hashes of the newest source day (D-100); later the gap log | 46 B | 1 value | — |
+| `0x11` | State: ingest cursor (`min_end`, D-58), oldest and newest stored day per kind, sync cursor and last sync, hashes of the newest source day (D-100) | 46 B | 1 value | — |
 | `0x12` | The last wakeup run (D-89): start time (u32), seconds it ran (u16), outcome (u8), test or daily (u8) | 8 B | 1 value | Replaced by the next run; kept when the data source changes |
 
 Worst case ≈ 45 × 8.6 KB + 18 KB + 13 KB + 10.8 KB ≈ 435 KB, below the 1 MB limit. Confirm the limit with `persist_get_max_size()` (S8).
@@ -238,7 +238,7 @@ Protocol 2, as built (`sync.c`, `sync_pack.c`, `src/pkjs/index.js`). Protocol 1 
 - **Watch cursor:** on the `DONE` ack the watch saves `synced_day` = that cursor and `last_sync` (§5); minutes before `synced_day` are pruned after 14 days instead of 45 (D-69). A phone whose cursor is lower than `synced_day` (a new phone, or cleared storage) lowers it. A phone cursor after today (a clock fixed by more than a day, or damaged phone storage) is treated as 0: everything is sent again (F-15).
 - **Message size:** filled up to `app_message_outbox_size_maximum()` minus 48 B for the dictionary (8,200 B on the Time 2; S3: 52 KB/s, against 21 KB/s with 1-KB messages) (D-64). Packing a message does at most 50 store lookups (D-68); if they run out before anything is packed, the watch yields to the UI and continues.
 - **Failure:** a message not delivered, not acknowledged within 10 s, or acknowledged with `ERROR` is resent after 0.5, 1 and 2 s; then the session stops and the menu says "Phone did not answer". The next launch starts again from the phone's cursor. A `HELLO` during a session (the phone's JS restarted) starts a new session. The phone answers `ERROR`, and stores nothing of the message, when its records do not fit its length (a minute block must hold exactly its minutes, a session record at most 50 sessions, F-11), when records come without a session, for a `DONE` without a valid cursor, and for an unknown command (F-34).
-- **Phone storage full:** a failed `setItem` sets `storage_full` on the phone; minute blocks are then answered `FULL` (summaries still `ERROR` if they fail). On `FULL` the watch sends no more `MIN` in this session and the cursor does not advance, so minutes stay on the watch for up to 45 days. Dropping older ones into a gap log (D-39) is not built yet.
+- **Phone storage full:** a failed `setItem` sets `storage_full` on the phone; minute blocks are then answered `FULL` (summaries still `ERROR` if they fail). On `FULL` the watch sends no more `MIN` in this session and the cursor does not advance, so minutes stay on the watch for up to 45 days; older ones are dropped, and the export shows which days lost minutes (D-110).
 
 | Cmd | Direction | Payload |
 |---|---|---|
@@ -405,7 +405,7 @@ Phone-only items: storage status, last sync, last export, export buttons, "About
 
 ### 9.1 Storage (D-41, D-42)
 As built (protocol 2); dates are the watch's local dates (day index 0 = 2020-01-01). When the phone script starts it checks every key it reads: a value of the wrong shape takes its default, with a log line, and a damaged `idx` also sets the cursor to 0, so the next sync brings back every day the watch still has (F-10).
-- `meta`: JSON: `schema`, `sync_day` (the cursor, §6), `last_sync` (ms), `chars_stored`, `storage_full`, `watch` (the last `META`: protocol, algo, schema, source, today, UTC offset, persist max, app version, app patch; the patch is `null` from a 25-byte `META`). Later: the gap log.
+- `meta`: JSON: `schema`, `sync_day` (the cursor, §6), `last_sync` (ms), `chars_stored`, `storage_full`, `watch` (the last `META`: protocol, algo, schema, source, today, UTC offset, persist max, app version, app patch; the patch is `null` from a 25-byte `META`).
 - `settings`: JSON `{ values, pending }`: the settings the page shows (from the last `META`, or as saved on the page) and whether the page's are still to be delivered (§6).
 - `d:YYYY-MM-DD`: daily summary as JSON (decoded fields; `utc_offset_min` in minutes, `sri_7d` null when n/a).
 - `b:YYYY-MM-DD`: base64 of 360 bytes: sleep bitmap, then worn bitmap.
@@ -429,37 +429,10 @@ The page follows the mockup: Display, Steps target (with the fixed zone's two fi
 
 ### 9.3 Export (D-44, D-45, D-46, D-81 to D-86)
 As built (`src/pkjs/export.js`, pure; the plugin writes the files into a folder, and `index.js` also puts them into the page for the fallback).
-- **Summary CSV** (`baseline-summary-YYYYMMDD.csv`): one row per day with a summary, from the first day with data (D-88); CRLF line breaks; empty cells for values that do not apply. Columns: `date, steps, worn_hours, zone_low, zone_high, in_zone, long_still_spells, longest_still_min, still_min, sleep_start, sleep_end, time_in_bed_min, estimated_sleep_min, nap_min, resting_hr_bpm, rhr_samples, sri_7d, utc_offset_min, flags, algo_version`. `algo_version` is the algorithm version the day was derived with (D-11): when the algorithm changes, older days keep their own, so one file can hold days of both versions. `sleep_start`/`sleep_end` are local times (`2026-12-07T22:41`) and only filled with a main sleep; `resting_hr_bpm` only when valid; `flags` are the day flags of §5 (1 valid, 2 main sleep, 4 RHR valid, 8 SRI valid, 16 paused, 32 partial, 64 zone override).
-- **Full archive JSON** (`baseline-export-YYYYMMDD[-partN].json`):
-
-```json
-{
-  "format": "baseline-export", "schema_version": 1,
-  "exported_at": "2026-12-09T06:49:21+01:00",
-  "app_version": "0.2.0", "algo_version": 2,
-  "watch": { "platform": "emery", "model": "…", "firmware": "4.9.0" },
-  "settings": { "trends_only": false, "…": "…" },
-  "part": { "index": 1, "count": 3, "from": "2026-09-01", "to": "2026-10-31" },
-  "gaps": [],
-  "daily": [ { "date": "2026-11-30", "steps": 7412, "…": "the summary CSV's columns" } ],
-  "sessions": [ { "type": "sleep", "start": "2026-11-29T21:41:00Z", "end": "2026-11-30T05:12:00Z" } ],
-  "sleep_bitmaps": { "2026-11-30": "<base64, 180 bytes>" },
-  "worn_bitmaps": { "2026-11-30": "<base64, 180 bytes>" },
-  "bitmap_encoding": "bit i = minute i after local midnight, least significant bit first",
-  "minutes": {
-    "encoding": "jdv-minute-v1", "record_bytes": 6,
-    "layout": ["steps:u8", "vmc:u16le", "hr_bpm:u8", "orientation:u8", "flags:u8"],
-    "flags": { "invalid": 1, "light_mask": 14, "missing": 16 },
-    "days": { "2026-11-30": "<base64, 8640 bytes, minute 0 = local midnight>" }
-  }
-}
-```
-
-  The header's `app_version` (`major.minor.patch`; `major.minor` from a watch before 0.2.0) and `algo_version` are the watch's when it last connected; each day in `daily` has its own `algo_version`. Session types: `sleep`, `restful_sleep`, `walk`, `run`, `workout`; times in UTC. A day of minutes has all 1,440 records; minutes the phone never received carry only the `missing` flag. `gaps` stays empty until the gap log exists (D-39).
-- **Parts (D-83):** the summary CSV, `daily`, `sessions` and the bitmaps are in every part (small); minute days are split over parts, whole months while they fit, a month that alone is too big by days. The page's `data:` URL may be at most 9,500,000 characters (D-81); `index.js` builds the page, measures its real length and replans with the measured size of a day (at most 4 times). In the page, a day of summaries (daily row, CSV row, bitmaps, ≈ 4 sessions) takes ≈ 1,640 characters, ≈ 0.6 M a year, and a day of minutes ≈ 11,550. If the summaries alone no longer fit, the page leaves the archive out and says so, and if even the summary CSV does not fit, that too: the settings page itself must always open (D-85). If building the files fails, the page opens without them and says "The export could not be prepared. Your data is still on this phone." (F-12).
+- **The files:** the summary CSV, one row per day, and the full archive JSON (schema 1): the same daily rows, the activity sessions, the sleep and worn bitmaps and every minute record. Their names, fields and encodings, and how to read them: [docs/EXPORT-FORMATS.md](docs/EXPORT-FORMATS.md).
+- **Parts (D-83):** minute days are split over parts (what a part holds: docs/EXPORT-FORMATS.md), whole months while they fit, a month that alone is too big by days. The page's `data:` URL may be at most 9,500,000 characters (D-81); `index.js` builds the page, measures its real length and replans with the measured size of a day (at most 4 times). In the page, a day of summaries (daily row, CSV row, bitmaps, ≈ 4 sessions) takes ≈ 1,640 characters, ≈ 0.6 M a year, and a day of minutes ≈ 11,550. If the summaries alone no longer fit, the page leaves the archive out and says so, and if even the summary CSV does not fit, that too: the settings page itself must always open (D-85). If building the files fails, the page opens without them and says "The export could not be prepared. Your data is still on this phone." (F-12).
 - **Cursor (D-82):** the page offers one part at a time ("Save full archive (JSON) · part 1 of 3", with "tap the settings gear again for part 2"). When the page closes with a button and reports the part saved, the phone moves `export.next` to the first day of the next part; after the last part it notes `last_full` and the next archive starts again at part 1, with all data. `months` records when each month's minutes were saved.
-- **Saving in a folder (D-86)**, where the Pebble app has the page API and the plugin is running (the page waits for its `ready`): the Export section shows the folder and **Save summary and archive**. The first save asks for a folder (`Pebble.showDirectoryPicker({ mode: 'readwrite' })`); the page hands the grant's id to the plugin, which keeps it in `export_folder`. On Save the plugin (`src/plugin/main.js`, joined with `export.js` into `src/plugin/plugin.js` by `tools/make_plugin.py`) reads the phone's keys itself and writes `baseline-summary-YYYYMMDD.csv` and `baseline-export-YYYYMMDD.json` (the **complete** archive, one part, every day of minutes) into the folder, replacing files of the same name, in writes of 1 M characters. The page shows the names and sizes, notes the archive as complete (`saved.full`, at once through the phone script's `configmessage`), and "Last full archive" becomes today. A refused or cancelled pick, a missing `WriteFiles` grant and a withdrawn folder each get their own message. No server is involved (user decision).
+- **Saving in a folder (D-86)**, where the Pebble app has the page API and the plugin is running (the page waits for its `ready`): the Export section shows the folder and **Save summary and archive**. The first save asks for a folder (`Pebble.showDirectoryPicker({ mode: 'readwrite' })`); the page hands the grant's id to the plugin, which keeps it in `export_folder`. On Save the plugin (`src/plugin/main.js`, joined with `export.js` into `src/plugin/plugin.js` by `tools/make_plugin.py`) reads the phone's keys itself and writes the summary CSV and the archive (the **complete** archive, one part, every day of minutes) into the folder, replacing files of the same name, in writes of 1 M characters. The page shows the names and sizes, notes the archive as complete (`saved.full`, at once through the phone script's `configmessage`), and "Last full archive" becomes today. A refused or cancelled pick, a missing `WriteFiles` grant and a withdrawn folder each get their own message. No server is involved (user decision).
 - **Without the plugin** (an older Pebble app, or the emulator): `navigator.share({ files })` where the web view can share files, else the clipboard (`navigator.clipboard.writeText`, else `execCommand('copy')`); when the web view cannot share files the buttons read "Copy summary (CSV)" and "Copy full archive (JSON)" and a line says so. "Show summary as text" puts the CSV in a text box. No download: in the Pebble app on the iPhone it shows the file in the page with no way to save it (S1). The parts, the cursor and the size limit above apply to this way only.
 - The CSV is embedded in the page as a JSON string and the archive as JSON (`<` escaped as `\u003c`), in `<script>` elements that the page reads; raw text would lose the CSV's CRLF line breaks to HTML parsing.
-- Exports contain **exact values** regardless of Trends only; rounding and trend wording are display-only.
-- **`tools/decode_export.py`** is the format reference: `python3 tools/decode_export.py EXPORT.json [PART2.json …] --minutes minutes.csv --daily daily.csv` checks the format, prints what the file holds, merges the parts of one archive, and writes one row per minute (`date, minute, time, steps, vmc, hr_bpm, orientation, invalid, light, missing, asleep, worn`) and the daily rows. Its `--daily` output equals the summary CSV byte for byte (tested in `test/test_decode.py` and on an archive saved from the emulator's page).
+- **`tools/decode_export.py`** is the reference decoder: it checks the format, prints what the file holds, merges the parts of one archive, and writes the minutes and the daily rows as CSV (docs/EXPORT-FORMATS.md). Its `--daily` output equals the summary CSV byte for byte (tested in `test/test_decode.py` and on an archive saved from the emulator's page).
