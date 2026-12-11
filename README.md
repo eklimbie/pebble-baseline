@@ -34,51 +34,7 @@ scratch (on the emulator about 8 s for the 100-day demo; a normal launch takes a
 the Sync row in the menu shows its status. The settings themselves also live on
 the phone's settings page; a change on either side reaches the other.
 
-## Building and running
+## Building, testing and the code
 
-```sh
-pebble build
-pebble install --emulator emery       # or --phone <ip>
-make -C test                          # host tests: derive.c, text.c, store.c, sync_pack.c, the phone script and plugin (needs node), decode_export.py
-make -C test page                     # the settings page in headless Chrome (needs google-chrome); screenshots in test/build/
-pebble emu-app-config --emulator emery   # the settings page from the emulator's phone, in your browser
-python3 tools/make_icons.py           # redraws the icons
-python3 tools/decode_export.py joie-de-vivre-export-*.json --minutes minutes.csv --daily daily.csv
-```
-
-`pebble screenshot` applies display colour correction by default, so the
-accent looks muted; add `--no-correction` to compare with the mockups.
-The app reads the Text Size when it starts: to check another size, run
-`pebble emu-set-content-size --emulator emery medium` (or `large`, `x-large`)
-and launch the app again. The build passes `--no-warn-rwx-segments` to the
-linker (in `wscript`) because SDK 4.44 links every app into one RWX segment.
-
-## Layout
-
-```text
-src/c/derive.{c,h}     pure metric derivation (no Pebble API; compiled by test/)
-src/c/text.{c,h}       pure wording and number formatting
-src/c/store.{c,h}      persist layout (§5): records, state, pruning, build plan (pure)
-src/c/store_pebble.c   the store's persist port on the watch
-src/c/sync_pack.{c,h}  sync message contents (§6): META, the settings bytes, the record iterator (pure)
-src/c/sync.{c,h}       AppMessage: HELLO, acks, retries, status for the menu
-src/c/wake.{c,h}       the daily wakeup (§7.11)
-src/c/model.{c,h}      settings; the build: ingest from a source, store, derive, summary
-src/c/source_demo.c    generated minute records and sleep sessions
-src/c/source_watch.c   HealthService minute history and sleep sessions
-src/c/theme.h          colour tokens and the margin
-src/c/ui/              home (list), detail (pager) and pages (layout, charts), menu, About, saving screen; draw.c has the type scale (§7.13)
-src/c/main.c           launch (user or wakeup), App Glance
-src/pkjs/index.js      phone side of sync: decodes messages into localStorage (§9.1); settings (§8)
-src/pkjs/settings_page.js  the settings page: one HTML page opened as a data: URL (§9.2)
-src/pkjs/export.js     the export files: summary CSV, archive JSON and its parts (§9.3)
-src/plugin/main.js     the phone plugin: saves the export files in a folder (§9.3, D-86)
-src/plugin/plugin.js   generated from export.js and main.js by tools/make_plugin.py (run by the build)
-resources/images/      the 25×25 launcher icon
-design/icons/          store icons (80, 144) and the icon as SVG
-tools/make_icons.py    draws the icons
-tools/decode_export.py reference decoder for the archive: per-minute and daily CSV
-tools/make_plugin.py   joins export.js and the plugin into the plugin's one script
-test/                  host unit tests (make -C test; SAN=1 for sanitizers)
-spikes/probe/          throwaway app for the hardware spikes S3–S8
-```
+How to build, test and check a change, and a map of the code, are in
+[AGENTS.md](AGENTS.md). It is written for both people and coding agents.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Design v1.18: prototype with the watch UI (M2), store and ingest (M1), sync to the phone (M3), the phone settings page (M4), the export (M5) and the daily wakeup (M6) running on the emulator; store, ingest, sync, the settings page, the Health permission, the export (through a phone plugin, D-86) and a test wakeup also on the Time 2 with the iPhone (§10.1). Next steps: §13.1 |
+| **Status** | Design v1.19: prototype with the watch UI (M2), store and ingest (M1), sync to the phone (M3), the phone settings page (M4), the export (M5) and the daily wakeup (M6) running on the emulator; store, ingest, sync, the settings page, the Health permission, the export (through a phone plugin, D-86) and a test wakeup also on the Time 2 with the iPhone (§10.1). Next steps: §13.1 |
 | **Date** | 11 December 2026 |
 | **Evidence base** | `pebble-health-evidence-brief.md` v1.1 (Pebble project). Section references like "brief §3.10" point there |
 | **SDK checked** | Pebble SDK 4.44 docs (HealthService, Preferences, PebbleKit JS, Storage, Wakeup, Background Worker, AppMessage), 8 December 2026 |
@@ -34,6 +34,7 @@ This document is the design brief for a Claude Code build session. Every design 
 | 1.16 | 2026-12-10 | Code review (`docs/CODE-REVIEW.md`, F-numbers): algorithm version 2, in which still time, the valid day and the still-time timeline leave out whole sleep periods (§4, §4.6, F-05), and each exported day carries its own `algo_version` (§9.3, D-104); bands and trend words apply to the values as stored and shown (§4.4, §4.7, D-17, D-49, F-03); the first-run check tests steps only (§7.9, D-57, F-06); the glance keeps its last line when the app closes before its build has finished (§7.10, F-07); `META` has 27 bytes, with the app's version from `package.json` and the storage limit from `persist_get_max_size()` (§6, D-105, F-23); a day whose store writes failed is read again and holds the sync cursor (§5, §6, F-01); what the phone answers `ERROR` to, and the checks of its stored keys (§6, §9.1); health values in the app log only in a build with `JDV_LOG_HEALTH` (§12, D-103, F-02); the project layout, the store state and the status lines as built (§3, §5, §9.1, §12, §13, F-37); spikes S13–S17 (§10) |
 | 1.17 | 2026-12-11 | Sleep and resting HR kept only the newest night: PebbleOS keeps only today's activity sessions, and each launch re-derived yesterday from what HealthService still returned (S18). A source day before today now merges in the stored sessions the OS has deleted (§3, §4.2, §5, D-106). The daily wakeup moves to 23:55 and retries earlier minutes, so it runs before the OS drops the day's sessions at midnight (§7.11, §8, D-107). The 8 Dec probe's nights without sleep sessions were the OS's deletions (§10.1) |
 | 1.18 | 2026-12-11 | The settings page has Restore defaults: it sets every setting on the page to its default, and Save settings sends them (§8, §9.2, D-108) |
+| 1.19 | 2026-12-11 | §3: the code map moved to AGENTS.md |
 
 ---
 
@@ -106,40 +107,9 @@ The watch captures atomic data (per-minute records and activity sessions) and de
 4. User launch: show UI. Wakeup launch: show the "Saving data" screen, exit when done or after 60 s (D-37).
 5. As the app closes: update the App Glance, once the build has finished; before that the last line stays (§7.10).
 
-### Project layout (as built)
+### Code layout
 
-```
-joie-de-vivre/
-  package.json            # targetPlatforms ["emery"], capabilities ["health", "configurable"], usesPermissions ["Health"]; version → META (§6)
-  wscript                 # builds the watch app and the plugin script; passes the version to the C build
-  resources/images/menu_icon.png  # 25×25 launcher icon (D-77)
-  src/c/
-    main.c                # launch handling, run sequence, App Glance (§7.10)
-    model.{c,h}           # settings (§8) and the build: ingest → store → derive, the summary the UI reads
-    source_watch.c        # ingest: one local day from HealthService
-    source_demo.c         # ingest: generated demo days (prototype, D-56)
-    store.{c,h}           # persist key layout, records, pruning, the build plan (§5); pure, host-tested
-    store_pebble.c        # the store's persist calls on the watch
-    derive.{c,h}          # pure functions: steps, target zone, sleep periods, SRI, RHR, still spells, trends (§4.7)
-    text.{c,h}            # display wording and number formatting (§4.7, §7); pure
-    sync.{c,h}            # AppMessage, acks, retries (§6)
-    sync_pack.{c,h}       # the sync messages' contents (§6); pure, host-tested
-    wake.{c,h}            # wakeup scheduling and the last run (§7.11)
-    prof.{c,h}            # launch timing for the app log (prototype)
-    theme.h               # colour tokens (D-31, D-48)
-    ui/ home.c, detail.c (pager), pages.c (page layout, charts), menu.c, about.c, saving.c, draw.c (type scale, §7.13)
-  src/pkjs/
-    index.js              # ready/appmessage/showConfiguration/webviewclosed; sync receiver and localStorage (§6, §9.1)
-    settings_page.js      # builds the data: URL HTML (settings + export)
-    export.js             # CSV + JSON builders, part splitting
-  src/plugin/             # the phone plugin that saves the export in a folder (D-86): main.js, joined with export.js into plugin.js
-  test/                   # host tests: derive and text, store, sync packer, phone script, decoder, settings page
-  tools/decode_export.py  # reference decoder for the export file
-  tools/make_icons.py     # draws the icons (D-77)
-  tools/make_plugin.py    # joins export.js and the plugin into src/plugin/plugin.js
-```
-
-`derive.c` must be **pure** (no Pebble API calls) so it compiles and runs under host `gcc` with fixtures.
+The map of the code, with the files that must stay pure (no Pebble API calls, so the host tests compile them), is in AGENTS.md.
 
 ## 4. Metric definitions (watch-side, algorithm version 2)
 
