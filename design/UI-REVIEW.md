@@ -1,5 +1,7 @@
 # UI review: Joie de vivre watch UI (emery)
 
+> **Closed on 10 December 2026.** DESIGN.md v1.13 applied the proposals (§7, D-90 to D-99), so the Status row below is out of date. This file is history and is not kept up to date. Its DESIGN.md section numbers are those of v1.12: §10 and §10.1 are now [docs/spikes.md](../docs/spikes.md), §11 is [docs/decisions.md](../docs/decisions.md), and §12 and §13 are [docs/STATUS.md](../docs/STATUS.md).
+
 | | |
 |---|---|
 | **Status** | Phase 1 of the UI review: findings and proposals, **waiting for your approval**. DESIGN.md and `src/c/ui/` are unchanged |

@@ -1,5 +1,7 @@
 # Code review: Joie de vivre (Phase 1, applied in Phase 2, verified in Phase 3)
 
+> **Closed on 10 December 2026.** Phase 2 applied the findings and Phase 3 verified them (at the end of this file); DESIGN.md v1.16 holds the outcome. This file is history and is not kept up to date. Its DESIGN.md section numbers are those of v1.15: §10 and §10.1 are now [spikes.md](spikes.md), §11 is [decisions.md](decisions.md), and §12 and §13 are [STATUS.md](STATUS.md).
+
 Review of every file in `src/c`, `src/pkjs`, `src/plugin`, `test/`, `tools/`, `package.json` and `wscript` against DESIGN.md v1.15, evidence brief §6 and design/UI-REVIEW.md. Date: 10 December 2026. Nothing in the repo was changed for this review except this file and the logs in `docs/code-review/`.
 
 How to read it:
