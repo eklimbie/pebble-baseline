@@ -26,3 +26,21 @@ the phone's settings page; a change on either side reaches the other.
 
 How to build, test and check a change, and a map of the code, are in
 [AGENTS.md](AGENTS.md). It is written for both people and coding agents.
+
+## App store description
+
+Early build, in the store for testing purposes. Expect bugs and things breaking. 
+
+Baseline shows how your week compares with your own normal. It shows four things the research supports: steps, sleep, resting heart rate and long still spells. You don't get scores, streaks, badges or buzzes.
+
+Each metric is a weekly value next to a plain word: "5 of 7 in zone", "fairly consistent", "usual", "fewer than usual". Your baseline is the four weeks before the last seven days, so the app compares you with yourself and not with a chart from the internet. Open a metric to see the week's chart, a 12-week trend, and an honest page on how accurate a wrist tracker is for that metric.
+
+Steps: a target zone that adapts to your recent days and stays within reach. Sleep: duration and how regular your timing is, with time in bed shown next to estimated sleep. Resting heart rate: measured during sleep, with your usual range. Still time: spells of an hour or more without moving, shown as context with no goal attached.
+
+Would you rather not see numbers? Trends only replaces every number with a trend. Need a break? Pause insights hides it all while your data keeps being saved.
+
+Baseline saves your minute-by-minute health data every night at 23:55 (you can change the time), before the watch deletes it, and syncs it to your phone. Nothing leaves your phone. From the settings page you can export a daily summary as CSV and the full archive as JSON, saved to a folder you choose.
+
+For the Pebble Time 2, with Pebble Health turned on. Free and open source.
+
+Built with Claude as coding assistant; designed and tested by me.
