@@ -14,6 +14,10 @@
 
 var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 var ZONE_MIN = 1000, ZONE_MAX = 30000;  // as the watch accepts (sync_pack.h)
+// The settings a new watch starts with (model.c settings_defaults, §8): what Restore defaults
+// puts on the page, and what index.js takes for a stored value that is missing or not valid.
+var DEFAULTS = { trends_only: false, paused: false, zone_fixed: false, zone_low: 7000, zone_high: 8000,
+                 age60: false, hide_nights: false, rhr_note: false, wake_on: true, wake_min: 1435 };
 
 function pad2(n) { return n < 10 ? '0' + n : '' + n; }
 
@@ -92,6 +96,7 @@ var CSS = [
   '.b1{border:0;padding:15px;color:#FFFFFF;background:#0A7A3E}',
   '.b2{border:1.5px solid #0A7A3E;padding:14px;color:#0A7A3E;background:#FFFFFF}',
   '.lk{border:0;background:transparent;font:inherit;font-size:15px;color:#0A7A3E;padding:0;text-align:left}',
+  '.rb{border:0;background:transparent;font:inherit;font-size:16px;color:#0A7A3E;width:100%;text-align:left}',
   'textarea{width:100%;height:160px;font:12px/1.4 ui-monospace,Menlo,monospace;border:1px solid #E5E5EA;border-radius:8px;padding:8px}',
   'summary{list-style:none;cursor:pointer}',
   'summary::-webkit-details-marker{display:none}',
@@ -169,6 +174,24 @@ function pageMain(cfg) {
   pick('zone_mode', function (v) { fixed = v === 1; show('zone_err', false); });
   pick('age', function (v) { age60 = v === 1; });
   $('wake_on').onchange = update;
+
+  // Restore defaults: the controls only; like any change, it goes to the watch with Save settings.
+  function setControls(v) {
+    var sws = ['trends_only', 'paused', 'hide_nights', 'rhr_note', 'wake_on'];
+    for (var i = 0; i < sws.length; i++) $(sws[i]).checked = v[sws[i]];
+    fixed = v.zone_fixed;
+    age60 = v.age60;
+    $('zone_low').value = v.zone_low;
+    $('zone_high').value = v.zone_high;
+    var h = Math.floor(v.wake_min / 60), m = v.wake_min % 60;
+    $('wake_time').value = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+    show('zone_err', false);
+    update();
+  }
+  $('restore').onclick = function () {
+    setControls(cfg.defaults);
+    $('restore_help').textContent = 'Defaults restored. Tap Save settings to send them to the watch.';
+  };
 
   function readSettings() {
     var lo = parseInt($('zone_low').value, 10), hi = parseInt($('zone_high').value, 10);
@@ -470,13 +493,16 @@ function html(st) {
          'Keep it late in the evening: at midnight the watch deletes the day’s walks and last night’s sleep.', true) +
       '<label class="rw sep"><span>Time</span><input class="fld" id="wake_time" type="time" value="' +
         hhmm(v.wake_min) + '"' + (v.wake_on ? '' : ' disabled') + '></label>') +
+    '<section><div class="cd"><button type="button" class="rw rb" id="restore">Restore defaults</button>' +
+      '<p class="hp" id="restore_help" aria-live="polite">Sets every setting above to its default. ' +
+      'Nothing changes on the watch until you tap Save settings.</p></div></section>' +
     section('Data on this phone', dataSection(st)) +
     exportSection(st) +
     aboutSection() +
     '<button type="button" class="save" id="save">Save settings</button>';
 
   var cfg = {
-    values: v, zmin: ZONE_MIN, zmax: ZONE_MAX,
+    values: v, defaults: DEFAULTS, zmin: ZONE_MIN, zmax: ZONE_MAX,
     csvName: st.csv ? st.csv.name : '', archiveName: st.archive ? st.archive.name : '',
     part: st.archive ? st.archive.part : null,
   };
@@ -500,5 +526,5 @@ function url(st) {
 
 module.exports = {
   html: html, url: url, dateRange: dateRange, syncTime: syncTime,
-  ZONE_MIN: ZONE_MIN, ZONE_MAX: ZONE_MAX,
+  ZONE_MIN: ZONE_MIN, ZONE_MAX: ZONE_MAX, DEFAULTS: DEFAULTS,
 };

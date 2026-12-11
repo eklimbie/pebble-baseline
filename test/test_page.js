@@ -343,6 +343,33 @@ async function main() {
     await click('save');
     a = await answer(7);
     eq(Object.keys(a).sort().join(), 'settings,v', 'notes: the settings alone');
+
+    // 7. Restore defaults: from changed values and a zone that is not valid, the controls only;
+    // Save settings returns the defaults.
+    eq(JSON.stringify(page.DEFAULTS), JSON.stringify(DEFAULTS), 'the page\'s defaults are §8\'s');
+    await open('notes');
+    await js('document.getElementById("zone_low").value = "9000"');
+    await click('save');
+    await sleep(300);
+    eq(await shown('zone_err'), 'block', 'restore: the zone message as before');
+    await click('restore');
+    await sleep(300);
+    eq(srv.got.length, 7, 'restore: the page stays open');
+    eq(await shown('zone_err'), 'none', 'restore: the zone message gone');
+    eq(await shown('fixed_row'), 'none', 'restore: adaptive, no zone fields');
+    eq(await shown('zone_help_a'), 'block', 'restore: adaptive help');
+    eq(await text('cap'), '10,000', 'restore: cap under 60');
+    eq(await js('document.querySelector("#age .on").textContent'), 'Under 60', 'restore: age group');
+    eq(await js('["trends_only","paused","hide_nights","rhr_note","wake_on"].map(function (k) {' +
+                ' return document.getElementById(k).checked; }).join()'),
+       'false,false,false,false,true', 'restore: the switches');
+    eq(await js('document.getElementById("wake_time").value'), '23:55', 'restore: wake time');
+    eq(await js('document.getElementById("wake_time").disabled'), false, 'restore: wake time usable');
+    eq(await text('restore_help'), 'Defaults restored. Tap Save settings to send them to the watch.', 'restore: said');
+    await shot('page-restore.png');
+    await click('save');
+    a = await answer(8);
+    eq(JSON.stringify(a.settings), JSON.stringify(DEFAULTS), 'restore: the defaults saved');
     c.close();
     browser.close();
   } finally {

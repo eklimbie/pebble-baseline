@@ -161,8 +161,7 @@ if (localStorage.getItem('tests') !== null) {
 // The settings bytes (sync_pack.h): u8 flags, u16 zone low, u16 zone high, u16 wake minute.
 var FLAGS = [['trends_only', 1], ['paused', 2], ['zone_fixed', 4], ['age60', 8],
              ['hide_nights', 16], ['rhr_note', 32], ['wake_on', 64]];
-var DEFAULTS = { trends_only: false, paused: false, zone_fixed: false, zone_low: 7000, zone_high: 8000,
-                 age60: false, hide_nights: false, rhr_note: false, wake_on: true, wake_min: 1435 };
+var DEFAULTS = settingsPage.DEFAULTS;  // with the page's Restore defaults
 
 function zoneOk(lo, hi) { return lo >= settingsPage.ZONE_MIN && hi <= settingsPage.ZONE_MAX && lo < hi; }
 
