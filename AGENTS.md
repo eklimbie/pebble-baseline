@@ -2,7 +2,7 @@
 alwaysApply: true
 ---
 
-# Working on Joie de vivre
+# Working on Baseline
 
 A Pebble Time 2 watchapp in C. It shows weekly trends for steps, sleep, resting heart rate and still time. Its phone side is PebbleKit JS (sync, the settings page, the export), plus a phone plugin that saves the export in a folder. `emery` is the only target platform (D-02).
 

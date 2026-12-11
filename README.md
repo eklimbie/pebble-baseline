@@ -1,4 +1,4 @@
-# Joie de vivre
+# Baseline
 
 A Pebble Time 2 (`emery`) watchapp that shows weekly trends for four core health
 metrics (steps, sleep, resting heart rate and still time) against your personal

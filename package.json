@@ -1,5 +1,5 @@
 {
-  "name": "joie-de-vivre",
+  "name": "baseline",
   "author": "Quartz Calibrator",
   "version": "0.2.0",
   "keywords": [
@@ -8,7 +8,7 @@
   "private": true,
   "dependencies": {},
   "pebble": {
-    "displayName": "Joie de vivre",
+    "displayName": "Baseline",
     "uuid": "ac360b06-30be-4724-b91d-a7eabef22cd8",
     "sdkVersion": "3",
     "enableMultiJS": true,
@@ -30,7 +30,7 @@
       }
     ],
     "plugin": {
-      "description": "Saves Joie de vivre's exports in a folder you choose",
+      "description": "Saves Baseline's exports in a folder you choose",
       "script": "src/plugin/plugin.js"
     },
     "messageKeys": [

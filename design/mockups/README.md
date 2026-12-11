@@ -1,4 +1,4 @@
-# Joie de vivre — mockup exports
+# Baseline — mockup exports
 
 Exported on 8 December 2026 from the Design canvas (claude.ai, private) for **DESIGN.md v1.2**. The canvas is the source of truth: when it changes, re-export this folder. DESIGN.md is the spec; these images illustrate it. Where they disagree, DESIGN.md wins.
 

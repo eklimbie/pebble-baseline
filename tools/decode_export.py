@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Reference decoder for the Joie de vivre full archive (DESIGN.md §9.3).
+"""Reference decoder for the Baseline full archive (DESIGN.md §9.3).
 
-    python3 tools/decode_export.py joie-de-vivre-export-20261209.json
+    python3 tools/decode_export.py baseline-export-20261209.json
     python3 tools/decode_export.py EXPORT.json --minutes minutes.csv --daily daily.csv
 
 Without options it prints what the file holds. --minutes writes one row per
@@ -31,8 +31,8 @@ MINUTE_COLUMNS = ['date', 'minute', 'time', 'steps', 'vmc', 'hr_bpm', 'orientati
 def load(path):
     with open(path, encoding='utf-8') as f:
         archive = json.load(f)
-    if archive.get('format') != 'joie-de-vivre-export' or archive.get('schema_version') != 1:
-        raise SystemExit('%s: not a Joie de vivre archive (schema 1)' % path)
+    if archive.get('format') != 'baseline-export' or archive.get('schema_version') != 1:
+        raise SystemExit('%s: not a Baseline archive (schema 1)' % path)
     if archive['minutes'].get('encoding') != 'jdv-minute-v1':
         raise SystemExit('%s: unknown minute encoding %r' % (path, archive['minutes'].get('encoding')))
     return archive
@@ -126,7 +126,7 @@ def write_csv(path, columns, rows):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    ap.add_argument('archive', nargs='+', help='joie-de-vivre-export-*.json (all parts of one archive)')
+    ap.add_argument('archive', nargs='+', help='baseline-export-*.json (all parts of one archive)')
     ap.add_argument('--minutes', metavar='CSV', help='write one row per minute')
     ap.add_argument('--daily', metavar='CSV', help='write the daily summaries')
     args = ap.parse_args(argv)

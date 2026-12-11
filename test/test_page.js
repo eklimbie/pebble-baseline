@@ -23,7 +23,7 @@ function eq(a, b, what) { check(a === b, what + ': ' + JSON.stringify(a) + ' !==
 var NOW = Date.now();
 var CSV = 'date,steps\r\n2026-12-07,8123\r\n2026-12-08,4410\r\n';
 // "</script>" in a value: the page must not end its data early.
-var ARCHIVE = { format: 'joie-de-vivre-export', schema_version: 1, note: 'a < b </script> c',
+var ARCHIVE = { format: 'baseline-export', schema_version: 1, note: 'a < b </script> c',
                 part: { index: 1, count: 2, from: '2026-10-25', to: '2026-11-30' }, minutes: { days: {} } };
 var DEFAULTS = { trends_only: false, paused: false, zone_fixed: false, zone_low: 7000, zone_high: 8000, age60: false,
                  hide_nights: false, rhr_note: false, wake_on: true, wake_min: 1435 };
@@ -31,8 +31,8 @@ var STATES = {
   settings: {
     values: DEFAULTS, pending: false, watch_seen: true, demo: false, days: 312, first: '2025-12-02',
     last: '2026-12-08', chars: 3412345, full: false, last_sync: NOW - 3600 * 1000, now: NOW,
-    csv: { name: 'joie-de-vivre-summary-20261209.csv', text: CSV },
-    archive: { name: 'joie-de-vivre-export-20261209-part1.json', text: JSON.stringify(ARCHIVE),
+    csv: { name: 'baseline-summary-20261209.csv', text: CSV },
+    archive: { name: 'baseline-export-20261209-part1.json', text: JSON.stringify(ARCHIVE),
                part: { index: 1, count: 2, from: '2026-10-25', to: '2026-11-30', next: '2026-12-01' } },
     export: { last_full: 0, last_csv: 0 },
   },
@@ -64,14 +64,14 @@ var FAKE_API = '(' + function () {
       if (msg.type === 'folder') { folder = msg.name; return Promise.resolve({ ok: true, folder: folder }); }
       if (msg.type === 'export') {
         return Promise.resolve(exp === 'ok' ? { ok: true, folder: folder, files: [
-          { name: 'joie-de-vivre-summary-20261210.csv', chars: 4271 },
-          { name: 'joie-de-vivre-export-20261210.json', chars: 2345678 }] } : { error: 'gone (fake)', code: 'NotAllowedError' });
+          { name: 'baseline-summary-20261210.csv', chars: 4271 },
+          { name: 'baseline-export-20261210.json', chars: 2345678 }] } : { error: 'gone (fake)', code: 'NotAllowedError' });
       }
       return Promise.resolve({ error: 'unknown' });
     },
     showDirectoryPicker: function (o) {
       calls.push({ picker: o });
-      if (pick === 'ok') return Promise.resolve({ id: 'F1', kind: 'directory', name: 'Joie de vivre', mode: 'readwrite' });
+      if (pick === 'ok') return Promise.resolve({ id: 'F1', kind: 'directory', name: 'Baseline', mode: 'readwrite' });
       return Promise.reject(err(pick === 'abort' ? 'AbortError' : 'NotAllowedError'));
     },
     readyTargets: function () { return ready.slice(); },
@@ -244,7 +244,7 @@ async function main() {
     await click('exp_csv');
     await sleep(300);
     eq(await clipboard(), CSV, 'summary CSV copied');
-    check(/^Copied joie-de-vivre-summary-20261209\.csv to the clipboard/.test(await text('exp_status')),
+    check(/^Copied baseline-summary-20261209\.csv to the clipboard/.test(await text('exp_status')),
           'copy status: ' + await text('exp_status'));
     await click('exp_json');
     await sleep(300);
@@ -280,9 +280,9 @@ async function main() {
     eq(await text('exp_folder'), 'Not chosen', 'plugin: no folder yet');
     await click('exp_save');
     await sleep(300);
-    eq(await text('exp_folder'), 'Joie de vivre', 'plugin: folder picked on the first save');
-    eq(await text('exp_status'), 'Saved joie-de-vivre-summary-20261210.csv (4 KB) and joie-de-vivre-export-20261210.json ' +
-       '(2.3 MB) in “Joie de vivre”.', 'plugin: saved');
+    eq(await text('exp_folder'), 'Baseline', 'plugin: folder picked on the first save');
+    eq(await text('exp_status'), 'Saved baseline-summary-20261210.csv (4 KB) and baseline-export-20261210.json ' +
+       '(2.3 MB) in “Baseline”.', 'plugin: saved');
     var calls = await js('window.__calls');
     eq(await text('last_full'), 'Today', 'plugin: the archive row follows');
     eq(JSON.stringify(calls.filter(function (x) { return x.picker; })[0].picker), '{"mode":"readwrite"}',

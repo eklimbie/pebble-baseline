@@ -29,12 +29,12 @@ In this order:
 2. **Storage (D-41, D-87):** "Clear minute data for months already saved", behind a confirmation, once it is wanted. S2 found no limit, so there is no percentage or warning.
 3. **Before the DST change (28 March 2027), and before months of data pile up:** local midnights from `mktime` instead of 86,400-second days, for the store, the build and the wakeup; the gap log (D-39); a test for each.
 4. **With 2–4 weeks of real data (from about early January):** the wear definition from the per-day log lines; S6 (10 minutes each of sitting, typing, standing and walking, with a logging helper); S4 retention again after mid-January; S9 and the trend thresholds after 4 weeks.
-5. **Release:** the user decides the name, the licence and whether to publish. Then: the phone icon (D-79), the Prototype menu section removed (demo data kept only for screenshots), store screenshots from the emulator, the listing text, and `pebble publish`.
+5. **Release:** the user decides the licence and whether to publish. Then: the phone icon (D-79), the Prototype menu section removed (demo data kept only for screenshots), store screenshots from the emulator, the listing text, and `pebble publish`.
 
 ## Open items (not blocking)
 
 Decisions for the user:
-- Final app name (working name "Joie de vivre", D-04) and licence (AGPL-3.0 was considered for Grosso Modo).
+- The licence (AGPL-3.0 was considered for Grosso Modo).
 - The phone app's icon (D-79): host `design/icons/icon-144.png` at a public https URL (for example in a public repository), or wait for an app store listing.
 - Whether and when to publish in the app store.
 

@@ -52,7 +52,7 @@ static int16_t sep_h(MenuLayer *m, MenuIndex *idx, void *ctx) { return 0; }
 static void draw_header(GContext *ctx, const Layer *cell, uint16_t section, void *data) {
   GRect b = layer_get_bounds(cell);
   ui_rect(ctx, b, JDV_C_BG);
-  ui_text(ctx, section == 0 ? "Joie de vivre" : "Prototype", TX_TITLE, JDV_MARGIN, 0,
+  ui_text(ctx, section == 0 ? "Baseline" : "Prototype", TX_TITLE, JDV_MARGIN, 0,
           b.size.w - 2 * JDV_MARGIN, GTextAlignmentLeft, JDV_C_TEXT);
 }
 

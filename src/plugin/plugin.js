@@ -64,9 +64,9 @@ function compactDate(ms) {
   return t.getFullYear() + pad2(t.getMonth() + 1) + pad2(t.getDate());
 }
 
-// joie-de-vivre-summary-20261209.csv, joie-de-vivre-export-20261209-part2.json
+// baseline-summary-20261209.csv, baseline-export-20261209-part2.json
 function fileName(kind, ms, part) {
-  return 'joie-de-vivre-' + kind + '-' + compactDate(ms) + (part ? '-part' + part : '') +
+  return 'baseline-' + kind + '-' + compactDate(ms) + (part ? '-part' + part : '') +
          (kind === 'summary' ? '.csv' : '.json');
 }
 
@@ -233,7 +233,7 @@ function archive(get, dates, minuteDates, part, info) {
     if (m) days[minuteDates[k]] = m;
   }
   return {
-    format: 'joie-de-vivre-export',
+    format: 'baseline-export',
     schema_version: 1,
     exported_at: isoLocal(info.now),
     app_version: info.app_version,

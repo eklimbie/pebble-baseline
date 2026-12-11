@@ -328,7 +328,7 @@ function pageMain(cfg) {
   function folderError(e) {
     if (e && e.name === 'AbortError') return 'No folder chosen.';
     if (e && e.name === 'NotAllowedError') {
-      return 'Joie de vivre isn’t allowed to save files: allow “Write files” on its page in the Pebble app, then try again.';
+      return 'Baseline isn’t allowed to save files: allow “Write files” on its page in the Pebble app, then try again.';
     }
     return 'Could not use that folder (' + ((e && (e.message || e.name)) || e) + ').';
   }
@@ -389,7 +389,7 @@ function pageMain(cfg) {
 function dataSection(st) {
   var out = '';
   if (!st.watch_seen) {
-    out += '<div class="note">Nothing from the watch yet. Open Joie de vivre on the watch with this phone nearby.</div>';
+    out += '<div class="note">Nothing from the watch yet. Open Baseline on the watch with this phone nearby.</div>';
   } else if (st.demo) {
     out += '<div class="note">The watch shows demo data, which is not sent to this phone. To send your own data, ' +
            'choose “Data: This watch” in the app’s menu on the watch (hold Select).</div>';
@@ -456,7 +456,7 @@ function aboutSection() {
 function html(st) {
   var v = st.values;
   var notes = '';
-  if (st.pending) notes += '<div class="note">Your latest changes will reach the watch the next time you open Joie de vivre on it.</div>';
+  if (st.pending) notes += '<div class="note">Your latest changes will reach the watch the next time you open Baseline on it.</div>';
 
   var zoneHelpA = 'Sits just above a typical day of your last 10 days, so it stays within reach and rises as you do. ' +
                   'Never rises above ' +
@@ -464,7 +464,7 @@ function html(st) {
   var zoneHelpF = 'The same zone every day. A day counts once it reaches the lower number.';
 
   var body =
-    '<header><h1>Joie de vivre</h1><div class="sub">Settings for your Pebble Time 2</div></header>' +
+    '<header><h1>Baseline</h1><div class="sub">Settings for your Pebble Time 2</div></header>' +
     notes +
     section('Display',
       sw('trends_only', 'Trends only', v.trends_only,
@@ -513,7 +513,7 @@ function html(st) {
                            st.archive.text.replace(/</g, '\\u003c') + '</script>' : '');
   return '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">' +
          '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-         '<title>Joie de vivre settings</title><style>' + CSS + '</style></head>' +
+         '<title>Baseline settings</title><style>' + CSS + '</style></head>' +
          '<body><main>' + body + '</main>' + data +
          '<script>(' + pageMain.toString() + ')(' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ');</script>' +
          '</body></html>';

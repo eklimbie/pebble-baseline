@@ -1,6 +1,6 @@
 # Reading the code
 
-This guide follows one launch of Joie de vivre from start to finish. It names each file and function in the order they run. Open the files beside it: every name here can be found with your editor's search.
+This guide follows one launch of Baseline from start to finish. It names each file and function in the order they run. Open the files beside it: every name here can be found with your editor's search.
 
 DESIGN.md §3 gives the run sequence that every launch follows:
 
@@ -35,7 +35,7 @@ Two things help along the way:
   - It reads the app's version from `package.json` and passes it to the C code as `JDV_VERSION_MAJOR`, `_MINOR` and `_PATCH`, which `META` reports to the phone.
   - It bundles `src/pkjs/*.js` into the phone script, with [index.js](../src/pkjs/index.js) as its entry point.
   - It first joins [export.js](../src/pkjs/export.js) and [src/plugin/main.js](../src/plugin/main.js) into `src/plugin/plugin.js`, using [tools/make_plugin.py](../tools/make_plugin.py).
-- The result is `build/joie-de-vivre.pbw`, one file holding all three: the watch app, the phone script and the plugin. The Pebble app on the phone installs the watch part and keeps the scripts.
+- The result is `build/pebble-baseline.pbw` (named after the project folder), one file holding all three: the watch app, the phone script and the plugin. The Pebble app on the phone installs the watch part and keeps the scripts.
 
 ## 2. The start: `main()` → `init()` ([main.c](../src/c/main.c))
 
@@ -60,7 +60,7 @@ The build keeps its working state in a `Builder`, which is freed when the build 
 
 1. It finds today's day index (days since 2020-01-01) and the minute of the day.
 2. It picks the source: [source_watch.c](../src/c/source_watch.c) (HealthService) or [source_demo.c](../src/c/source_demo.c) (generated data, for the emulator).
-3. For the watch, it checks that Pebble Health is on. If it is off, home says "Turn on Pebble Health in the Pebble app to use Joie de vivre." and nothing more happens.
+3. For the watch, it checks that Pebble Health is on. If it is off, home says "Turn on Pebble Health in the Pebble app to use Baseline." and nothing more happens.
 4. It allocates the `Builder` and two days of minute buffers.
 5. `store_get_state()` ([store.c](../src/c/store.c)) reads the store's state. The state holds the ingest cursor (the end of the newest minute stored) and the oldest and newest day of each kind of record.
 6. If the data source changed, the store is cleared a few days per tick (`store_clear_step`) before anything else.

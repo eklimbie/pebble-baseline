@@ -1,7 +1,7 @@
 // index.js: the phone side of sync (DESIGN.md §6, §9.1), protocol 2, and the
 // settings page (§8, §9.2).
 //
-// Runs in the Pebble app (iOS JavaScriptCore / Android) while Joie de vivre is
+// Runs in the Pebble app (iOS JavaScriptCore / Android) while Baseline is
 // open on the watch. The watch drives: after JS says HELLO, the watch sends
 // META; the reply carries this phone's cursor; the watch then streams day
 // records, bitmaps, sessions and minute blocks, one message at a time, and
@@ -243,7 +243,7 @@ function sendSettings(tries, then) {
     if (tries < 2) {
       setTimeout(function () { sendSettings(tries + 1, then); }, 1000);
     } else {
-      console.log('settings: the watch did not answer; they go when Joie de vivre opens on it');
+      console.log('settings: the watch did not answer; they go when Baseline opens on it');
       then();
     }
   });

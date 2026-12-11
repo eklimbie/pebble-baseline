@@ -184,7 +184,7 @@ static void state_update(Layer *layer, GContext *ctx) {
     draw_loading(ctx, b);
   } else if (!g_model->health_ok) {
     draw_centered_message(ctx, b, "Pebble Health is off",
-                          "Turn on Pebble Health in the Pebble app to use Joie de vivre.",
+                          "Turn on Pebble Health in the Pebble app to use Baseline.",
                           "Select: options", false);
   } else {
     draw_centered_message(ctx, b, "Insights paused", "Your data is still being saved.",

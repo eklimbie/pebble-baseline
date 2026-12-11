@@ -355,10 +355,10 @@ eq(mixed[1].split(',')[AV], '1', 'CSV: a version 1 day');
 eq(mixed[2].split(',')[AV], '2', 'CSV: a version 2 day');
 eq(exporter.localTime('2026-12-08', -90), '2026-12-07T22:30', 'sleep start the evening before');
 eq(exporter.localTime('2026-12-08', 1500), '2026-12-09T01:00', 'past midnight');
-eq(exporter.fileName('export', Date.UTC(2026, 11, 9, 12), 2), 'joie-de-vivre-export-20261209-part2.json', 'archive file name');
+eq(exporter.fileName('export', Date.UTC(2026, 11, 9, 12), 2), 'baseline-export-20261209-part2.json', 'archive file name');
 
 var arc = JSON.parse(embedded(html, 'archive_data'));
-eq(arc.format, 'joie-de-vivre-export', 'archive format');
+eq(arc.format, 'baseline-export', 'archive format');
 eq(arc.app_version, '11.19.6', 'archive header app version (F-23)');
 eq(arc.part.index + '/' + arc.part.count, '1/1', 'one part with the default limit');
 eq(arc.daily.length, 100, 'archive daily');
@@ -635,22 +635,22 @@ async function pluginTests() {
   eq(JSON.stringify(await pl.call({ type: 'status' })), '{"folder":null}', 'plugin: no folder yet');
   eq((await pl.call({ type: 'export' })).code, 'NoFolder', 'plugin: export needs a folder');
   eq((await pl.call({ type: 'folder', name: 'x' })).code, 'BadRequest', 'plugin: folder needs an id');
-  eq(JSON.stringify(await pl.call({ type: 'folder', id: 'F1', name: 'Joie de vivre' })),
-     '{"ok":true,"folder":"Joie de vivre"}', 'plugin: folder kept');
+  eq(JSON.stringify(await pl.call({ type: 'folder', id: 'F1', name: 'Baseline' })),
+     '{"ok":true,"folder":"Baseline"}', 'plugin: folder kept');
   eq(JSON.parse(data.export_folder).id, 'F1', 'plugin: folder id in the shared storage');
   // A fresh start (as the app starts the plugin per request) still knows the folder.
   pl = runPlugin(data, { F1: dir });
-  eq((await pl.call({ type: 'status' })).folder, 'Joie de vivre', 'plugin: folder remembered');
+  eq((await pl.call({ type: 'status' })).folder, 'Baseline', 'plugin: folder remembered');
   var now = Date.UTC(2026, 11, 10, 7);
   var r = await pl.call({ type: 'export', now: now });
-  check(r.ok && r.folder === 'Joie de vivre', 'plugin: saved ' + JSON.stringify(r).slice(0, 200));
+  check(r.ok && r.folder === 'Baseline', 'plugin: saved ' + JSON.stringify(r).slice(0, 200));
   var names = Object.keys(dir.files).sort();
-  eq(names.join(), 'joie-de-vivre-export-20261210.json,joie-de-vivre-summary-20261210.csv', 'plugin: two files');
-  eq(dir.files['joie-de-vivre-summary-20261210.csv'], csvText, 'plugin: the summary CSV the page offers');
-  var pa = JSON.parse(dir.files['joie-de-vivre-export-20261210.json']);
+  eq(names.join(), 'baseline-export-20261210.json,baseline-summary-20261210.csv', 'plugin: two files');
+  eq(dir.files['baseline-summary-20261210.csv'], csvText, 'plugin: the summary CSV the page offers');
+  var pa = JSON.parse(dir.files['baseline-export-20261210.json']);
   eq(pa.part.index + '/' + pa.part.count, '1/1', 'plugin: one file, no parts');
   eq(Object.keys(pa.minutes.days).length, 45, 'plugin: every day of minutes');
-  eq(r.files[1].chars, dir.files['joie-de-vivre-export-20261210.json'].length, 'plugin: size reported');
+  eq(r.files[1].chars, dir.files['baseline-export-20261210.json'].length, 'plugin: size reported');
   var same = JSON.parse(JSON.stringify(arc));
   delete same.exported_at;
   delete pa.exported_at;
@@ -668,15 +668,15 @@ async function pluginTests() {
   var dmgPl = runPlugin({ export_folder: '{"id":5}' }, {});
   eq(JSON.stringify(await dmgPl.call({ type: 'status' })), '{"folder":null}', 'plugin: a damaged folder record');
   eq((await dmgPl.call({ type: 'export' })).code, 'NoFolder', 'plugin: ... cannot be exported to');
-  fs.writeFileSync(path.join(__dirname, 'build', 'plugin-export.json'), dir.files['joie-de-vivre-export-20261210.json']);
+  fs.writeFileSync(path.join(__dirname, 'build', 'plugin-export.json'), dir.files['baseline-export-20261210.json']);
   // The plugin's files start at the first day with data too.
   var dirE = fakeDir(), dataE = JSON.parse(JSON.stringify(de));
   var plE = runPlugin(dataE, { F2: dirE });
   await plE.call({ type: 'folder', id: 'F2', name: 'x' });
   await plE.call({ type: 'export', now: now });
-  eq(dirE.files['joie-de-vivre-summary-20261210.csv'].split('\r\n')[1].split(',')[0], idxAll[50],
+  eq(dirE.files['baseline-summary-20261210.csv'].split('\r\n')[1].split(',')[0], idxAll[50],
      'plugin: CSV from the first day with data');
-  eq(JSON.parse(dirE.files['joie-de-vivre-export-20261210.json']).daily.length, 50, 'plugin: archive daily from there');
+  eq(JSON.parse(dirE.files['baseline-export-20261210.json']).daily.length, 50, 'plugin: archive daily from there');
 }
 
 pluginTests().then(function () {
