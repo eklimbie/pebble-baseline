@@ -6,10 +6,11 @@
 // In a launch (§3): step 2, derive. model.c calls jdv_derive_day for each day
 // it builds, then jdv_apply_zone and jdv_summarize; the screens read the
 // results from g_model, never from here.
-// Spec: §4 (every metric), §4.7 (thresholds), §5 (record layouts); D-09, D-11,
-// D-12, D-13, D-15, D-17, D-18, D-19, D-20, D-49, D-51, D-106.
+// Spec: §4 (every metric), §4.7 (thresholds), §5 (record layouts); D-11,
+// D-12, D-13, D-15, D-17, D-18, D-19, D-20, D-49, D-51, D-106, D-111, D-112,
+// D-113.
 // Owns: no heap memory. Callers pass every array in; jdv_derive_day keeps the
-// night's HR samples in one static buffer.
+// night's HR samples and a day's per-minute states in static buffers.
 #pragma once
 
 #include <stdbool.h>
@@ -19,9 +20,19 @@
 // Stored in every day record (D-11). 2: still time and the valid day leave
 // out whole sleep periods (F-05); 1: sleep sessions only.
 #define JDV_ALGO_VERSION 2
-#define JDV_MIN_PER_DAY 1440
+#define JDV_MIN_PER_DAY 1440   // minutes of a clock day: bitmaps and timelines (D-113)
 #define JDV_BMP_BYTES 180
-#define JDV_DAY_SECONDS 86400
+// A local day holds at most this many minutes (34 h 8 min, D-113): 1,380 or
+// 1,500 on the days DST starts and ends, longer after a trip west. Minutes
+// past it are not stored.
+#define JDV_MAX_DAY_MIN 2048
+#define JDV_EPOCH_DAYS_1970 18262  // days from 1970-01-01 to 2020-01-01 (day index 0)
+
+// The local midnight that starts day `day` on the clock, as seconds since
+// 1970 of local time (not UTC: subtract the UTC offset for that).
+static inline uint32_t jdv_local_midnight(uint16_t day) {
+  return ((uint32_t)day + JDV_EPOCH_DAYS_1970) * 86400u;
+}
 
 // ---------------------------------------------------------------- records (§5)
 
@@ -73,9 +84,9 @@ typedef struct __attribute__((packed)) {
   uint16_t zone_high;
   uint16_t still_minutes;
   uint8_t long_still_spells;
-  int8_t utc_offset_q;  // quarter-hours
+  int8_t utc_offset_q;  // quarter-hours, at the day's start (D-111)
   uint16_t longest_spell_min;
-  int16_t sleep_start;  // min relative to local midnight of the wake date
+  int16_t sleep_start;  // clock minutes after the local midnight of the wake date (< 0: the evening before)
   int16_t sleep_end;
   uint16_t time_in_bed_min;
   uint16_t est_sleep_min;
@@ -92,10 +103,13 @@ typedef struct __attribute__((packed)) {
 #define JDV_DF_PAUSED 0x10
 #define JDV_DF_PARTIAL 0x20
 #define JDV_DF_ZONE_OVERRIDE 0x40
+#define JDV_DF_TRAVEL 0x80  // the day is more than an hour longer or shorter than 24 h (D-112)
 
 #define JDV_SRI_NONE 127
 
-// Sleep and worn bitmaps of one local day: bit i = minute i (§4.2, §4.4).
+// Sleep and worn bitmaps of one local day by the clock: bit i = clock minute
+// i after local midnight (§4.2, §4.4, D-113). A clock minute the day has
+// twice (DST ends) or not at all (DST starts) has both bits 0.
 typedef struct {
   uint8_t sleep[JDV_BMP_BYTES];
   uint8_t worn[JDV_BMP_BYTES];
@@ -160,35 +174,67 @@ typedef struct {
 
 extern const JdvThresholds jdv_t;
 
+// ------------------------------------------------------------ local days (D-111)
+
+// One local day on the clock (tz.c makes it from the offset log). Minute i
+// of the day is the UTC minute start + 60·i; its clock minute after the
+// day's local midnight is i + the shift of the last segment starting at or
+// before i. A normal day has one segment with shift 0; the day DST starts has
+// a second one (+60) at 02:00, the day it ends one (-60) at 03:00.
+#define JDV_CLOCK_SEGS 4
+typedef struct {
+  uint32_t start;   // UTC of minute 0
+  uint16_t n_min;   // minutes in the day, at most JDV_MAX_DAY_MIN; 0 for a date a trip east skipped
+  int8_t off_q;     // the UTC offset at the start, quarter-hours
+  uint8_t n_seg;    // 1 .. JDV_CLOCK_SEGS
+  int16_t before;   // times before the start: clock minute = (t - start) / 60 + before
+  struct {
+    uint16_t from;  // the first minute of the segment
+    int16_t shift;  // clock minute - minute
+  } seg[JDV_CLOCK_SEGS];
+} JdvDayClock;
+
+// A day of 24 hours without a clock change, starting at start (tests, demo data).
+void jdv_clock_plain(JdvDayClock *c, uint32_t start, int8_t off_q);
+// The clock minute of minute i (0 .. n_min) of the day.
+int jdv_clock_min(const JdvDayClock *c, int i);
+// The clock minute of UTC time t, relative to the day's local midnight
+// (t before the start: in the offset the day before ended with).
+int32_t jdv_clock_min_at(const JdvDayClock *c, uint32_t t);
+// More than an hour longer or shorter than 24 h: a trip, not a DST change (D-112).
+static inline bool jdv_travel_day(int n_min) { return n_min < 1380 || n_min > 1500; }
+
 // ------------------------------------------------------------ day derivation
 
 typedef struct {
   uint16_t day_index;
-  uint32_t day_start;           // UTC epoch of local midnight
-  int8_t utc_offset_q;
-  const JdvMinute *mins;        // 1440 records, minute 0 = local midnight
-  const JdvMinute *prev_mins;   // previous day's 1440 records, or NULL
+  const JdvDayClock *clock;     // the day's start, length and clock minutes
+  const JdvMinute *mins;        // clock->n_min records, minute 0 = the day's start
+  const JdvMinute *prev_mins;   // the previous day's prev_n_min records, or NULL
+  int prev_n_min;
   const JdvSession *sessions;   // sessions overlapping the previous and this day
   int n_sessions;
   int32_t steps_total;          // < 0: sum the minute steps
-  int16_t now_min;              // minute of "now" for today; 1440 for complete days
+  int16_t now_min;              // today: minutes from the start to now; n_min or more for complete days
   uint16_t vmc_still;
 } JdvDayInput;
 
 // Derives one day's summary (zone and SRI are filled by jdv_apply_zone and
 // jdv_sri, which need neighbouring days). bmp and timeline may be NULL;
-// timeline holds 1440 JdvTimelineState bytes. Returns how many sleep sessions
-// or periods were left out because more than 24 sessions or 16 periods came
-// in (0 with real data; F-26).
+// timeline holds 1440 JdvTimelineState bytes, one per clock minute (D-113).
+// Returns how many sleep sessions or periods were left out because more than
+// 24 sessions or 16 periods came in (0 with real data; F-26).
 int jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp,
                    uint8_t *timeline);
 
-// Adaptive zone for days[idx] from the valid days before it (§4.1). days is
-// sorted by day_index. Writes zone_low/zone_high (0 = none).
+// Adaptive zone for days[idx] from the valid days before it (§4.1), travel
+// days left out (D-112). days is sorted by day_index. Writes
+// zone_low/zone_high (0 = none).
 void jdv_apply_zone(JdvDay *days, int n, int idx, const JdvConfig *cfg);
 
-// SRI over 8 consecutive days (oldest first; NULL = no data). Returns true and
-// writes the rounded SRI when valid_pairs ≥ 7,200 (§4.4).
+// SRI over 8 consecutive days (oldest first; NULL = no data, or a travel day,
+// D-112). Returns true and writes the rounded SRI when valid_pairs ≥ 7,200
+// (§4.4).
 bool jdv_sri(const JdvDayBitmaps *const win[8], int *sri, int32_t *valid_pairs);
 
 // ------------------------------------------------------------ weekly summary
@@ -265,15 +311,9 @@ uint16_t jdv_day_index(int year, int month, int mday);
 int jdv_percentile_u8(const uint8_t *vals, int n, int pct);  // nearest-rank
 bool jdv_bit(const uint8_t *bmp, int i);
 
-// Local days in UTC seconds (F-30). Prototype: every day is 24 hours, so
-// these are an hour off across a DST change; DST support (docs/STATUS.md,
-// F-08) changes only these two.
-uint32_t jdv_day_start(uint32_t start, int days);  // the day `days` after the one at start (< 0: before)
-int jdv_days_back(uint32_t today_start, uint32_t t);  // 0: t is today or later, 1: yesterday, ...
-
-// Whether s overlaps the day before the one at day_start, or that day: the
-// sessions JdvDayInput.sessions takes (F-31).
-bool jdv_session_for_day(const JdvSession *s, uint32_t day_start);
+// Whether s overlaps the day before or the day, which run from prev_start to
+// day_end (UTC): the sessions JdvDayInput.sessions takes (F-31).
+bool jdv_session_for_day(const JdvSession *s, uint32_t prev_start, uint32_t day_end);
 
 // PebbleOS keeps only today's activity sessions (S18, D-106). At local
 // midnight it deletes the sleep sessions that ended before 21:00 the evening

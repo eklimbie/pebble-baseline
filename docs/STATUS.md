@@ -27,7 +27,10 @@ In this order:
    - M2: a review of every screen on the watch against the mockups, at each Text Size and with touch (S10–S12).
    - S18: for 7 days, each day keeps its night and resting HR. The home's Sleep and Resting HR rows stop counting down, and the Sleep detail's nights match Pebble Health's.
 2. **Storage (D-41, D-87):** "Clear minute data for months already saved", behind a confirmation, once it is wanted. S2 found no limit, so there is no percentage or warning.
-3. **Before the DST change (28 March 2027), and before months of data pile up:** local midnights from `mktime` instead of 86,400-second days, for the store, the build and the wakeup; a test for each.
+3. **Days as lived (D-111 to D-114), on the watch:** install with the iPhone and sync once: the phone gets the offset log (`z`), and the export is schema 2. The first launch seeds the log; its log line says "time zone: log started". Then:
+   - S19: on 28 March 2027 the log gains the change at 01:00 UTC ("DST change" in the app log), the day has 1,380 minutes, its steps match Pebble Health, and the 23:55 wakeup runs at 23:55. The 25-hour day of 31 October 2027 likewise.
+   - On the first trip across time zones, open the app once after arriving: the log line says "changed", and the wakeup moves to 23:55 in the new zone. Without that launch, after a trip east the wakeup runs at the old zone's 23:55, after the new midnight, and the day's walks and night are lost (§7.11, S18). Then the day's step bar is grey and the averages leave it out (D-112).
+   - S20: with `JDV_LOG_HEALTH` set to 1, compare the minutes' steps with the OS's total for 14 ordinary days.
 4. **With 2–4 weeks of real data (from about early January):** the wear definition from the per-day log lines; S6 (10 minutes each of sitting, typing, standing and walking, with a logging helper); S4 retention again after mid-January; S9 and the trend thresholds after 4 weeks.
 5. **Release:** the user decides the licence and whether to publish. Then: the phone icon (D-79), the Prototype menu section removed (demo data kept only for screenshots), store screenshots from the emulator, the listing text, and `pebble publish`.
 
@@ -45,7 +48,7 @@ Needs data from the watch:
 
 Known limits of the prototype:
 - PebbleOS deletes sessions at midnight (S18): a session that ends after the day's last run and before midnight is never read (with the 23:55 wakeup, at most its last five minutes' worth), and on a day with no run at all (the wakeup off or missed, the watch off) the day's walks and the night that ended that morning are lost.
-- Day boundaries assume 24-hour days (`today_start − n × 86,400`), so days before a DST change are off by an hour; the wakeup time is computed the same way and fires an hour off on the night of the change. Next change: 28 March 2027 (Europe).
+- A trip is noticed only when the app runs (D-111): until then the watch's minutes go to the day as the old zone had it, and the change counts from the launch that sees it. A trip west of more than about 10 hours makes a day longer than 2,048 minutes; the minutes after that are not kept (D-113). After a trip the OS's day totals no longer match the app's days, and the steps of those days are summed from minutes (D-114, S20).
 - Page settings that are pending overwrite a change made in the watch menu meanwhile (D-76).
 - The menu's Prototype section duplicates the phone page's settings and offers the demo data sources; it goes before a release.
 - A schema change of the store state must migrate or clear the old keys; a state that cannot be read leaves them orphaned.

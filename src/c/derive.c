@@ -60,11 +60,9 @@ static int32_t floor_div(int32_t a, int32_t b) {
   return a >= 0 ? a / b : -((-a + b - 1) / b);
 }
 
-int jdv_percentile_u8(const uint8_t *vals, int n, int pct) {
+// Nearest-rank percentile of n values counted in hist (value -> count).
+static int percentile_hist(const uint16_t *hist, int n, int pct) {
   if (n <= 0) return 0;
-  uint16_t hist[256];
-  memset(hist, 0, sizeof(hist));
-  for (int i = 0; i < n; i++) hist[vals[i]]++;
   int rank = (pct * n + 99) / 100;
   if (rank < 1) rank = 1;
   int seen = 0;
@@ -73,6 +71,13 @@ int jdv_percentile_u8(const uint8_t *vals, int n, int pct) {
     if (seen >= rank) return v;
   }
   return 255;
+}
+
+int jdv_percentile_u8(const uint8_t *vals, int n, int pct) {
+  uint16_t hist[256];
+  memset(hist, 0, sizeof(hist));
+  for (int i = 0; i < n; i++) hist[vals[i]]++;
+  return percentile_hist(hist, n, pct);
 }
 
 static void sort_i32(int32_t *a, int n) {
@@ -108,14 +113,12 @@ static int32_t days_from_civil(int y, int m, int d) {
   return era * 146097 + doe - 719468;
 }
 
-#define JDV_EPOCH_DAYS 18262  // days_from_civil(2020, 1, 1)
-
 uint16_t jdv_day_index(int year, int month, int mday) {
-  return (uint16_t)(days_from_civil(year, month, mday) - JDV_EPOCH_DAYS);
+  return (uint16_t)(days_from_civil(year, month, mday) - JDV_EPOCH_DAYS_1970);
 }
 
 void jdv_civil(uint16_t day_index, int *year, int *month, int *mday) {
-  int32_t z = (int32_t)day_index + JDV_EPOCH_DAYS + 719468;
+  int32_t z = (int32_t)day_index + JDV_EPOCH_DAYS_1970 + 719468;
   const int32_t era = (z >= 0 ? z : z - 146096) / 146097;
   const int32_t doe = z - era * 146097;
   const int32_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
@@ -130,18 +133,29 @@ void jdv_civil(uint16_t day_index, int *year, int *month, int *mday) {
 
 int jdv_weekday(uint16_t day_index) { return (day_index + 2) % 7; }  // 2020-01-01 = Wed
 
-uint32_t jdv_day_start(uint32_t start, int days) {
-  if (days >= 0) return start + (uint32_t)days * JDV_DAY_SECONDS;
-  return start - (uint32_t)(-days) * JDV_DAY_SECONDS;
+// ------------------------------------------------------------ local days (D-111)
+
+void jdv_clock_plain(JdvDayClock *c, uint32_t start, int8_t off_q) {
+  memset(c, 0, sizeof(*c));
+  c->start = start;
+  c->n_min = JDV_MIN_PER_DAY;
+  c->off_q = off_q;
+  c->n_seg = 1;
 }
 
-int jdv_days_back(uint32_t today_start, uint32_t t) {
-  if (t >= today_start) return 0;
-  return (int)((today_start - t + JDV_DAY_SECONDS - 1) / JDV_DAY_SECONDS);  // rounded up
+int jdv_clock_min(const JdvDayClock *c, int i) {
+  int k = 0;
+  while (k + 1 < c->n_seg && c->seg[k + 1].from <= i) k++;
+  return i + c->seg[k].shift;
 }
 
-bool jdv_session_for_day(const JdvSession *s, uint32_t day_start) {
-  return s->end > jdv_day_start(day_start, -1) && s->start < jdv_day_start(day_start, 1);
+int32_t jdv_clock_min_at(const JdvDayClock *c, uint32_t t) {
+  if (t < c->start) return floor_div((int32_t)(t - c->start), 60) + c->before;
+  return jdv_clock_min(c, (int)((t - c->start) / 60));
+}
+
+bool jdv_session_for_day(const JdvSession *s, uint32_t prev_start, uint32_t day_end) {
+  return s->end > prev_start && s->start < day_end;
 }
 
 // PebbleOS (services/activity/activity_sessions.c,
@@ -236,30 +250,88 @@ static int sleep_periods(const JdvSession *ses, int n, Period *out, int *left_ou
 
 // ------------------------------------------------------------ day derivation
 
+// Per-minute working state of the day being derived, one bit per minute from
+// its start (static: too big for the watch's stack; store.c explains static).
+#define DAY_BYTES (JDV_MAX_DAY_MIN / 8)
+static uint8_t s_sleep[DAY_BYTES];   // inside a sleep session
+static uint8_t s_asleep[DAY_BYTES];  // inside a sleep period
+static uint8_t s_worn[DAY_BYTES];
+static uint8_t s_long[DAY_BYTES];    // inside a long still spell
+
+// The timeline state of minute i of the day, before long spells (§4.6).
+static int state_of(const JdvDayInput *in, int i) {
+  const JdvMinute *m = &in->mins[i];
+  if (i >= in->now_min) return JDV_TL_FUTURE;
+  if (jdv_bit(s_asleep, i)) return JDV_TL_SLEEP;
+  if (!is_worn(m)) return JDV_TL_NONE;
+  if (m->steps == 0 && m->vmc <= in->vmc_still) return JDV_TL_STILL;
+  return JDV_TL_MOVING;
+}
+
+// Minutes [a, b) of the day (UTC, clipped to it) into bits.
+static void mark(uint8_t *bits, uint32_t start, int n, uint32_t a, uint32_t b) {
+  uint32_t end = start + (uint32_t)n * 60;
+  if (a < start) a = start;
+  if (b > end) b = end;
+  for (uint32_t t = a; t < b; t += 60) set_bit(bits, (int)((t - start) / 60));
+}
+
+// The day's minutes laid out by the clock (D-113): bitmaps and timeline get
+// clock minute 0 .. 1439. A clock minute the day has twice (DST ends, a trip
+// west) or not at all (DST starts, a trip east) is neither worn nor asleep, so
+// SRI skips it (§4.4); the timeline shows the later of two minutes, and no
+// data where there is none.
+static void by_clock(const JdvDayInput *in, JdvDayBitmaps *bmp, uint8_t *timeline) {
+  const JdvDayClock *c = in->clock;
+  static uint8_t once[JDV_BMP_BYTES], twice[JDV_BMP_BYTES];
+  memset(once, 0, sizeof(once));
+  memset(twice, 0, sizeof(twice));
+  for (int i = 0; i < c->n_min; i++) {
+    int w = jdv_clock_min(c, i);
+    if (w < 0 || w >= JDV_MIN_PER_DAY) continue;
+    if (jdv_bit(once, w)) set_bit(twice, w);
+    else set_bit(once, w);
+  }
+  if (timeline) memset(timeline, JDV_TL_NONE, JDV_MIN_PER_DAY);
+  for (int i = 0; i < c->n_min; i++) {
+    int w = jdv_clock_min(c, i);
+    if (w < 0 || w >= JDV_MIN_PER_DAY) continue;
+    if (timeline) timeline[w] = (uint8_t)(jdv_bit(s_long, i) ? JDV_TL_LONG : state_of(in, i));
+    if (jdv_bit(twice, w)) continue;
+    if (jdv_bit(s_worn, i)) set_bit(bmp->worn, w);
+    if (jdv_bit(s_sleep, i)) set_bit(bmp->sleep, w);
+  }
+}
+
 int jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp_out,
                    uint8_t *timeline) {
+  const JdvDayClock *c = in->clock;
+  const int n = c->n_min;
   memset(out, 0, sizeof(*out));
   out->day_index = in->day_index;
   out->algo_version = JDV_ALGO_VERSION;
-  out->utc_offset_q = in->utc_offset_q;
+  out->utc_offset_q = c->off_q;
   out->sri_7d = JDV_SRI_NONE;
-  if (in->now_min < JDV_MIN_PER_DAY) out->flags |= JDV_DF_PARTIAL;
+  if (in->now_min < n) out->flags |= JDV_DF_PARTIAL;
+  if (jdv_travel_day(n)) out->flags |= JDV_DF_TRAVEL;
 
-  const uint32_t day_start = in->day_start;
-  const uint32_t day_end = day_start + JDV_DAY_SECONDS;
+  const uint32_t day_start = c->start;
+  const uint32_t day_end = day_start + (uint32_t)n * 60;
+  const uint32_t prev_start = day_start - (uint32_t)in->prev_n_min * 60;
 
   JdvDayBitmaps local_bmp;
   JdvDayBitmaps *bmp = bmp_out ? bmp_out : &local_bmp;
   memset(bmp, 0, sizeof(*bmp));
+  memset(s_sleep, 0, sizeof(s_sleep));
+  memset(s_worn, 0, sizeof(s_worn));
+  memset(s_long, 0, sizeof(s_long));
 
   // Sleep bitmap: any sleep session (main or nap). Stored as it is, for SRI
   // (§4.4), which compares minutes session by session.
   for (int i = 0; i < in->n_sessions; i++) {
     const JdvSession *s = &in->sessions[i];
     if (!(s->type & JDV_ACT_SLEEP)) continue;
-    uint32_t a = s->start > day_start ? s->start : day_start;
-    uint32_t b = s->end < day_end ? s->end : day_end;
-    for (uint32_t t = a; t < b; t += 60) set_bit(bmp->sleep, (int)((t - day_start) / 60));
+    mark(s_sleep, day_start, n, s->start, s->end);
   }
 
   // Sleep periods ending on this date.
@@ -280,28 +352,32 @@ int jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp_out,
   if (main_i >= 0) {
     const Period *p = &per[main_i];
     out->flags |= JDV_DF_MAIN_SLEEP;
-    out->sleep_start = (int16_t)floor_div((int32_t)p->start - (int32_t)day_start, 60);
-    out->sleep_end = (int16_t)floor_div((int32_t)p->end - (int32_t)day_start, 60);
+    // Clock times, so a DST night wakes at the same time as the night before (§4.4).
+    out->sleep_start = (int16_t)jdv_clock_min_at(c, p->start);
+    out->sleep_end = (int16_t)jdv_clock_min_at(c, p->end);
     out->time_in_bed_min = (uint16_t)((p->end - p->start) / 60);
     out->est_sleep_min = (uint16_t)(p->sleep_s / 60);
 
-    // Nightly RHR: P10 of HR samples from worn minutes inside the period (§4.5).
-    // static: one buffer kept for every call, not 2,880 B on the stack each
-    // time (store.c explains static).
-    static uint8_t hr[2 * JDV_MIN_PER_DAY];
+    // Nightly RHR: P10 of HR samples from worn minutes inside the period
+    // (§4.5), counted by value (512 B on the stack, whatever the night's length).
+    uint16_t hr[256];
+    memset(hr, 0, sizeof(hr));
     int nhr = 0;
     for (uint32_t t = p->start - p->start % 60; t < p->end; t += 60) {
       const JdvMinute *m = NULL;
       if (t >= day_start && t < day_end) {
         m = &in->mins[(t - day_start) / 60];
-      } else if (t < day_start && t >= day_start - JDV_DAY_SECONDS && in->prev_mins) {
-        m = &in->prev_mins[(t - (day_start - JDV_DAY_SECONDS)) / 60];
+      } else if (t < day_start && t >= prev_start && in->prev_mins) {
+        m = &in->prev_mins[(t - prev_start) / 60];
       }
-      if (m && is_worn(m) && m->hr_bpm > 0 && nhr < (int)sizeof(hr)) hr[nhr++] = m->hr_bpm;
+      if (m && is_worn(m) && m->hr_bpm > 0) {
+        hr[m->hr_bpm]++;
+        nhr++;
+      }
     }
     out->rhr_samples = (uint8_t)(nhr > 255 ? 255 : nhr);
     if (nhr >= jdv_t.rhr_min_samples) {
-      out->rhr_bpm = (uint8_t)jdv_percentile_u8(hr, nhr, jdv_t.rhr_pct);
+      out->rhr_bpm = (uint8_t)percentile_hist(hr, nhr, jdv_t.rhr_pct);
       out->flags |= JDV_DF_RHR_VALID;
     }
   }
@@ -312,39 +388,29 @@ int jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp_out,
   // of up to 60 min), so a short awake gap in the night is not still time and
   // does not count toward a valid day (§4.6, F-05). The session bitmap is
   // added for sessions past the period cap.
-  uint8_t asleep[JDV_BMP_BYTES];
-  memcpy(asleep, bmp->sleep, sizeof(asleep));
-  for (int i = 0; i < np; i++) {
-    uint32_t a = per[i].start > day_start ? per[i].start : day_start;
-    uint32_t b = per[i].end < day_end ? per[i].end : day_end;
-    for (uint32_t t = a; t < b; t += 60) set_bit(asleep, (int)((t - day_start) / 60));
-  }
+  memcpy(s_asleep, s_sleep, sizeof(s_asleep));
+  for (int i = 0; i < np; i++) mark(s_asleep, day_start, n, per[i].start, per[i].end);
 
-  // Minutes: steps, wear, still spells (§4.6).
+  // Minutes: steps, wear, still spells (§4.6), by minute from the day's start.
   uint32_t steps = 0;
   int worn = 0, worn_awake = 0, still = 0, spells = 0, longest = 0;
   int run_start = -1, last_still = -1;
   bool tolerated = false;
 
-  for (int i = 0; i <= JDV_MIN_PER_DAY; i++) {
+  for (int i = 0; i <= n; i++) {
     int state;
     uint8_t st = 0;
-    if (i == JDV_MIN_PER_DAY) {
+    if (i == n) {
       state = JDV_TL_NONE;  // sentinel: close the last run
     } else {
       const JdvMinute *m = &in->mins[i];
       st = m->steps;
       steps += m->steps;
       bool w = is_worn(m);
-      if (w) { worn++; set_bit(bmp->worn, i); }
-      if (i >= in->now_min) state = JDV_TL_FUTURE;
-      else if (jdv_bit(asleep, i)) state = JDV_TL_SLEEP;
-      else if (!w) state = JDV_TL_NONE;
-      else if (m->steps == 0 && m->vmc <= in->vmc_still) state = JDV_TL_STILL;
-      else state = JDV_TL_MOVING;
+      if (w) { worn++; set_bit(s_worn, i); }
+      state = state_of(in, i);
       if (w && state != JDV_TL_SLEEP) worn_awake++;
       if (state == JDV_TL_STILL) still++;
-      if (timeline) timeline[i] = (uint8_t)state;
     }
 
     if (state == JDV_TL_STILL) {
@@ -359,12 +425,13 @@ int jdv_derive_day(const JdvDayInput *in, JdvDay *out, JdvDayBitmaps *bmp_out,
       if (len >= jdv_t.long_spell_min) {
         spells++;
         if (len > longest) longest = len;
-        if (timeline) memset(&timeline[run_start], JDV_TL_LONG, (size_t)len);
+        for (int k = run_start; k <= last_still; k++) set_bit(s_long, k);
       }
       run_start = -1;
       tolerated = false;
     }
   }
+  by_clock(in, bmp, timeline);
 
   out->steps = in->steps_total >= 0 ? (uint32_t)in->steps_total : steps;
   out->worn_minutes = (uint16_t)worn;
@@ -394,7 +461,7 @@ void jdv_apply_zone(JdvDay *days, int n, int idx, const JdvConfig *cfg) {
   const int room = (int)(sizeof(s) / sizeof(s[0]));  // whatever zone_days is set to (F-26)
   int k = 0;
   for (int i = idx - 1; i >= 0 && k < jdv_t.zone_days && k < room; i--) {
-    if ((days[i].flags & JDV_DF_VALID) && !(days[i].flags & JDV_DF_PARTIAL)) {
+    if ((days[i].flags & (JDV_DF_VALID | JDV_DF_PARTIAL | JDV_DF_TRAVEL)) == JDV_DF_VALID) {
       s[k++] = (int32_t)days[i].steps;
     }
   }
@@ -438,6 +505,12 @@ static JdvTrend compare(int32_t value, int32_t usual, int32_t tolerance) {
 
 static int max_i(int a, int b) { return a > b ? a : b; }
 
+// A day that counts for the metrics a trip distorts (steps, still time, wake
+// times, D-112): there, valid and not a travel day.
+static bool counts(const JdvDay *d) {
+  return d && (d->flags & (JDV_DF_VALID | JDV_DF_TRAVEL)) == JDV_DF_VALID;
+}
+
 void jdv_summarize(const JdvDay *days, int n, uint16_t today, const JdvConfig *cfg,
                    JdvSummary *o) {
   memset(o, 0, sizeof(*o));
@@ -452,12 +525,13 @@ void jdv_summarize(const JdvDay *days, int n, uint16_t today, const JdvConfig *c
     if (days[i].worn_minutes > 0) { first_data = days[i].day_index; break; }
   }
 
-  // ---- Steps: last 7 complete days.
+  // ---- Steps: last 7 complete days, travel days left out (D-112).
   int32_t sum = 0;
   int valid = 0;
   for (int k = 7; k >= 1; k--) {
     uint16_t di = (uint16_t)(today - k);
     const JdvDay *d = jdv_find_day(days, n, di);
+    if (d && (d->flags & JDV_DF_TRAVEL)) continue;
     if (di >= first_data) o->in_zone_of++;
     if (!d) continue;
     if (d->flags & JDV_DF_VALID) { sum += (int32_t)d->steps; valid++; }
@@ -479,43 +553,47 @@ void jdv_summarize(const JdvDay *days, int n, uint16_t today, const JdvConfig *c
   int uval = 0;
   for (int k = 35; k >= 8; k--) {
     const JdvDay *d = jdv_find_day(days, n, (uint16_t)(today - k));
-    if (d && (d->flags & JDV_DF_VALID)) { usum += (int32_t)d->steps; uval++; }
+    if (counts(d)) { usum += (int32_t)d->steps; uval++; }
   }
   if (o->steps_ok && uval >= jdv_t.usual_min_days) {
     int32_t usual = div_round(usum, uval);
     o->steps_trend = compare((int32_t)o->steps_mean, usual, usual * jdv_t.steps_trend_pct / 100);
   }
 
-  // ---- Sleep: nights waking today-6 .. today.
+  // ---- Sleep: nights waking today-6 .. today. Duration counts every night;
+  // the wake-time spread leaves out nights that wake on a travel day (D-112).
   int32_t ends[7];
-  int nights = 0;
+  int nights = 0, n_ends = 0;
   int32_t ssum = 0, bsum = 0;
   for (int k = 6; k >= 0; k--) {
     const JdvDay *d = jdv_find_day(days, n, (uint16_t)(today - k));
     if (!d || !(d->flags & JDV_DF_MAIN_SLEEP)) continue;
     ssum += d->est_sleep_min;
     bsum += d->time_in_bed_min;
-    ends[nights++] = d->sleep_end;
+    nights++;
+    if (!(d->flags & JDV_DF_TRAVEL)) ends[n_ends++] = d->sleep_end;
   }
   o->sleep_ok = nights >= jdv_t.week_min_days;
   o->sleep_need = max_i(0, jdv_t.week_min_days - nights);
   if (o->sleep_ok) {
     o->sleep_mean_min = div_round(ssum, nights);
     o->bed_mean_min = div_round(bsum, nights);
+  }
+  if (o->sleep_ok && n_ends >= jdv_t.week_min_days) {
     // Population SD of wake times: sqrt(Σ(n·x − Σx)² / n³), all integer.
     // |x − mean| ≤ 1440, so each square is ≤ (7·1440)² and the sum fits 32 bits.
     int32_t esum = 0;
-    for (int i = 0; i < nights; i++) esum += ends[i];
+    for (int i = 0; i < n_ends; i++) esum += ends[i];
     uint32_t ss = 0;
-    for (int i = 0; i < nights; i++) {
-      int32_t dv = ends[i] * nights - esum;
+    for (int i = 0; i < n_ends; i++) {
+      int32_t dv = ends[i] * n_ends - esum;
       ss += (uint32_t)(dv * dv);
     }
     // Rounded to the step from the exact SD (F-04): one more step while
     // SD >= (k + 1/2) steps, compared squared in whole numbers:
     // 4·ss >= ((2k + 1)·step)²·n³. Halves round up, as round_to does.
     const int step = jdv_t.spread_step_min;
-    const uint64_t lhs = 4 * (uint64_t)ss, n3 = (uint64_t)(nights * nights * nights);
+    const uint64_t lhs = 4 * (uint64_t)ss, n3 = (uint64_t)(n_ends * n_ends * n_ends);
     int k = 0;
     for (;;) {
       uint64_t edge = (uint64_t)((2 * k + 1) * step);
@@ -596,12 +674,12 @@ void jdv_summarize(const JdvDay *days, int n, uint16_t today, const JdvConfig *c
                                    jdv_t.usual_min_days + 7 - total_rhr));
   }
 
-  // ---- Still time: last 7 complete valid days.
+  // ---- Still time: last 7 complete valid days, travel days left out (D-112).
   int32_t spells = 0;
   int sdays = 0;
   for (int k = 7; k >= 1; k--) {
     const JdvDay *d = jdv_find_day(days, n, (uint16_t)(today - k));
-    if (d && (d->flags & JDV_DF_VALID)) { spells += d->long_still_spells; sdays++; }
+    if (counts(d)) { spells += d->long_still_spells; sdays++; }
   }
   o->still_ok = sdays >= jdv_t.week_min_days;
   o->still_need = max_i(0, jdv_t.week_min_days - sdays);
@@ -611,7 +689,7 @@ void jdv_summarize(const JdvDay *days, int n, uint16_t today, const JdvConfig *c
   int udays = 0;
   for (int k = 35; k >= 8; k--) {
     const JdvDay *d = jdv_find_day(days, n, (uint16_t)(today - k));
-    if (d && (d->flags & JDV_DF_VALID)) { uspells += d->long_still_spells; udays++; }
+    if (counts(d)) { uspells += d->long_still_spells; udays++; }
   }
   if (o->still_ok && udays >= jdv_t.usual_min_days) {
     int32_t usual_x10 = div_round(uspells * 10, udays);
@@ -634,7 +712,7 @@ void jdv_weekly_steps(const JdvDay *days, int n, uint16_t today, int32_t out[12]
       uint16_t di = (uint16_t)(start + k);
       if (di >= today) break;
       const JdvDay *d = jdv_find_day(days, n, di);
-      if (d && (d->flags & JDV_DF_VALID)) { sum += (int32_t)d->steps; cnt++; }
+      if (counts(d)) { sum += (int32_t)d->steps; cnt++; }
     }
     out[w] = cnt ? div_round(sum, cnt) : -1;
   }

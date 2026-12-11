@@ -2,6 +2,9 @@
 // and for reviewing the UI (prototype only). Deterministic per day index, so
 // every launch shows the same history.
 //
+// The day's plan is by clock minute: on a 23- or 25-hour day (tz.h) a clock
+// minute the day has twice gets the same activity both times.
+//
 // In a launch (§3): step 1, ingest, when the menu's data source is a demo:
 // model.c calls demo_begin, demo_day for each day it reads, and demo_end.
 // Spec: D-56 (the prototype section); JdvSourceImpl in model.h is the contract.
@@ -13,8 +16,8 @@ enum { M_LIGHT = 0, M_SLEEP, M_GAP, M_DESK, M_WALK, M_SHORT, M_OFF };
 static JdvSession *s_all;
 static int s_n_all;
 static uint16_t s_today;
-static time_t s_today_start;
-static uint8_t s_mode[JDV_MIN_PER_DAY];
+static const JdvTzLog *s_tz;
+static uint8_t s_mode[JDV_MIN_PER_DAY];  // by clock minute
 static uint32_t s_rng;
 
 static uint32_t rnd(void) {
@@ -33,9 +36,7 @@ static void seed(uint16_t day, uint32_t salt) {
   for (int i = 0; i < 4; i++) rnd();
 }
 
-static time_t start_of(uint16_t day) {
-  return (time_t)jdv_day_start((uint32_t)s_today_start, day - s_today);
-}
+static time_t start_of(uint16_t day) { return (time_t)tz_day_start(s_tz, day); }
 
 static bool weekend(uint16_t day) { return jdv_weekday(day) >= 5; }
 
@@ -68,9 +69,9 @@ static void make_night(uint16_t w) {
   }
 }
 
-static void demo_begin(uint16_t first_day, uint16_t today, time_t today_start) {
+static void demo_begin(uint16_t first_day, uint16_t today, const JdvTzLog *tz) {
   s_today = today;
-  s_today_start = today_start;
+  s_tz = tz;
   int nights = today - first_day + 2;
   s_all = malloc(sizeof(JdvSession) * (size_t)nights * 3);
   if (!s_all) APP_LOG(APP_LOG_LEVEL_WARNING, "demo: out of memory, no sessions");
@@ -102,21 +103,25 @@ static void sitting(int from, int to, int brk_lo, int brk_hi) {
 }
 
 // Generates the whole day whatever `from` is: the same minutes as last time.
-static int32_t demo_day(uint16_t di, time_t day_start, time_t from, int16_t now_min,
-                        JdvMinute *mins, JdvSession *ses, int *n_ses, int max_ses, time_t *newest) {
-  (void)from;
+static int32_t demo_day(uint16_t di, const JdvDayClock *clock, time_t from, int16_t now_idx,
+                        bool os_total, JdvMinute *mins, JdvSession *ses, int *n_ses, int max_ses,
+                        time_t *newest) {
+  (void)from; (void)os_total;
+  time_t day_start = (time_t)clock->start;
+  const int n = clock->n_min;
   // Sessions overlapping the previous and this day.
   *n_ses = 0;
+  uint32_t prev_start = (uint32_t)start_of((uint16_t)(di - 1)), next_start = (uint32_t)start_of((uint16_t)(di + 1));
   for (int i = 0; i < s_n_all && *n_ses < max_ses; i++) {
-    if (jdv_session_for_day(&s_all[i], (uint32_t)day_start)) ses[(*n_ses)++] = s_all[i];
+    if (jdv_session_for_day(&s_all[i], prev_start, next_start)) ses[(*n_ses)++] = s_all[i];
   }
 
   // Modes: sleep from the sessions, awake gaps inside merged nights.
   memset(s_mode, M_LIGHT, sizeof(s_mode));
   int first_sleep = -1, last_sleep = -1;
   for (int i = 0; i < *n_ses; i++) {
-    int a = ((int32_t)ses[i].start - (int32_t)day_start) / 60;
-    int b = ((int32_t)ses[i].end - (int32_t)day_start) / 60;
+    int a = (int)jdv_clock_min_at(clock, ses[i].start);
+    int b = (int)jdv_clock_min_at(clock, ses[i].end);
     if (b <= 0 || a >= JDV_MIN_PER_DAY) continue;
     if (a < 0) a = 0;
     if (b > JDV_MIN_PER_DAY) b = JDV_MIN_PER_DAY;
@@ -164,16 +169,19 @@ static int32_t demo_day(uint16_t di, time_t day_start, time_t from, int16_t now_
   // Minute records.
   seed(di, 3);
   int rhr = 53 + rnd_range(-3, 3) + ((back >= 40 && back < 46) ? 4 : 0);
-  int upto = now_min < JDV_MIN_PER_DAY ? now_min : JDV_MIN_PER_DAY;
+  int upto = now_idx < n ? now_idx : n;
   *newest = upto > 0 ? day_start + upto * 60 : 0;
-  for (int i = 0; i < JDV_MIN_PER_DAY; i++) {
+  for (int i = 0; i < n; i++) {
     uint8_t orientation = (uint8_t)rnd_range(0, 255);
     if (i >= upto) continue;  // no record yet: leave the stored minute alone
+    int c = jdv_clock_min(clock, i);  // the plan's minute
+    if (c < 0) c = 0;
+    if (c >= JDV_MIN_PER_DAY) c = JDV_MIN_PER_DAY - 1;
     JdvMinute *m = &mins[i];
     *m = (JdvMinute){ .orientation = orientation };
     bool hr10 = (i % 10) == 0;
-    int light = (i >= 8 * 60 && i < 18 * 60) ? 3 : 1;
-    switch (s_mode[i]) {
+    int light = (c >= 8 * 60 && c < 18 * 60) ? 3 : 1;
+    switch (s_mode[c]) {
       case M_SLEEP:
         m->vmc = (uint16_t)rnd_range(0, 25);
         if (rnd() % 3 == 0) m->hr_bpm = (uint8_t)(rhr + rnd_range(0, 12));

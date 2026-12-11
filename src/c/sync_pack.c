@@ -41,7 +41,7 @@ bool jdv_settings_unpack(const uint8_t *buf, int len, JdvWireSettings *set) {
 
 int jdv_sync_meta(uint8_t *buf, const JdvStoreState *st, uint16_t today, int16_t utc_offset_min,
                   uint32_t persist_max, uint16_t app_version, uint16_t app_patch,
-                  const JdvWireSettings *set) {
+                  const JdvWireSettings *set, const JdvTzLog *tz) {
   buf[0] = JDV_SYNC_PROTOCOL;
   buf[1] = JDV_ALGO_VERSION;
   buf[2] = JDV_STORE_VERSION;
@@ -53,15 +53,24 @@ int jdv_sync_meta(uint8_t *buf, const JdvStoreState *st, uint16_t today, int16_t
   put16(buf + 16, app_version);
   jdv_settings_pack(buf + 18, set);
   put16(buf + 18 + JDV_SETTINGS_SIZE, app_patch);
-  return JDV_META_SIZE;
+  int len = JDV_META_SIZE;
+  int n = tz->n <= JDV_TZ_MAX ? tz->n : 0;
+  buf[len++] = (uint8_t)n;
+  for (int i = 0; i < n; i++) {
+    put32(buf + len, tz->e[i].at);
+    buf[len + 4] = (uint8_t)tz->e[i].off_q;
+    buf[len + 5] = tz->e[i].flags;
+    len += 6;
+  }
+  return len;
 }
 
-void jdv_sync_begin(JdvSyncIter *it, uint16_t from, uint16_t today, uint32_t today_start) {
+void jdv_sync_begin(JdvSyncIter *it, uint16_t from, uint16_t today, const JdvTzLog *tz) {
   memset(it, 0, sizeof(*it));
   it->cmd = JDV_CMD_DAY;
   it->from = from > today ? 0 : from;
   it->today = today;
-  it->today_start = today_start;
+  it->tz = tz;
   it->day = -1;
   it->hold = JDV_NO_DAY;
 }
@@ -155,9 +164,10 @@ static int pack_minutes(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf, 
   if (it->day < 0) { it->day = a; it->block = 0; }
   const int rec_max = 4 + JDV_MIN_PER_BLOCK * (int)sizeof(JdvMinute);
   while (it->day <= b && len + rec_max <= cap && *budget > 0) {
-    uint32_t day_start = jdv_day_start(it->today_start, it->day - it->today);
+    uint32_t day_start = tz_day_start(it->tz, (uint16_t)it->day);
+    int n_min = tz_day_min(it->tz, (uint16_t)it->day);
     (*budget)--;
-    int n = store_get_minute_block(st, (uint16_t)it->day, day_start, it->block,
+    int n = store_get_minute_block(st, (uint16_t)it->day, day_start, n_min, it->block,
                                    (JdvMinute *)(buf + len + 4));
     if (n > 0) {
       put16(buf + len, (uint16_t)it->day);
@@ -166,7 +176,7 @@ static int pack_minutes(JdvSyncIter *it, const JdvStoreState *st, uint8_t *buf, 
       len += 4 + n * (int)sizeof(JdvMinute);
       it->sent[3]++;
     }
-    if (++it->block >= JDV_MIN_BLOCKS) { it->block = 0; it->day++; }
+    if (++it->block >= store_min_blocks(n_min)) { it->block = 0; it->day++; }
   }
   return len;
 }

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.22, 11 December 2026. What changed and when: `git log -p DESIGN.md` (until v1.19 this file also had a revisions table, the decision log, the spikes and the status) |
+| **Version** | 1.23, 11 December 2026. What changed and when: `git log -p DESIGN.md` (until v1.19 this file also had a revisions table, the decision log, the spikes and the status) |
 | **Evidence base** | `design/pebble-health-evidence-brief.md` v1.1. Section references like "brief §3.10" point there |
 | **SDK checked** | Pebble SDK 4.44 docs (HealthService, Preferences, PebbleKit JS, Storage, Wakeup, Background Worker, AppMessage), 8 December 2026 |
 | **Name** | "Baseline" (D-109). Code identifiers: project `baseline`, prefix `jdv` |
@@ -52,6 +52,7 @@ The watch captures atomic data (per-minute records and activity sessions) and de
 | `Pebble.appGlanceReload()` (JS) is not supported in the mobile app | App Glance is set from C (D-34) |
 | Wakeups: max 8 per app; not within 30 s of now; not within 1 min of another app's wakeup. Launch detected via `launch_reason() == APP_LAUNCH_WAKEUP` | One daily wakeup, rescheduled each run (D-37) |
 | Health data is only available while Pebble Health is enabled in the mobile app | First-run check and message (§7.9) |
+| PebbleOS keeps one time zone, the current one, with its current and previous DST period (S19). `localtime()` reads any time in it, so after a flight last week reads in the new zone; `time_start_of_today()` uses the current offset, an hour off on a DST day after the change. Minute records and sessions are in UTC. `health_service_sum()` maps a range onto the OS's daily totals in the current zone and scales the partial days | The app keeps its own record of the UTC offset (the offset log) and takes every day from it (§4, D-111); the OS's day total only where the OS's day is the app's (§4.1, D-114) |
 | SDK 4.44 builds `manifestVersion` 2. The Pebble app gives a version-2 app only what `usesPermissions` declares and lists it before install ("uses no permissions" when empty). The health guide asks for the `health` capability; newer SDKs (that stamp SDK 5.113) refuse to build a health app without `Health` in `usesPermissions`, and the watch can then refuse health data to an app the user has not allowed | `package.json` declares `capabilities: ["health", "configurable"]` and `usesPermissions: ["Health"]` (D-73) |
 | The Pebble app (2.0; 1.16–1.18 as a preview) gives settings pages a `Pebble` object: `sendMessage('pkjs' or 'plugin', …)` answered by the phone script's `configmessage` event or the plugin's `registerConfigHandler`; `showDirectoryPicker` / `showOpenFilePicker` for the app's **plugin**; `openUrl` for a link in the browser, after asking. A plugin is a second phone script in the pbw (`pebble.plugin.script`); it shares `localStorage` with the phone script (same uuid), runs while the settings page is open (config requests time out after 5 min), and can write files in a folder the user picked, with the `WriteFiles` permission (checked in the app's source, coredevices/mobileapp, and developer.repebble.com/guides/plugins/preview, 10 Dec 2026). SDK 4.44 bundles the script into the pbw as it is | The export saves through a plugin (D-86); the page falls back to copying where there is none |
 | The launcher icon is a PNG resource of at most 25×25 with `menuIcon: true`; the App Glance uses it. The Pebble phone app does not show it: for a store app it shows the listing's icon (80×80 and 144×144 uploaded with the submission); for a sideloaded pbw it shows the image at the http(s) URL in appinfo `images.list` (`images.listTintable` for a single-colour image), which the SDK copies from `package.json` (checked in a build); without one, a placeholder. Source: `coredevices/mobileapp`, `libpebble3/.../appinfo/Images.kt` | One drawing at both sizes (D-77); the phone icon needs a public URL or a store listing (D-79) |
@@ -75,7 +76,7 @@ The watch captures atomic data (per-minute records and activity sessions) and de
 **Run sequence on every launch** (user launch or wakeup):
 
 0. Schedule the next daily wakeup, before anything else, so a run cut short still leaves one (D-70).
-1. `ingest`: read minute history and activity sessions since the stored cursor; append to the watch store. HealthService has only today's sessions (S18): for a day before today, the stored sessions the OS has deleted are kept and merged with what it still returns (D-106).
+1. `ingest`: bring the offset log up to date (§4, D-111); read minute history and activity sessions since the stored cursor; append to the watch store. HealthService has only today's sessions (S18): for a day before today, the stored sessions the OS has deleted are kept and merged with what it still returns (D-106).
 2. `derive`: recompute the derived records for every day touched by new data, plus always the last 2 days (late sleep sessions, partial today) (D-10).
 3. `sync`: once the build has finished and the phone's JS has sent `HELLO`, stream everything from the phone's cursor on (§6, D-66).
 4. User launch: show UI. Wakeup launch: show the "Saving data" screen, exit when done or after 60 s (D-37).
@@ -90,7 +91,9 @@ The map of the code, with the files that must stay pure (no Pebble API calls, so
 Version 2 (v1.16, F-05): still time, the valid day and the still-time timeline leave out every minute of a sleep period (§4.2). Version 1 left out sleep-session minutes only, so an awake gap of up to 60 minutes inside a period counted as still time and toward the valid day. Every DAY record keeps the version it was derived with (D-11): a launch re-derives the last 8 days, so older records stay version 1, on the watch and on the phone.
 
 General rules:
-- **Local day** = local midnight to midnight. Day index = days since 2020-01-01 (local). The UTC offset is stored per day (D-09).
+- **Local day** = a day as lived on the watch's clock (D-111): from the moment the clock's date becomes that date until it becomes the next. Day index = days since 2020-01-01 (local). A day usually has 1,440 minutes; the day DST starts 1,380 and the day it ends 1,500; a time-zone change gives other lengths. Dates never go back: after a trip west the day goes on until the new zone's midnight, so it can last up to 34 h 8 min (2,048 minutes; minutes after that are not kept). After a trip east across the date line a date can have no minutes at all. The UTC offset at the day's start is stored per day.
+- **Offset log** (D-111): the watch's UTC offset over time, DST included, as a list of changes. Every day's start and length come from it, never from the zone the watch has now, so a stored day keeps its start. Each launch brings it up to date before it reads any day: if the current zone gives the offset the log has for the last launch, the zone is the same, and the DST changes since then are added at the second they happened (from the zone's rules). Otherwise the zone changed at a moment the watch does not know: the change counts from the launch that sees it, or from the old zone's midnight if the old zone has passed midnight and the watch's clock has not (a trip west), so the app's date is the watch's. A new log starts with the current zone's offsets for the 101 days the model holds; its first change also covers the time before, and the phone keeps its own record of that time (§9.1).
+- **Travel day** = a day more than an hour longer or shorter than 24 h (D-112). It is left out of the steps weekly value, the target zone's history, the days in zone, the 12-week steps, still time, the SRI's day pairs and the wake-time spread; sleep duration and resting HR keep it. A DST day is not a travel day: every metric keeps it.
 - **Worn minute** = record present, `is_invalid == false`.
 - **Valid day** (for step averages, the target zone and still time) = ≥ 600 worn minutes outside sleep periods (§4.2) (≥ 10 h), the usual accelerometry wear rule.
 - **Last 7 days** = the 7 most recent complete local days (today excluded). Today appears only as a partial value inside detail screens (D-12).
@@ -98,31 +101,31 @@ General rules:
 - **12-week trends** use ISO weeks (Mon–Sun).
 
 ### 4.1 Steps
-- Daily total = `health_service_sum(HealthMetricStepCount, day_start, day_end)`. Store the exact value; round only for display.
-- **Weekly value** = mean steps over valid days in the last 7 days. Needs ≥ 4 valid days, else "learning your baseline".
+- Daily total = `health_service_sum(HealthMetricStepCount, day_start, day_end)` when the OS's own day is this day: it starts at a local midnight of the watch's current zone and ends 24 clock hours later (every day without a time-zone change, DST days included). Otherwise (the day of a trip and every day before it, read after the trip) the OS would mix two of its days, and the daily total is the sum of the day's minute steps (D-114). Store the exact value; round only for display.
+- **Weekly value** = mean steps over valid days in the last 7 days, travel days left out. Needs ≥ 4 valid days, else "learning your baseline".
 - **Adaptive target zone** (D-13), recomputed daily:
-  - `goal = P60(steps of the last 10 valid days)` (nearest-rank). Adams et al. 2017 used the 60th percentile of the previous ~9–10 days.
+  - `goal = P60(steps of the last 10 valid days that are not travel days)` (nearest-rank). Adams et al. 2017 used the 60th percentile of the previous ~9–10 days.
   - Cap: `goal = min(goal, band_top)` where `band_top = 10,000` (or 8,000 if age group "60+" is set).
   - `zone = [goal − 500, goal + 500]`, rounded to 100.
   - Fewer than 3 valid days → no zone; show "learning your baseline".
   - User override in settings: fixed zone (low, high).
   - **In plain words** (used on the phone settings page): the zone sits just above a typical day from your last 10 days, so it stays within reach and rises as you move more; it never goes above 10,000. Someone whose days hover around 5,600 steps gets a zone of about 5,500–6,500, not 10,000. If nothing changes, the goal is met on about 4 of 10 days.
-- **Consistency** = number of the last 7 days with `steps ≥ zone.low` → "5 of 7 days in your zone" (D-14). No streaks.
+- **Consistency** = number of the last 7 days with `steps ≥ zone.low` → "5 of 7 days in your zone" (D-14); travel days are left out of both numbers ("4 of 6 days"). No streaks.
 
 ### 4.2 Sleep periods
 - Source: `HealthActivitySleep` sessions from `health_service_activities_iterate()`, which returns only the sessions PebbleOS still keeps: last night's and today's (S18). A night is read on the day it ends and kept in the store; deriving that day again later takes it from there (D-106).
 - **Merge** sessions whose gap is ≤ 60 min into one sleep period (D-15).
 - A period belongs to the **local date on which it ends** (wake date).
 - **Main sleep** for a date = the longest period ending on that date. Other periods are **naps**.
-- `time_in_bed` = main period end − start. `estimated_sleep` = sum of sleep-session minutes inside it.
-- **Sleep/wake bitmap** per local day: 1440 bits (180 bytes); bit *i* = minute *i* lies inside any sleep session (main or nap). Sessions, not periods: SRI (§4.4) uses this bitmap, so it did not change with algorithm version 2.
+- `time_in_bed` = main period end − start, elapsed time. `estimated_sleep` = sum of sleep-session minutes inside it. The period's start and end are stored as clock times (minutes after the wake date's local midnight), so a night across a DST change wakes at the clock time it did.
+- **Sleep/wake bitmap** per local day: 1440 bits (180 bytes) by clock minute (D-113); bit *i* = clock minute *i* after local midnight lies inside any sleep session (main or nap). Sessions, not periods: SRI (§4.4) uses this bitmap, so it did not change with algorithm version 2. A clock minute the day has twice (DST ends, a trip west) or not at all (DST starts, a trip east) is 0 in the sleep bitmap and in the worn bitmap.
 
 ### 4.3 Sleep duration
-- **Weekly value** = mean `estimated_sleep` of main sleep over the last 7 nights that have one. Needs ≥ 4 nights.
+- **Weekly value** = mean `estimated_sleep` of main sleep over the last 7 nights that have one, travel days included. Needs ≥ 4 nights.
 - Displayed rounded to 15 min ("≈7 h 15 m"), with `time_in_bed` beside it so the overestimation bias is visible (brief §3.9). Reference band 7–9 h.
 
 ### 4.4 Sleep regularity (SRI)
-- Window = last 8 local days → 7 day-pairs. For each minute *i* and pair (*d*, *d+1*), the pair is valid if both minutes are worn and neither falls in a DST-skipped or duplicated hour.
+- Window = last 8 local days → 7 day-pairs. For each clock minute *i* and pair (*d*, *d+1*), the pair is valid if both minutes are worn and neither falls in a DST-skipped or duplicated hour (they are not worn in the bitmaps, §4.2). A travel day pairs with neither neighbour (D-112).
 - `SRI = −100 + 200 × agreements / valid_pairs`.
 - Valid only if `valid_pairs ≥ 7,200` (120 h, the Windred et al. 2024 minimum).
 - **Bands** (D-17, provisional), from the Windred 2024 UK Biobank quintiles (Q1 < 71.6; Q2 71.6–78.6; Q3 78.6–83.2; Q4 83.2–87.3; Q5 ≥ 87.3; median 81.0):
@@ -132,7 +135,7 @@ General rules:
   - The bands apply to the SRI as stored, rounded to a whole number (D-17, F-03): `< 72` variable, `72–83` fairly consistent, `≥ 84` very consistent.
 - Pebble's sleep detection is not GGIR (the method Windred used), so absolute SRI values are not directly comparable. The bands are a starting point to recalibrate after S9.
 - The SRI number is **not shown on the watch**; it is stored and exported.
-- **Wake-time spread** = standard deviation of main-sleep end times over the last 7 nights, rounded to 5 min from the exact value (halves up, F-04) → "Wake time varied ±40 min". Trends only, on the rounded value: ≤ 30 min "a little", 35–60 min "somewhat", > 60 min "a lot" (§4.7).
+- **Wake-time spread** = standard deviation of main-sleep end times (clock times) over the last 7 nights, travel days left out (needs ≥ 4 such nights), rounded to 5 min from the exact value (halves up, F-04) → "Wake time varied ±40 min". Trends only, on the rounded value: ≤ 30 min "a little", 35–60 min "somewhat", > 60 min "a lot" (§4.7).
 
 ### 4.5 Resting heart rate
 - **Nightly RHR** = 10th percentile (nearest-rank) of `heart_rate_bpm > 0` samples from worn minutes inside the main sleep period. Needs ≥ 12 samples, else no value for that night (D-18).
@@ -146,7 +149,7 @@ General rules:
 - **Still minute** = awake (outside all sleep periods), worn, `steps == 0` and `vmc ≤ VMC_STILL`. `VMC_STILL` comes from calibration (S6). Until it is calibrated, use `steps == 0` alone.
 - **Long still spell** = ≥ 60 consecutive still minutes. A single non-still minute with < 10 steps does not end a spell; two consecutive non-still minutes, any minute with ≥ 10 steps, sleep, or a non-worn minute does (D-20).
 - Daily values: `still_minutes`, `long_still_spells`, `longest_spell_min`.
-- **Weekly value** = mean long spells per day over the last 7 days with ≥ 10 h worn. Needs ≥ 4 such days. Shown as "1.4 spells a day" (D-50).
+- **Weekly value** = mean long spells per day over the last 7 days with ≥ 10 h worn, travel days left out. Needs ≥ 4 such days. Shown as "1.4 spells a day" (D-50).
 - No goal and no judgement: it is shown as context.
 
 ### 4.7 Trends and their wording (D-49)
@@ -170,15 +173,16 @@ Key = `uint32 (kind << 24) | (day_index << 8) | block`, where `day_index` is day
 
 | Kind | Content | Record | Per 256-B value | Retention on watch |
 |---|---|---|---|---|
-| `0x01` MIN | Minute records | 6 B | 42 minutes (252 B) → 35 values/day; a block whose minutes are all missing is not stored | Unsynced: up to 45 days, then dropped (D-110). Synced (days before `synced_day`): 14 days (D-69) |
+| `0x01` MIN | Minute records, from the day's start (§4) | 6 B | 42 minutes (252 B) → 35 values for a day of 24 h, 33 to 49 for other lengths, the last one shorter (D-113); a block whose minutes are all missing is not stored | Unsynced: up to 45 days, then dropped (D-110). Synced (days before `synced_day`): 14 days (D-69) |
 | `0x02` SES | Activity sessions (all types), keyed by the local day they start on (D-60) | 10 B | 25 sessions; block 1 only while block 0 is full | Synced and > 90 days: pruned |
 | `0x03` DAY | Daily summary | 32 B | 8 days; the key's day is the group's first day (day_index rounded down to a multiple of 8) | 400 days |
 | `0x04` BMP | Sleep bitmap (block 0) and worn bitmap (block 1) (D-59) | 180 B | 1 bitmap | 30 days |
 | `0x10` | Settings (§8) | 18 B | 1 value | — |
 | `0x11` | State: ingest cursor (`min_end`, D-58), oldest and newest stored day per kind, sync cursor and last sync, hashes of the newest source day (D-100) | 46 B | 1 value | — |
 | `0x12` | The last wakeup run (D-89): start time (u32), seconds it ran (u16), outcome (u8), test or daily (u8) | 8 B | 1 value | Replaced by the next run; kept when the data source changes |
+| `0x13` | The offset log (§4, D-111): u32 `seen_at` (UTC of the last launch), u8 count, u8 reserved, then per change u32 `at` (UTC, a whole minute: the offset applies from it on; the first change also covers all earlier time), i8 offset (quarter-hours, east positive, DST included), u8 flags (bit0 exact: the moment comes from the zone's DST rules; else a time-zone change, counted from when a launch saw it) | 6 B | 41 changes (252 B); when full, the oldest goes | Kept when the data source changes: it describes the clock, not the data |
 
-Worst case ≈ 45 × 8.6 KB + 18 KB + 13 KB + 10.8 KB ≈ 435 KB, below the 1 MB limit. Confirm the limit with `persist_get_max_size()` (S8).
+Worst case ≈ 45 × 8.6 KB + 18 KB + 13 KB + 10.8 KB ≈ 435 KB (a day of another length takes up to 12.3 KB), below the 1 MB limit. Confirm the limit with `persist_get_max_size()` (S8).
 
 **Persist cost grows with the store** (S8b): on the watch a write takes ≈ 1 ms in an empty store and ≈ 8 ms with 805 values stored (the emulator is ≈ 4× faster); a lookup of a key that does not exist is slow; reads of existing keys stay fast. So the store never looks up a key it can rule out (D-61): the state records the oldest and newest stored day per kind and the ingest cursor; minute blocks after the cursor are not looked up; a write first compares with the stored value only when that value can exist, and skips the write if nothing changed. Ingest merges: a minute the source did not return keeps its stored record (D-62), and so does a session the OS has deleted (D-106).
 
@@ -196,6 +200,8 @@ Worst case ≈ 45 × 8.6 KB + 18 KB + 13 KB + 10.8 KB ≈ 435 KB, below the 1 MB
 | 4 | `orientation` (u8, raw) |
 | 5 | flags: bit0 `is_invalid`, bits1–3 `light` (AmbientLightLevel), bit4 `missing` (the OS returned no record for this minute), bits5–7 reserved |
 
+**Days of other lengths** (D-111, D-113): minute *i* of a day is the UTC minute that starts *i* minutes after the day's start; block *b* holds minutes 42*b* to 42*b* + 41, and the day's last block is shorter. The day's start and length come from the offset log, which only gains changes after the last launch, so a stored day never changes start or length. Bitmaps (§4.2) and the still-time timelines are by clock minute (1,440 of them) on every day.
+
 **Session record (10 bytes):** u8 `type` (HealthActivity), u8 reserved, u32 `start` (UTC epoch), u32 `end`.
 
 **State (46 bytes, schema version 1):** u8 version, u8 source (prototype: demo or watch data), u16 `synced_day` (the phone has every day before it; 0 = never synced), u32 `min_end` (UTC end of the newest minute ingested; 0 = none), u16 oldest[5] and u16 newest[5] (stored days per kind, index = kind; 0xFFFF = none), u32 `last_sync` (UTC; 0 = never), then u16 `hash_day` and u32 hashes of that day's stored sessions, sleep bitmap and worn bitmap (D-100; 0xFFFF = none). The first 28 bytes are the layout before sync and the first 32 the layout before the hashes; a shorter state still reads, with the new fields 0 and no hashes.
@@ -206,16 +212,16 @@ Worst case ≈ 45 × 8.6 KB + 18 KB + 13 KB + 10.8 KB ≈ 435 KB, below the 1 MB
 |---|---|---|
 | 0 | u16 | day_index |
 | 2 | u8 | algo_version (= 2; 1 for days derived before v1.16, §4) |
-| 3 | u8 | flags: bit0 valid_day, bit1 has_main_sleep, bit2 rhr_valid, bit3 sri_valid, bit4 insights_paused, bit5 partial (today), bit6 zone_overridden |
+| 3 | u8 | flags: bit0 valid_day, bit1 has_main_sleep, bit2 rhr_valid, bit3 sri_valid, bit4 insights_paused, bit5 partial (today), bit6 zone_overridden, bit7 travel (more than an hour off 24 h, D-112) |
 | 4 | u32 | steps |
 | 8 | u16 | worn_minutes |
 | 10 | u16 | zone_low (0 = none) |
 | 12 | u16 | zone_high |
 | 14 | u16 | still_minutes |
 | 16 | u8 | long_still_spells |
-| 17 | i8 | utc_offset (quarter-hours) |
+| 17 | i8 | utc_offset (quarter-hours, at the day's start) |
 | 18 | u16 | longest_spell_min |
-| 20 | i16 | sleep_start (min relative to local midnight of the wake date; negative = previous evening) |
+| 20 | i16 | sleep_start (clock minutes after local midnight of the wake date; negative = previous evening) |
 | 22 | i16 | sleep_end |
 | 24 | u16 | time_in_bed_min |
 | 26 | u16 | est_sleep_min |
@@ -228,7 +234,7 @@ Trends (§4.7) are computed when displayed, from these records; they are not sto
 
 ## 6. Sync protocol (watch ⇄ PebbleKit JS)
 
-Protocol 2, as built (`sync.c`, `sync_pack.c`, `src/pkjs/index.js`). Protocol 1 had an 18-byte `META` and no settings. Before app 0.2.0 `META` had 25 bytes, without the app's patch number; the phone still accepts that (F-23).
+Protocol 3, as built (`sync.c`, `sync_pack.c`, `src/pkjs/index.js`). Protocol 2 had no offset log in `META`; protocol 1 had an 18-byte `META` and no settings. Before app 0.2.0 `META` had 25 bytes, without the app's patch number (F-23). For the watch's own data the phone needs the offset log: a `META` without one (an app before protocol 3) is answered `ERROR` and nothing of it is stored (D-111).
 
 - Transport: AppMessage. Message keys: `Cmd`, `Seq`, `Data` (byte array), `Cursor`, `Status`. All integers in `Data` are little-endian.
 - **Start:** on `ready`, JS sends `HELLO` (retried every second, 5 times). The watch starts once it has `HELLO` **and** its build has finished (D-66): it sends `META`; the phone's `ACK` carries its `Cursor`, the day index from which it wants everything again (0 = everything). A build that starts during a sync stops it (D-66).
@@ -237,19 +243,19 @@ Protocol 2, as built (`sync.c`, `sync_pack.c`, `src/pkjs/index.js`). Protocol 1 
 - **Order:** `META` → `DAY` → `BMP` → `SES` → `MIN` → `DONE`, each over the days from the cursor to today that the store holds. `DONE` carries the new cursor: yesterday (D-65), so yesterday and today are always sent again (D-10); unchanged if the phone ran out of space. If a store write failed (§5, F-01), the cursor is held at the first day with a failed write, and no minute block from that day on is sent until a later build has written it.
 - **Watch cursor:** on the `DONE` ack the watch saves `synced_day` = that cursor and `last_sync` (§5); minutes before `synced_day` are pruned after 14 days instead of 45 (D-69). A phone whose cursor is lower than `synced_day` (a new phone, or cleared storage) lowers it. A phone cursor after today (a clock fixed by more than a day, or damaged phone storage) is treated as 0: everything is sent again (F-15).
 - **Message size:** filled up to `app_message_outbox_size_maximum()` minus 48 B for the dictionary (8,200 B on the Time 2; S3: 52 KB/s, against 21 KB/s with 1-KB messages) (D-64). Packing a message does at most 50 store lookups (D-68); if they run out before anything is packed, the watch yields to the UI and continues.
-- **Failure:** a message not delivered, not acknowledged within 10 s, or acknowledged with `ERROR` is resent after 0.5, 1 and 2 s; then the session stops and the menu says "Phone did not answer". The next launch starts again from the phone's cursor. A `HELLO` during a session (the phone's JS restarted) starts a new session. The phone answers `ERROR`, and stores nothing of the message, when its records do not fit its length (a minute block must hold exactly its minutes, a session record at most 50 sessions, F-11), when records come without a session, for a `DONE` without a valid cursor, and for an unknown command (F-34).
+- **Failure:** a message not delivered, not acknowledged within 10 s, or acknowledged with `ERROR` is resent after 0.5, 1 and 2 s; then the session stops and the menu says "Phone did not answer". The next launch starts again from the phone's cursor. A `HELLO` during a session (the phone's JS restarted) starts a new session. The phone answers `ERROR`, and stores nothing of the message, when its records do not fit its length (a minute block must hold exactly its minutes, as the day's length in the offset log gives them; a session record at most 50 sessions, F-11), when records come without a session, for a `DONE` without a valid cursor, and for an unknown command (F-34).
 - **Phone storage full:** a failed `setItem` sets `storage_full` on the phone; minute blocks are then answered `FULL` (summaries still `ERROR` if they fail). On `FULL` the watch sends no more `MIN` in this session and the cursor does not advance, so minutes stay on the watch for up to 45 days; older ones are dropped, and the export shows which days lost minutes (D-110).
 
 | Cmd | Direction | Payload |
 |---|---|---|
-| 1 `HELLO` | phone → watch | `Seq` = protocol version (2) |
+| 1 `HELLO` | phone → watch | `Seq` = protocol version (3) |
 | 2 `ACK` | phone → watch | `Seq` of the message, `Status` (0 ok, 1 full, 2 error); the `META` ack also carries `Cursor` when records follow |
 | 3 `SETTINGS` | phone → watch | `Data` = the 7 settings bytes (§8); delivery is confirmed by AppMessage itself, no `ACK` |
-| 10 `META` | watch → phone | 27 B: u8 protocol, u8 algo version, u8 store schema, u8 source, u16 today, i16 UTC offset (minutes), u32 `min_end`, u32 persist max size (`persist_get_max_size()`), u16 app version (major × 256 + minor), the 7 settings bytes, then u16 app patch. The version comes from `package.json` (the wscript passes it to the build) |
+| 10 `META` | watch → phone | u8 protocol, u8 algo version, u8 store schema, u8 source, u16 today, i16 UTC offset (minutes), u32 `min_end`, u32 persist max size (`persist_get_max_size()`), u16 app version (major × 256 + minor), the 7 settings bytes, then u16 app patch. The version comes from `package.json` (the wscript passes it to the build). Then the offset log (D-111): u8 count, count × (u32 at, i8 offset in quarter-hours, u8 flags) as stored (§5); 28 to 274 B in all |
 | 11 `DAY` | watch → phone | n × 32-B daily summaries (§5) |
 | 12 `BMP` | watch → phone | n × (u16 day, 180-B sleep bitmap, 180-B worn bitmap); days without any worn minute are not sent (D-72) |
 | 13 `SES` | watch → phone | n × (u16 day, u8 count, count × 10-B sessions starting on that day) |
-| 14 `MIN` | watch → phone | n × (u16 day, u8 block, u8 minutes, minutes × 6 B); 42 minutes per block, 12 in block 34 |
+| 14 `MIN` | watch → phone | n × (u16 day, u8 block, u8 minutes, minutes × 6 B); 42 minutes per block, the day's last block shorter (12 in block 34 of a 24-hour day, §5) |
 | 15 `DONE` | watch → phone | 4 × u16: day records, bitmaps, session days and minute blocks sent; `Cursor` = the phone's new cursor |
 
 ## 7. Watch UI
@@ -277,7 +283,7 @@ Header: "Last 7 days" and the date range ("1–7 Dec"), in both modes; the range
 | Still time | fewer than usual / 1.4 spells a day | Fewer than usual |
 
 ### 7.3 Steps detail
-- Page 1: 7 vertical bars (last 7 days, single-letter day labels) with the target zone as a grey band; today shown as an outlined partial bar. Header "≈7.4k a day", sub "5 of 7 days in your zone", footer "Your zone: 7.0–8.0k".
+- Page 1: 7 vertical bars (last 7 days, single-letter day labels) with the target zone as a grey band; today shown as an outlined partial bar. A travel day's bar is dark grey instead of green: it counts in no average (D-112). Header "≈7.4k a day", sub "5 of 7 days in your zone", footer "Your zone: 7.0–8.0k".
 - Page 2: 12-week line of weekly averages with the 7–10k reference band (6–8k with age group 60+).
 - Page 3: "How accurate is this?": wrist step counts can be about 10% off; most benefit comes from moving out of the very low range, not from chasing 12k+.
 - Trends only: headline "5 of 7 days", sub "in zone · around your baseline", footer "Grey band: your zone"; page 2 keeps the line and band without number labels.
@@ -320,7 +326,7 @@ Check `health_service_metric_accessible()` for steps only (D-57). Not sleep: on 
 - **At ExtraLarge** (D-99) the launcher's larger font cut the line to "≈7.4k steps · ≈7 h …"; there sleep is rounded to half hours, "≈7.4k steps · ≈7.5 h", which fits (checked in the emulator's launcher, selected and not). The app reads the Text Size when it starts, so after a size change the glance follows at the next launch.
 
 ### 7.11 Daily wakeup (D-36, D-37, D-70, D-107)
-Every launch cancels the app's wakeups and schedules the next one at the set time (default 23:55; retried a minute earlier up to 10 times if another app's wakeup is within a minute, never less than a minute from now). 23:55 because PebbleOS deletes the day's walks and the night before's sleep sessions at midnight (S18): the run saves them on days the app was not opened after waking, so the day keeps its night (D-107). A wakeup launch shows "Saving today's data…" with a progress bar (build to 60 %, then the sync) and "Back to your watch face in a moment." (mockup 5), builds (which copies the day's minutes and sessions into the store), syncs if the phone's JS said `HELLO` within 15 s, and exits as soon as the sync is done or failed, without a phone after 15 s, or after 60 s. A wakeup while the app is open only schedules the next one. Each run keeps how it ended (D-89): sent to phone (the sync finished), phone not reached (no `HELLO` in 15 s), sync interrupted (the phone stopped answering), out of time (60 s), demo, not sent, or closed early (Back); the log says the same with the seconds it ran. The prototype menu has "Daily save" (on/off), "Test wakeup" (in 90 s) and "Last wakeup" ("Today 23:55 · sent to phone", "Yesterday 23:55 · phone not reached", or "8 Dec 23:55 · …"; "None yet"). A watch keeps the time it has saved: one set up before v1.17 stays at 04:00 until the time is changed on the settings page.
+Every launch cancels the app's wakeups and schedules the next one at the set time on the watch's clock, in the zone it has now, whatever the day's length (default 23:55, also on a DST day, D-111; retried a minute earlier up to 10 times if another app's wakeup is within a minute, never less than a minute from now). PebbleOS keeps a wakeup as a UTC time (S19): one set before a trip runs at the set time of the old zone (after a trip 6 hours east, 23:55 becomes 05:55 the next morning), and that run, like any launch, sets the next one in the new zone. 23:55 because PebbleOS deletes the day's walks and the night before's sleep sessions at midnight (S18): the run saves them on days the app was not opened after waking, so the day keeps its night (D-107). A wakeup launch shows "Saving today's data…" with a progress bar (build to 60 %, then the sync) and "Back to your watch face in a moment." (mockup 5), builds (which copies the day's minutes and sessions into the store), syncs if the phone's JS said `HELLO` within 15 s, and exits as soon as the sync is done or failed, without a phone after 15 s, or after 60 s. A wakeup while the app is open only schedules the next one. Each run keeps how it ended (D-89): sent to phone (the sync finished), phone not reached (no `HELLO` in 15 s), sync interrupted (the phone stopped answering), out of time (60 s), demo, not sent, or closed early (Back); the log says the same with the seconds it ran. The prototype menu has "Daily save" (on/off), "Test wakeup" (in 90 s) and "Last wakeup" ("Today 23:55 · sent to phone", "Yesterday 23:55 · phone not reached", or "8 Dec 23:55 · …"; "None yet"). A watch keeps the time it has saved: one set up before v1.17 stays at 04:00 until the time is changed on the settings page.
 
 ### 7.12 Motion and transitions (D-96)
 The app sets no durations or curves: every motion is a system component's. Nothing moves on data, and nothing animates while idle. There is no slow-motion debug flag, because there is no app animation to slow.
@@ -404,13 +410,14 @@ Phone-only items: storage status, last sync, last export, export buttons, "About
 ## 9. Phone side (PebbleKit JS)
 
 ### 9.1 Storage (D-41, D-42)
-As built (protocol 2); dates are the watch's local dates (day index 0 = 2020-01-01). When the phone script starts it checks every key it reads: a value of the wrong shape takes its default, with a log line, and a damaged `idx` also sets the cursor to 0, so the next sync brings back every day the watch still has (F-10).
+As built (protocol 3); dates are the watch's local dates (day index 0 = 2020-01-01), days as lived (§4). When the phone script starts it checks every key it reads: a value of the wrong shape takes its default, with a log line, and a damaged `idx` also sets the cursor to 0, so the next sync brings back every day the watch still has (F-10).
 - `meta`: JSON: `schema`, `sync_day` (the cursor, §6), `last_sync` (ms), `chars_stored`, `storage_full`, `watch` (the last `META`: protocol, algo, schema, source, today, UTC offset, persist max, app version, app patch; the patch is `null` from a 25-byte `META`).
 - `settings`: JSON `{ values, pending }`: the settings the page shows (from the last `META`, or as saved on the page) and whether the page's are still to be delivered (§6).
 - `d:YYYY-MM-DD`: daily summary as JSON (decoded fields; `utc_offset_min` in minutes, `sri_7d` null when n/a).
 - `b:YYYY-MM-DD`: base64 of 360 bytes: sleep bitmap, then worn bitmap.
 - `s:YYYY-MM-DD`: JSON array of `[type, start, end]` (UTC seconds) for the sessions starting that day (D-71).
-- `m:YYYY-MM-DD:BB`: base64 of a minute block (BB = 00–34; 252 bytes, 72 in block 34).
+- `m:YYYY-MM-DD:BB`: base64 of a minute block (BB = 00–48; 252 bytes, the day's last block shorter: 72 bytes in block 34 of a 24-hour day).
+- `z`: the watch's offset log (§5) as JSON `[[at, utc_offset_min, flags], …]`. Each `META` brings the watch's log, which replaces the phone's from its first change on; the phone keeps the older changes the watch has dropped. Minute days take their start and length from it (`export.js`: `dayStart`, `dayMinutes`, the same rule as the watch's).
 - `idx`: sorted list of dates that have a daily summary.
 - `midx`: sorted list of dates that have minute blocks (the archive's parts are planned from it). Storage from before `midx` existed gets it once, by looking for the blocks of every date in `idx`.
 - `export`: JSON `{ next, done, last_full, last_csv, months }`: the export cursor (the first day of minutes of the next part, null for a new archive), the parts of the archive in progress already saved, when the last complete archive and the last summary were saved, and per month (`YYYY-MM`) when its minutes were last saved in an archive part (for "Clear minute data for months already saved", D-41).
@@ -429,10 +436,10 @@ The page follows the mockup: Display, Steps target (with the fixed zone's two fi
 
 ### 9.3 Export (D-44, D-45, D-46, D-81 to D-86)
 As built (`src/pkjs/export.js`, pure; the plugin writes the files into a folder, and `index.js` also puts them into the page for the fallback).
-- **The files:** the summary CSV, one row per day, and the full archive JSON (schema 1): the same daily rows, the activity sessions, the sleep and worn bitmaps and every minute record. Their names, fields and encodings, and how to read them: [docs/EXPORT-FORMATS.md](docs/EXPORT-FORMATS.md).
+- **The files:** the summary CSV, one row per day, and the full archive JSON (schema 2): the same daily rows, the activity sessions, the sleep and worn bitmaps, every minute record, each day's start, and the offset log (D-111). Their names, fields and encodings, and how to read them: [docs/EXPORT-FORMATS.md](docs/EXPORT-FORMATS.md).
 - **Parts (D-83):** minute days are split over parts (what a part holds: docs/EXPORT-FORMATS.md), whole months while they fit, a month that alone is too big by days. The page's `data:` URL may be at most 9,500,000 characters (D-81); `index.js` builds the page, measures its real length and replans with the measured size of a day (at most 4 times). In the page, a day of summaries (daily row, CSV row, bitmaps, ≈ 4 sessions) takes ≈ 1,640 characters, ≈ 0.6 M a year, and a day of minutes ≈ 11,550. If the summaries alone no longer fit, the page leaves the archive out and says so, and if even the summary CSV does not fit, that too: the settings page itself must always open (D-85). If building the files fails, the page opens without them and says "The export could not be prepared. Your data is still on this phone." (F-12).
 - **Cursor (D-82):** the page offers one part at a time ("Save full archive (JSON) · part 1 of 3", with "tap the settings gear again for part 2"). When the page closes with a button and reports the part saved, the phone moves `export.next` to the first day of the next part; after the last part it notes `last_full` and the next archive starts again at part 1, with all data. `months` records when each month's minutes were saved.
 - **Saving in a folder (D-86)**, where the Pebble app has the page API and the plugin is running (the page waits for its `ready`): the Export section shows the folder and **Save summary and archive**. The first save asks for a folder (`Pebble.showDirectoryPicker({ mode: 'readwrite' })`); the page hands the grant's id to the plugin, which keeps it in `export_folder`. On Save the plugin (`src/plugin/main.js`, joined with `export.js` into `src/plugin/plugin.js` by `tools/make_plugin.py`) reads the phone's keys itself and writes the summary CSV and the archive (the **complete** archive, one part, every day of minutes) into the folder, replacing files of the same name, in writes of 1 M characters. The page shows the names and sizes, notes the archive as complete (`saved.full`, at once through the phone script's `configmessage`), and "Last full archive" becomes today. A refused or cancelled pick, a missing `WriteFiles` grant and a withdrawn folder each get their own message. No server is involved (user decision).
 - **Without the plugin** (an older Pebble app, or the emulator): `navigator.share({ files })` where the web view can share files, else the clipboard (`navigator.clipboard.writeText`, else `execCommand('copy')`); when the web view cannot share files the buttons read "Copy summary (CSV)" and "Copy full archive (JSON)" and a line says so. "Show summary as text" puts the CSV in a text box. No download: in the Pebble app on the iPhone it shows the file in the page with no way to save it (S1). The parts, the cursor and the size limit above apply to this way only.
 - The CSV is embedded in the page as a JSON string and the archive as JSON (`<` escaped as `\u003c`), in `<script>` elements that the page reads; raw text would lose the CSV's CRLF line breaks to HTML parsing.
-- **`tools/decode_export.py`** is the reference decoder: it checks the format, prints what the file holds, merges the parts of one archive, and writes the minutes and the daily rows as CSV (docs/EXPORT-FORMATS.md). Its `--daily` output equals the summary CSV byte for byte (tested in `test/test_decode.py` and on an archive saved from the emulator's page).
+- **`tools/decode_export.py`** is the reference decoder: it checks the format (schema 1 or 2), prints what the file holds, merges the parts of one archive, and writes the minutes (with their UTC and clock times) and the daily rows as CSV (docs/EXPORT-FORMATS.md). Its `--daily` output equals the summary CSV byte for byte (tested in `test/test_decode.py` and on an archive saved from the emulator's page).

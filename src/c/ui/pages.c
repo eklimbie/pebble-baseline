@@ -45,6 +45,7 @@ static struct {
   uint32_t steps[8], vmax;
   uint16_t zlo[8], zhi[8];
   bool worn[8];
+  bool travel[8];  // JDV_DF_TRAVEL: drawn grey
   int32_t weeks[12];  // weekly steps or sleep
   // Sleep: nights waking today-6 .. today.
   bool has[7];
@@ -118,6 +119,7 @@ static void fill(JdvMetric m) {
         s_c.zlo[i] = d ? d->zone_low : 0;
         s_c.zhi[i] = d ? d->zone_high : 0;
         s_c.worn[i] = d && d->worn_minutes;
+        s_c.travel[i] = d && (d->flags & JDV_DF_TRAVEL);
         if (s_c.steps[i] > s_c.vmax) s_c.vmax = s_c.steps[i];
         if (s_c.zhi[i] > s_c.vmax) s_c.vmax = s_c.zhi[i];
       }
@@ -385,11 +387,13 @@ static void steps_week_chart(GContext *ctx, GRect r) {
   for (int i = 0; i < 8; i++) {
     if (!s_c.worn[i]) continue;
     int x = 16 + 22 * i, y = SY(s_c.steps[i]), h = base - y;
+    // A travel day (not 24 h ± 1) is grey: it counts in no average (D-112).
+    GColor c = s_c.travel[i] ? JDV_C_MUTED : JDV_C_ACCENT;
     if (i == 7 && h >= 5) {  // today: outlined partial bar
       ui_rect(ctx, GRect(x, y, 15, h), JDV_C_BG);
-      ui_outline(ctx, GRect(x, y, 15, h + 1), 2, JDV_C_ACCENT);
+      ui_outline(ctx, GRect(x, y, 15, h + 1), 2, c);
     } else {
-      ui_rect(ctx, GRect(x, y, 15, h < 1 ? 1 : h), JDV_C_ACCENT);
+      ui_rect(ctx, GRect(x, y, 15, h < 1 ? 1 : h), c);
     }
   }
 #undef SY

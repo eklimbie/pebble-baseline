@@ -7,65 +7,126 @@
 Without options it prints what the file holds. --minutes writes one row per
 minute of every day with minute data: the 6-byte records ("jdv-minute-v1",
 little-endian: steps u8, vmc u16, hr_bpm u8, orientation u8, flags u8;
-minute 0 = local midnight) with the sleep and worn bitmaps of that day.
+minute 0 = the day's start) with the minute's UTC time, its local clock time,
+and the sleep and worn bitmaps of that day at that clock time.
 --daily writes the daily summaries, the same columns as the summary CSV.
 Several parts of one archive can be given at once; their minute days are merged.
+
+Schema 2 has days as lived (DESIGN.md §9.3, D-111): a day starts at
+minutes.starts[date] and has 1,380 to 2,048 minutes; utc_offsets says which
+UTC offset the clock had when. Schema 1 has days of 1,440 minutes from local
+midnight and no UTC times.
 """
 import argparse
 import base64
 import csv
+import datetime
 import json
 import struct
 import sys
 
 RECORD = struct.Struct('<BHBBB')  # steps, vmc, hr_bpm, orientation, flags
 MIN_PER_DAY = 1440
+MAX_DAY_MIN = 2048
 FLAG_INVALID = 0x01
 FLAG_LIGHT_MASK = 0x0E
 FLAG_MISSING = 0x10
+SCHEMAS = (1, 2)
+UTC = datetime.timezone.utc
 
-MINUTE_COLUMNS = ['date', 'minute', 'time', 'steps', 'vmc', 'hr_bpm', 'orientation', 'invalid', 'light',
-                  'missing', 'asleep', 'worn']
+MINUTE_COLUMNS = ['date', 'minute', 'utc', 'time', 'steps', 'vmc', 'hr_bpm', 'orientation', 'invalid',
+                  'light', 'missing', 'asleep', 'worn']
 
 
 def load(path):
     with open(path, encoding='utf-8') as f:
         archive = json.load(f)
-    if archive.get('format') != 'baseline-export' or archive.get('schema_version') != 1:
-        raise SystemExit('%s: not a Baseline archive (schema 1)' % path)
+    if archive.get('format') != 'baseline-export' or archive.get('schema_version') not in SCHEMAS:
+        raise SystemExit('%s: not a Baseline archive (schema 1 or 2)' % path)
     if archive['minutes'].get('encoding') != 'jdv-minute-v1':
         raise SystemExit('%s: unknown minute encoding %r' % (path, archive['minutes'].get('encoding')))
     return archive
 
 
 def bit(bitmap, i):
-    """Bit i of a bitmap (bit i = minute i after local midnight, least significant bit first)."""
+    """Bit i of a bitmap (bit i = clock minute i after local midnight, least significant bit first)."""
     return (bitmap[i >> 3] >> (i & 7)) & 1 if bitmap else None
 
 
 def minutes(day_b64):
-    """The 1,440 records of one day as tuples (steps, vmc, hr_bpm, orientation, flags)."""
+    """The records of one day as tuples (steps, vmc, hr_bpm, orientation, flags): 1,440 for a
+    day of 24 hours, 1,380 to 2,048 on a day the clock changed (schema 2)."""
     raw = base64.b64decode(day_b64)
-    if len(raw) != MIN_PER_DAY * RECORD.size:
-        raise ValueError('a day of minutes has %d bytes, not %d' % (len(raw), MIN_PER_DAY * RECORD.size))
-    return [RECORD.unpack_from(raw, i * RECORD.size) for i in range(MIN_PER_DAY)]
+    n, rest = divmod(len(raw), RECORD.size)
+    if rest or not 0 < n <= MAX_DAY_MIN:
+        raise ValueError('a day of minutes has %d bytes, not up to %d records of %d'
+                         % (len(raw), MAX_DAY_MIN, RECORD.size))
+    return [RECORD.unpack_from(raw, i * RECORD.size) for i in range(n)]
+
+
+def utc_seconds(iso):
+    """'2026-12-07T23:00:00Z' as seconds since 1970."""
+    return int(datetime.datetime.strptime(iso, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=UTC).timestamp())
+
+
+def iso_utc(sec):
+    return datetime.datetime.fromtimestamp(sec, UTC).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def offset_at(changes, t):
+    """The UTC offset (minutes) at UTC second t: the last change at or before t; the first
+    one also covers every earlier time. None without changes."""
+    off = changes[0][1] if changes else None
+    for at, minutes_east in changes:
+        if at > t:
+            break
+        off = minutes_east
+    return off
+
+
+def clock_minutes(archive, date, n):
+    """Each minute's clock minute after the date's local midnight, and its UTC second (None
+    in schema 1, which has no times: minute i is clock minute i)."""
+    start = (archive['minutes'].get('starts') or {}).get(date)
+    if start is None:
+        return [i for i in range(n)], [None] * n
+    changes = [(utc_seconds(o['from']), o['utc_offset_min']) for o in archive.get('utc_offsets') or []]
+    midnight = (datetime.date.fromisoformat(date) - datetime.date(1970, 1, 1)).days * 86400
+    t0, clock, utc = utc_seconds(start), [], []
+    for i in range(n):
+        t = t0 + 60 * i
+        off = offset_at(changes, t)
+        clock.append(i if off is None else (t + off * 60 - midnight) // 60)
+        utc.append(t)
+    return clock, utc
 
 
 def minute_rows(archive):
-    """One dict per minute, days in order."""
+    """One dict per minute, days in order. A clock minute the day had twice or not at all
+    has no bitmap bits (they are 0 there): asleep and worn are empty."""
     sleep = archive.get('sleep_bitmaps', {})
     worn = archive.get('worn_bitmaps', {})
     for date in sorted(archive['minutes']['days']):
         s = base64.b64decode(sleep[date]) if date in sleep else None
         w = base64.b64decode(worn[date]) if date in worn else None
-        for i, (steps, vmc, hr, orientation, flags) in enumerate(minutes(archive['minutes']['days'][date])):
+        recs = minutes(archive['minutes']['days'][date])
+        clock, utc = clock_minutes(archive, date, len(recs))
+        seen = {}
+        for c in clock:
+            seen[c] = seen.get(c, 0) + 1
+        for i, (steps, vmc, hr, orientation, flags) in enumerate(recs):
             missing = bool(flags & FLAG_MISSING)
+            c = clock[i]
+            on_bitmap = 0 <= c < MIN_PER_DAY and seen[c] == 1
             yield {
-                'date': date, 'minute': i, 'time': '%02d:%02d' % divmod(i, 60),
+                'date': date, 'minute': i, 'utc': '' if utc[i] is None else iso_utc(utc[i]),
+                'time': '%02d:%02d' % divmod(c % MIN_PER_DAY, 60),
                 'steps': '' if missing else steps, 'vmc': '' if missing else vmc,
                 'hr_bpm': '' if missing or hr == 0 else hr, 'orientation': '' if missing else orientation,
                 'invalid': int(bool(flags & FLAG_INVALID)), 'light': (flags & FLAG_LIGHT_MASK) >> 1,
-                'missing': int(missing), 'asleep': '' if s is None else bit(s, i), 'worn': '' if w is None else bit(w, i),
+                'missing': int(missing),
+                'asleep': bit(s, c) if s is not None and on_bitmap else '',
+                'worn': bit(w, c) if w is not None and on_bitmap else '',
             }
 
 
@@ -77,10 +138,13 @@ def merge(archives):
         raise SystemExit('these files are not different parts of one archive')
     base = dict(archives[0])
     base['minutes'] = dict(base['minutes'])
-    days = {}
+    days, starts = {}, {}
     for a in archives:
         days.update(a['minutes']['days'])
+        starts.update(a['minutes'].get('starts') or {})
     base['minutes']['days'] = days
+    if starts:
+        base['minutes']['starts'] = starts
     base['parts'] = sorted(i for i in indexes if i is not None)
     return base
 

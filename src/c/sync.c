@@ -198,7 +198,7 @@ static bool load_state(void) {
 static void send_meta(bool only, SyncPhase after) {
   s.meta_only = only;
   s.after = after;
-  s.cap = only ? JDV_META_SIZE : (int)s.outbox - DICT_OVERHEAD;
+  s.cap = only ? JDV_META_MAX : (int)s.outbox - DICT_OVERHEAD;
   s.buf = malloc((size_t)s.cap);
   if (!s.buf) {
     APP_LOG(APP_LOG_LEVEL_ERROR, "sync: out of memory (%d B)", s.cap);
@@ -210,14 +210,15 @@ static void send_meta(bool only, SyncPhase after) {
   time_t now = time(NULL);
   struct tm *lt = localtime(&now);
   int16_t off_min = (int16_t)(lt->tm_gmtoff / 60);
-  uint16_t today = jdv_day_index(lt->tm_year + 1900, lt->tm_mon + 1, lt->tm_mday);
-  jdv_sync_begin(&s.it, 0, today, (uint32_t)time_start_of_today());
+  uint16_t today = tz_day_of(&g_tz, (uint32_t)now);  // the app's day, as the build's (D-111)
+  jdv_sync_begin(&s.it, 0, today, &g_tz);
   JdvWireSettings set = wire_settings();
   s.cmd = JDV_CMD_META;
   // The app's storage limit on this firmware (§2; 1 MiB on the Time 2, S8).
   uint32_t persist_max = (uint32_t)persist_get_max_size();
   s.len = jdv_sync_meta(s.buf, &s.st, today, off_min, persist_max,
-                        (uint16_t)(JDV_VERSION_MAJOR << 8 | JDV_VERSION_MINOR), JDV_VERSION_PATCH, &set);
+                        (uint16_t)(JDV_VERSION_MAJOR << 8 | JDV_VERSION_MINOR), JDV_VERSION_PATCH, &set,
+                        &g_tz);
   s.seq++;
   s.retries = 0;
   s.msgs = 1;
@@ -271,7 +272,7 @@ static void on_ack(int seq, int status, int cursor) {
     }
     // A new phone, or one that lost its data, keeps the minutes longer (§5).
     if (cursor < s.st.synced_day) s.st.synced_day = (uint16_t)cursor;
-    jdv_sync_begin(&s.it, (uint16_t)cursor, s.it.today, s.it.today_start);
+    jdv_sync_begin(&s.it, (uint16_t)cursor, s.it.today, &g_tz);
     s.it.hold = g_model->redo_day;  // F-01
     APP_LOG(APP_LOG_LEVEL_INFO, "sync: the phone has days before %d", cursor);
     pack_next();

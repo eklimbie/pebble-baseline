@@ -11,10 +11,14 @@
 // returns last night's sleep at most. model.c merges in what the store kept
 // (D-106).
 //
+// A day runs from its start to the next day's start (tz.h): 23 or 25 hours
+// on a DST day, other lengths on a trip. The OS's day total is used only when
+// the OS's day is the same day (D-114).
+//
 // In a launch (§3): step 1, ingest: model.c calls watch_day for each day from
 // the plan's src_from to today.
 // Spec: §3 step 1; S4 (what a read costs), S18 (which sessions the OS
-// keeps); D-06, D-58, D-62, D-100, D-106.
+// keeps); D-06, D-58, D-62, D-100, D-106, D-111, D-114.
 // Owns: one chunk of minute records (s_buf, watch_begin … watch_end).
 #include "model.h"
 #include "prof.h"
@@ -26,8 +30,8 @@ static JdvSession *s_ses;
 static int s_n, s_max;
 static bool s_warned;
 
-static void watch_begin(uint16_t first_day, uint16_t today, time_t today_start) {
-  (void)first_day; (void)today; (void)today_start;
+static void watch_begin(uint16_t first_day, uint16_t today, const JdvTzLog *tz) {
+  (void)first_day; (void)today; (void)tz;
   s_warned = false;
   s_buf = malloc(sizeof(HealthMinuteData) * CHUNK);
   // Safe without it (no minutes read, so the cursor stays, D-58), but say so (F-38).
@@ -47,17 +51,19 @@ static bool activity_cb(HealthActivity activity, time_t start, time_t end, void 
   return true;
 }
 
-static int32_t watch_day(uint16_t di, time_t day_start, time_t from, int16_t now_min,
-                         JdvMinute *mins, JdvSession *ses, int *n_ses, int max_ses, time_t *newest) {
-  (void)di;
-  time_t day_end = (time_t)jdv_day_start((uint32_t)day_start, 1);
-  time_t stop = now_min < JDV_MIN_PER_DAY ? day_start + (now_min + 1) * 60 : day_end;
+static int32_t watch_day(uint16_t di, const JdvDayClock *clock, time_t from, int16_t now_idx,
+                         bool os_total, JdvMinute *mins, JdvSession *ses, int *n_ses, int max_ses,
+                         time_t *newest) {
+  const int n_min = clock->n_min;
+  time_t day_start = (time_t)clock->start;
+  time_t day_end = day_start + n_min * 60;  // the minutes kept (JDV_MAX_DAY_MIN at most)
+  time_t stop = now_idx < n_min ? day_start + (now_idx + 1) * 60 : day_end;
   // A whole day costs ≈ 280 ms (S4): read only what the store lacks.
   time_t t = from > day_start ? from : day_start;
   int last = -1;  // newest minute placed
   // A call may return fewer records than asked: loop until the day is covered.
   int calls = 0;
-  while (t < stop && s_buf && calls < JDV_MIN_PER_DAY) {
+  while (t < stop && s_buf && calls < JDV_MAX_DAY_MIN) {
     time_t a = t, b = stop;
     calls++;
     uint32_t t0 = prof_ms();
@@ -82,7 +88,7 @@ static int32_t watch_day(uint16_t di, time_t day_start, time_t from, int16_t now
     }
     for (uint32_t k = 0; k < n; k++) {
       int idx = (int)((a - day_start) / 60) + (int)k;
-      if (idx < 0 || idx >= JDV_MIN_PER_DAY) continue;
+      if (idx < 0 || idx >= n_min) continue;
       const HealthMinuteData *h = &s_buf[k];
       mins[idx] = (JdvMinute){
         .steps = h->steps,
@@ -103,13 +109,15 @@ static int32_t watch_day(uint16_t di, time_t day_start, time_t from, int16_t now
   s_n = 0;
   s_max = max_ses;
   // Every type (D-06): the store keeps walks and runs; derive uses sleep only.
-  time_t prev_start = (time_t)jdv_day_start((uint32_t)day_start, -1);
+  time_t prev_start = (time_t)tz_day_start(&g_tz, (uint16_t)(di - 1));
+  time_t next_start = (time_t)tz_day_start(&g_tz, (uint16_t)(di + 1));
   uint32_t t0 = prof_ms();
-  health_service_activities_iterate(HealthActivityMaskAll, prev_start, day_end,
+  health_service_activities_iterate(HealthActivityMaskAll, prev_start, next_start,
                                     HealthIterationDirectionFuture, activity_cb, NULL);
   prof_add(PROF_HS_SES, t0, s_n);
   *n_ses = s_n;
 
+  if (!os_total) return -1;  // the OS's days are not this one: derive sums the minutes
   t0 = prof_ms();
   int32_t total = (int32_t)health_service_sum(HealthMetricStepCount, day_start, stop < day_end ? stop : day_end);
   prof_add(PROF_HS_SUM, t0, 1);

@@ -2,7 +2,7 @@
 
 This document describes, field by field, the files Baseline exports from the phone: the **summary CSV** and the **full archive JSON**. It also covers the CSVs that `tools/decode_export.py` makes from the archive. It is written for someone who has the files and wants to read them in a spreadsheet or in code.
 
-How the export is made and saved (the settings page, the folder, parts, the cursor) is in DESIGN.md §9.3. What each metric means is in §4. This document covers archive `schema_version` 1 with minute encoding `jdv-minute-v1`, as `src/pkjs/export.js` writes them.
+How the export is made and saved (the settings page, the folder, parts, the cursor) is in DESIGN.md §9.3. What each metric means is in §4. This document covers archive `schema_version` 2 with minute encoding `jdv-minute-v1`, as `src/pkjs/export.js` writes them. Schema 1 (app 0.2) differs in three ways: it has no `utc_offsets` and no `minutes.starts`, and every day has 1,440 minutes from local midnight. The decoder reads both.
 
 ## The files
 
@@ -16,12 +16,12 @@ How the export is made and saved (the settings page, the folder, parts, the curs
 
 ## What both files have in common
 
-- **Days.** A date such as `2026-12-07` is the watch's local day, from midnight to midnight (D-09). The rows are in date order. They start at the first day with any data and run to the newest day on the phone. Days without data after that first day stay in, because they are real gaps (D-88).
+- **Days.** A date such as `2026-12-07` is the watch's local day as lived: from the moment its clock showed that date until it showed the next (D-111). Most days have 24 hours. The day daylight-saving time starts has 23, the day it ends 25, and a day with a time-zone change can have from 0 to 34 hours. The rows are in date order. They start at the first day with any data and run to the newest day on the phone. Days without data after that first day stay in, because they are real gaps (D-88).
 - **The newest day.** The last row is usually today as of the last sync, so it is incomplete: its flags include 32 (partial). Every sync sends yesterday and today again (§6), so a day is complete in the export once the phone has synced on the following day.
 - **Exact values.** The values are the stored ones. The watch rounds them for display and the Trends only setting hides them, but neither changes the export (D-46).
 - **Empty values.** A value that does not apply is an empty cell in the CSV and `null` in the JSON, for example the sleep columns on a day without a main sleep. A `0` is a measured zero.
 - **Algorithm version.** Every day carries `algo_version`: the version of the metric definitions it was derived with (D-11). When the definitions change, older days keep their version, so one file can hold days of both. §4 describes version 2 and how it differs from version 1.
-- **Time zone.** Every day carries `utc_offset_min`, the watch's offset from UTC in minutes, positive east of UTC (60 for CET). The app counts days back from today's local midnight in steps of 24 hours, so days before a daylight-saving change are an hour off (a known limit, docs/STATUS.md).
+- **Time zone.** Every day carries `utc_offset_min`, the watch's offset from UTC in minutes at the day's start, positive east of UTC (60 for CET, 120 for CEST). The archive also has the whole record of offsets (`utc_offsets`).
 
 ## Summary CSV
 
@@ -43,14 +43,14 @@ date,steps,worn_hours,zone_low,zone_high,in_zone,long_still_spells,longest_still
 | `long_still_spells` | count, at most 255 | never | Spells of 60 or more still minutes (§4.6) |
 | `longest_still_min` | minutes | never | The longest of those spells; 0 when there is none |
 | `still_min` | minutes | never | Still minutes: awake, worn and not moving (§4.6) |
-| `sleep_start`, `sleep_end` | local time, `YYYY-MM-DDTHH:MM` | no main sleep | The main sleep: the longest sleep period that ended on this date (§4.2). The start is usually on the date before |
-| `time_in_bed_min` | minutes | no main sleep | `sleep_end` − `sleep_start` |
+| `sleep_start`, `sleep_end` | local time, `YYYY-MM-DDTHH:MM` | no main sleep | The main sleep: the longest sleep period that ended on this date (§4.2), as the watch's clock showed it. The start is usually on the date before |
+| `time_in_bed_min` | minutes | no main sleep | The time from `sleep_start` to `sleep_end`. On a night with a daylight-saving change it is an hour more or less than the clock times differ |
 | `estimated_sleep_min` | minutes | no main sleep | The minutes of sleep sessions inside the main sleep |
 | `nap_min` | minutes, at most 255 | never | Sleep in the other periods that ended this day |
 | `resting_hr_bpm` | bpm | no main sleep, or fewer than 12 samples | The night's resting heart rate: the 10th percentile of the heart-rate samples of worn minutes in the main sleep (§4.5) |
 | `rhr_samples` | count, at most 255 | never | The number of samples it was taken from |
 | `sri_7d` | −100 to 100, whole number | less than 120 h of comparable minutes | Sleep Regularity Index over this day and the 7 days before it (§4.4). Pebble's sleep detection differs from the published method, so compare values with each other, not with the literature |
-| `utc_offset_min` | minutes | never | The watch's UTC offset |
+| `utc_offset_min` | minutes | never | The watch's UTC offset at the day's start |
 | `flags` | number | never | The sum of the day flags below |
 | `algo_version` | number | never | The version the day was derived with |
 
@@ -65,6 +65,7 @@ date,steps,worn_hours,zone_low,zone_high,in_zone,long_still_spells,longest_still
 | 16 | paused | Pause insights was on when the day was read (§8) |
 | 32 | partial | The day was not over when it was derived (today) |
 | 64 | zone override | The zone is the fixed zone from the settings |
+| 128 | travel | The day is more than an hour longer or shorter than 24 hours: the time zone changed (D-112). Step averages, the zone's history, days in zone, still time, the SRI and the wake-time spread leave it out; sleep duration and resting HR keep it (§4) |
 
 For example, 15 is 1 + 2 + 4 + 8, and 46 is 2 + 4 + 8 + 32: a night with values, on a day that is still in progress and not yet valid.
 
@@ -74,7 +75,7 @@ The archive is one JSON object on one line, in UTF-8. This is a shortened exampl
 
 ```json
 {
-  "format": "baseline-export", "schema_version": 1,
+  "format": "baseline-export", "schema_version": 2,
   "exported_at": "2026-12-08T10:15:42+01:00",
   "app_version": "0.2.1", "algo_version": 2,
   "watch": { "platform": "emery", "model": "…", "firmware": "4.9.0" },
@@ -86,11 +87,14 @@ The archive is one JSON object on one line, in UTF-8. This is a shortened exampl
   "sessions": [ { "type": "sleep", "start": "2026-12-06T21:41:00Z", "end": "2026-12-07T06:12:00Z" } ],
   "sleep_bitmaps": { "2026-12-07": "<base64, 180 bytes>" },
   "worn_bitmaps": { "2026-12-07": "<base64, 180 bytes>" },
-  "bitmap_encoding": "bit i = minute i after local midnight, least significant bit first",
+  "bitmap_encoding": "bit i = clock minute i after local midnight (00:00 to 23:59), least significant bit first; a clock minute the day had twice or not at all is 0",
+  "utc_offsets": [ { "from": "2026-08-30T10:00:00Z", "utc_offset_min": 120, "exact": true },
+                   { "from": "2026-10-25T01:00:00Z", "utc_offset_min": 60, "exact": true } ],
   "minutes": {
     "encoding": "jdv-minute-v1", "record_bytes": 6,
     "layout": ["steps:u8", "vmc:u16le", "hr_bpm:u8", "orientation:u8", "flags:u8"],
     "flags": { "invalid": 1, "light_mask": 14, "missing": 16 },
+    "starts": { "2026-12-07": "2026-12-06T23:00:00Z" },
     "days": { "2026-12-07": "<base64, 8640 bytes>" }
   }
 }
@@ -99,7 +103,7 @@ The archive is one JSON object on one line, in UTF-8. This is a shortened exampl
 | Field | Value | Meaning |
 | --- | --- | --- |
 | `format` | `"baseline-export"` | Identifies the file |
-| `schema_version` | `1` | The archive's layout. A reader should refuse any other value; the decoder does |
+| `schema_version` | `2` | The archive's layout. A reader should refuse a value it does not know; the decoder reads 1 and 2 |
 | `exported_at` | text | The phone's local time at export, with its UTC offset |
 | `app_version` | text or null | The watch app's version when the watch last connected: `major.minor.patch`, or `major.minor` from an app before 0.2.0. Null if the watch never connected |
 | `algo_version` | number or null | The watch's algorithm version when it last connected. Each day in `daily` has its own |
@@ -108,9 +112,10 @@ The archive is one JSON object on one line, in UTF-8. This is a shortened exampl
 | `part` | object | `index` and `count` of this part, and `from` and `to`: the first and last day of minute data in it (null when it has none) |
 | `daily` | array | One object per day, with the summary CSV's columns as keys in the same order. The values are numbers and text, with `null` for an empty cell |
 | `sessions` | array | The activity sessions ([below](#sessions)) |
-| `sleep_bitmaps`, `worn_bitmaps` | object | Per date, one bit per minute ([below](#bitmaps)) |
+| `sleep_bitmaps`, `worn_bitmaps` | object | Per date, one bit per clock minute ([below](#bitmaps)) |
 | `bitmap_encoding` | text | The bitmaps' bit order, in words |
-| `minutes` | object | The minute records ([below](#minutes)) |
+| `utc_offsets` | array | The watch's UTC offset over time (§4, D-111), oldest first. Each entry holds from `from` (UTC) until the next entry's `from`; the first also covers all earlier time. `utc_offset_min` is in minutes, positive east of UTC, daylight-saving time included. `exact` is true for a daylight-saving change, found to the second from the time zone's rules, and false for a change of time zone, which happened at or before `from`: the watch notices one only when the app runs. Empty when the phone has no record yet (it has not synced since app 0.3) |
+| `minutes` | object | The minute records and each day's start ([below](#minutes)) |
 
 ### Sessions
 
@@ -126,7 +131,7 @@ A type the app does not know appears as its HealthActivity number, written as te
 
 ### Bitmaps
 
-`sleep_bitmaps` and `worn_bitmaps` map a date to base64 of 180 bytes: 1,440 bits, one per minute. Bit *i* is minute *i* after the day's start: byte *i* ÷ 8, bit *i* mod 8, least significant bit first. In Python, `(raw[i >> 3] >> (i & 7)) & 1`.
+`sleep_bitmaps` and `worn_bitmaps` map a date to base64 of 180 bytes: 1,440 bits, one per clock minute (D-113). Bit *i* is clock minute *i* after local midnight, 00:00 to 23:59: byte *i* ÷ 8, bit *i* mod 8, least significant bit first. In Python, `(raw[i >> 3] >> (i & 7)) & 1`. On a day the clock changed, a clock minute the day had twice (the hour after daylight-saving time ends, or after a trip west) or not at all (the hour daylight-saving time skips, or a trip east) is 0 in both bitmaps, so the SRI leaves it out (§4.4).
 
 - **Sleep:** the minute lies inside a `sleep` session. These are the sessions themselves, not the merged periods: the gaps between sessions are 0. This is the bitmap the SRI uses (§4.2).
 - **Worn:** the minute has a record that is not invalid.
@@ -135,7 +140,7 @@ A day without any worn minute has no bitmaps (D-72).
 
 ### Minutes
 
-`minutes.days` maps a date to base64 of 8,640 bytes: 1,440 records of 6 bytes, minute 0 first, from the day's start. Every day has all 1,440 records.
+`minutes.days` maps a date to base64 of 6 bytes per minute of the day, minute 0 first: 1,440 records (8,640 bytes) on most days, 1,380 on the day daylight-saving time starts, 1,500 on the day it ends, and up to 2,048 on a day with a time-zone change (minutes after the 2,048th are not kept, §4). `minutes.starts` maps the same dates to the day's first minute, in UTC: minute *i* starts *i* minutes after it. The clock time of a minute is its UTC time plus the `utc_offsets` entry in effect then. Every day has all its records.
 
 | Byte | Field | Meaning |
 | --- | --- | --- |
@@ -156,14 +161,21 @@ In Python:
 ```python
 import base64, json, struct
 
+from datetime import datetime, timedelta
+
 archive = json.load(open('baseline-export-20261208.json', encoding='utf-8'))
+utc = lambda s: datetime.strptime(s, '%Y-%m-%dT%H:%M:%SZ')
 for date, b64 in sorted(archive['minutes']['days'].items()):
     raw = base64.b64decode(b64)
-    for i in range(1440):
+    start = utc(archive['minutes']['starts'][date])
+    for i in range(len(raw) // 6):
         steps, vmc, hr_bpm, orientation, flags = struct.unpack_from('<BHBBB', raw, 6 * i)
         if flags & 16:
             continue  # missing
-        # minute i of the local day `date`
+        t = start + timedelta(minutes=i)  # the minute in UTC
+        offset = [o['utc_offset_min'] for o in archive['utc_offsets'] if utc(o['from']) <= t]
+        offset = offset[-1] if offset else archive['utc_offsets'][0]['utc_offset_min']
+        clock = t + timedelta(minutes=offset)  # as the watch showed it
 ```
 
 ### Lost minutes
@@ -189,7 +201,7 @@ An archive saved through the plugin is always one file, with every day: `part` i
 
 ## Decoding with tools/decode_export.py
 
-`tools/decode_export.py` is the reference decoder. It checks `format`, `schema_version` and the minute encoding, prints what the file holds, and joins the parts of one archive. When joining, it takes the summaries from the first file given.
+`tools/decode_export.py` is the reference decoder. It checks `format`, `schema_version` (1 or 2) and the minute encoding, prints what the file holds, and joins the parts of one archive. When joining, it takes the summaries from the first file given.
 
 ```bash
 python3 tools/decode_export.py baseline-export-20261208.json
@@ -204,16 +216,17 @@ Both CSVs it writes have a header row and CRLF line breaks.
 | Column | Value |
 | --- | --- |
 | `date` | The local day |
-| `minute` | 0 to 1439, from the day's start |
-| `time` | `HH:MM` of that minute |
+| `minute` | From 0, the day's first minute: 0 to 1439 on a day of 24 hours |
+| `utc` | The minute's start in UTC, `YYYY-MM-DDTHH:MM:SSZ`; empty in schema 1 |
+| `time` | `HH:MM` of that minute on the watch's clock |
 | `steps`, `vmc`, `orientation` | From the record; empty when the minute is missing |
 | `hr_bpm` | From the record; empty when the minute is missing or has no sample |
 | `invalid`, `missing` | 1 or 0 |
 | `light` | 0 to 4 |
-| `asleep`, `worn` | The minute's bit in the sleep and worn bitmaps; empty when the day has no bitmaps |
+| `asleep`, `worn` | The bit of the minute's clock time in the sleep and worn bitmaps; empty when the day has no bitmaps, and for a clock minute the day had twice or not at all |
 
 ```text
-date,minute,time,steps,vmc,hr_bpm,orientation,invalid,light,missing,asleep,worn
-2026-12-07,0,00:00,0,0,58,37,0,1,0,1,1
-2026-12-07,1,00:01,,,,,0,0,1,1,0
+date,minute,utc,time,steps,vmc,hr_bpm,orientation,invalid,light,missing,asleep,worn
+2026-12-07,0,2026-12-06T23:00:00Z,00:00,0,0,58,37,0,1,0,1,1
+2026-12-07,1,2026-12-06T23:01:00Z,00:01,,,,,0,0,1,1,0
 ```

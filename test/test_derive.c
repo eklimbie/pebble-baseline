@@ -30,18 +30,29 @@ static int failures, checks;
 
 #define DAY0 1000000000u  // arbitrary local midnight (UTC epoch); offset 0
 
-static JdvMinute prev[JDV_MIN_PER_DAY], cur[JDV_MIN_PER_DAY];
+static JdvMinute prev[JDV_MAX_DAY_MIN], cur[JDV_MAX_DAY_MIN];
 static JdvSession ses[32];
 static int nses;
 static int left_out;  // what the last jdv_derive_day() returned (F-26)
+static JdvDayClock clk;  // the day derived: 24 h from DAY0 unless a test changes it (D-111)
 
 // All minutes worn and moving a little (steps 1, so never "still").
 static void reset_day(void) {
-  for (int i = 0; i < JDV_MIN_PER_DAY; i++) {
+  for (int i = 0; i < JDV_MAX_DAY_MIN; i++) {
     prev[i] = (JdvMinute){ .steps = 1, .vmc = 300 };
     cur[i] = (JdvMinute){ .steps = 1, .vmc = 300 };
   }
   nses = 0;
+  jdv_clock_plain(&clk, DAY0, 0);
+}
+
+// A day with one clock change at minute `from` (+60: DST starts, -60: it ends).
+static void clock_change(int n_min, int from, int shift) {
+  jdv_clock_plain(&clk, DAY0, 4);
+  clk.n_min = (uint16_t)n_min;
+  clk.n_seg = 2;
+  clk.seg[1].from = (uint16_t)from;
+  clk.seg[1].shift = (int16_t)shift;
 }
 
 // Minutes relative to cur's midnight (negative = previous day).
@@ -57,17 +68,22 @@ static void set_range(int from_min, int to_min, JdvMinute m) {
   for (int i = from_min; i < to_min; i++) *minute_at(i) = m;
 }
 
-// Derives cur as a day that is still going on at now_min (JDV_MIN_PER_DAY = a complete day).
-static void derive_at(JdvDay *out, uint8_t *timeline, int now_min) {
-  JdvDayInput in = {
-    .day_index = 100, .day_start = DAY0, .mins = cur, .prev_mins = prev,
+static JdvDayInput input(int now_min) {
+  return (JdvDayInput){
+    .day_index = 100, .clock = &clk, .mins = cur, .prev_mins = prev, .prev_n_min = JDV_MIN_PER_DAY,
     .sessions = ses, .n_sessions = nses, .steps_total = -1,
     .now_min = (int16_t)now_min, .vmc_still = JDV_VMC_UNCALIBRATED,
   };
+}
+
+// Derives cur as a day that is still going on at now_min (minutes from the
+// start; clk.n_min = a complete day).
+static void derive_at(JdvDay *out, uint8_t *timeline, int now_min) {
+  JdvDayInput in = input(now_min);
   left_out = jdv_derive_day(&in, out, NULL, timeline);
 }
 
-static void derive(JdvDay *out, uint8_t *timeline) { derive_at(out, timeline, JDV_MIN_PER_DAY); }
+static void derive(JdvDay *out, uint8_t *timeline) { derive_at(out, timeline, clk.n_min); }
 
 // ------------------------------------------------------------ tests
 
@@ -86,25 +102,41 @@ static void test_helpers(void) {
   CHECK_EQ(jdv_weekday(d), 1);  // Tuesday
   CHECK_EQ(jdv_weekday(0), 2);  // 2020-01-01 was a Wednesday
 
-  // Local days, 24 hours each for now (F-30).
-  CHECK_EQ(jdv_day_start(DAY0, 0), DAY0);
-  CHECK_EQ(jdv_day_start(DAY0, 1), DAY0 + 86400);
-  CHECK_EQ(jdv_day_start(DAY0, -7), DAY0 - 7 * 86400);
-  CHECK_EQ(jdv_days_back(DAY0, DAY0), 0);
-  CHECK_EQ(jdv_days_back(DAY0, DAY0 + 5000), 0);  // later than today's start: today
-  CHECK_EQ(jdv_days_back(DAY0, DAY0 - 1), 1);
-  CHECK_EQ(jdv_days_back(DAY0, DAY0 - 86400), 1);  // yesterday's midnight
-  CHECK_EQ(jdv_days_back(DAY0, DAY0 - 86401), 2);
+  CHECK_EQ(jdv_local_midnight(0), 1577836800u);  // 2020-01-01 00:00 on the clock
+  CHECK_EQ(jdv_local_midnight(d) - jdv_local_midnight((uint16_t)(d - 1)), 86400);
+
+  // Clock minutes of a day (D-111): a plain day, and one where DST starts at 02:00.
+  JdvDayClock c;
+  jdv_clock_plain(&c, DAY0, 4);
+  CHECK_EQ(c.n_min, 1440);
+  CHECK_EQ(jdv_clock_min(&c, 0), 0);
+  CHECK_EQ(jdv_clock_min(&c, 1439), 1439);
+  CHECK_EQ(jdv_clock_min_at(&c, DAY0 - 1), -1);
+  CHECK_EQ(jdv_clock_min_at(&c, DAY0 - 60), -1);
+  CHECK_EQ(jdv_clock_min_at(&c, DAY0 - 61), -2);
+  CHECK_EQ(jdv_clock_min_at(&c, DAY0 + 90 * 60 + 59), 90);
+  c.n_min = 1380;
+  c.n_seg = 2;
+  c.seg[1].from = 120;
+  c.seg[1].shift = 60;
+  CHECK_EQ(jdv_clock_min(&c, 119), 119);
+  CHECK_EQ(jdv_clock_min(&c, 120), 180);
+  CHECK_EQ(jdv_clock_min_at(&c, DAY0 + 1380 * 60), 1440);
+  CHECK(!jdv_travel_day(1380));
+  CHECK(!jdv_travel_day(1500));
+  CHECK(jdv_travel_day(1379));
+  CHECK(jdv_travel_day(1501));
 
   // Sessions a day takes: those overlapping the day before or the day (F-31).
+  const uint32_t prev_start = DAY0 - 86400, next_start = DAY0 + 86400;
   JdvSession a = { .type = JDV_ACT_SLEEP, .start = DAY0 - 86400 - 600, .end = DAY0 - 86400 };
-  CHECK(!jdv_session_for_day(&a, DAY0));  // ends as the day before starts
+  CHECK(!jdv_session_for_day(&a, prev_start, next_start));  // ends as the day before starts
   a.end += 60;
-  CHECK(jdv_session_for_day(&a, DAY0));
+  CHECK(jdv_session_for_day(&a, prev_start, next_start));
   a = (JdvSession){ .type = JDV_ACT_WALK, .start = DAY0 + 86400, .end = DAY0 + 86400 + 600 };
-  CHECK(!jdv_session_for_day(&a, DAY0));  // starts as the next day starts
+  CHECK(!jdv_session_for_day(&a, prev_start, next_start));  // starts as the next day starts
   a.start -= 60;
-  CHECK(jdv_session_for_day(&a, DAY0));
+  CHECK(jdv_session_for_day(&a, prev_start, next_start));
 }
 
 static void test_sleep_periods(void) {
@@ -488,6 +520,125 @@ static void test_weekly(void) {
   CHECK_EQ(w[11], 435);
 }
 
+// DST days (D-111, D-113): 23 and 25 hours, every minute counted, bitmaps and
+// the timeline by clock minute; a clock minute the day lacks or has twice is
+// left out of the bitmaps, so SRI skips it (§4.4).
+static void test_dst_days(void) {
+  JdvDay day;
+  JdvDayBitmaps bm;
+  static uint8_t tl[JDV_MIN_PER_DAY];
+
+  // DST starts: 02:00 is 03:00, 1,380 minutes.
+  reset_day();
+  clock_change(1380, 120, 60);
+  add_sleep(-60, 360);  // 23:00 to 07:00 on the clock: 7 hours
+  JdvDayInput in = input(1380);
+  jdv_derive_day(&in, &day, &bm, tl);
+  CHECK(!(day.flags & JDV_DF_PARTIAL));
+  CHECK(!(day.flags & JDV_DF_TRAVEL));
+  CHECK_EQ(day.utc_offset_q, 4);
+  CHECK_EQ(day.steps, 1380);  // the minutes' sum (1 step each)
+  CHECK_EQ(day.worn_minutes, 1380);
+  CHECK_EQ(day.sleep_start, -60);
+  CHECK_EQ(day.sleep_end, 420);
+  CHECK_EQ(day.time_in_bed_min, 420);
+  CHECK(jdv_bit(bm.sleep, 100));
+  CHECK(!jdv_bit(bm.worn, 150));   // 02:30 did not happen
+  CHECK(!jdv_bit(bm.sleep, 150));
+  CHECK(jdv_bit(bm.sleep, 200));   // minute 140
+  CHECK(jdv_bit(bm.sleep, 419));
+  CHECK(!jdv_bit(bm.sleep, 420));
+  CHECK(jdv_bit(bm.worn, 1439));
+  CHECK_EQ(tl[150], JDV_TL_NONE);
+  CHECK_EQ(tl[200], JDV_TL_SLEEP);
+  CHECK_EQ(tl[1439], JDV_TL_MOVING);
+  // Today at 03:30 on the clock: minute 150 of the day.
+  derive_at(&day, tl, 150);
+  CHECK(day.flags & JDV_DF_PARTIAL);
+  CHECK_EQ(tl[209], JDV_TL_SLEEP);
+  CHECK_EQ(tl[210], JDV_TL_FUTURE);
+
+  // DST ends: 03:00 is 02:00 again, 1,500 minutes.
+  reset_day();
+  clock_change(1500, 180, -60);
+  const JdvMinute off = { .flags = JDV_MF_INVALID };
+  set_range(120, 180, off);  // 02:00–03:00 the first time: not worn
+  in = input(1500);
+  jdv_derive_day(&in, &day, &bm, tl);
+  CHECK(!(day.flags & JDV_DF_TRAVEL));
+  CHECK_EQ(day.worn_minutes, 1440);
+  CHECK_EQ(day.steps, 1440);
+  CHECK(!jdv_bit(bm.worn, 150));  // twice on the clock: left out
+  CHECK(jdv_bit(bm.worn, 119));
+  CHECK(jdv_bit(bm.worn, 180));
+  CHECK_EQ(tl[150], JDV_TL_MOVING);  // the later of the two
+  CHECK_EQ(tl[1439], JDV_TL_MOVING);
+  // A night that ends in the repeated hour, the second time.
+  add_sleep(-60, 200);  // until minute 200: 02:20 on the clock
+  in = input(1500);
+  jdv_derive_day(&in, &day, &bm, NULL);
+  CHECK_EQ(day.sleep_end, 140);
+  CHECK_EQ(day.time_in_bed_min, 260);
+}
+
+// A travel day (more than an hour off 24 h, D-112): flagged, its minutes all
+// kept, and left out of the steps and still-time averages, the zone's
+// history, the weekly steps and the wake-time spread. Sleep and RHR keep it.
+static void test_travel(void) {
+  JdvDay day;
+  static uint8_t tl[JDV_MIN_PER_DAY];
+  reset_day();
+  clock_change(1800, 1440, -360);  // 30 hours: 6 hours west at midnight
+  add_sleep(1700, 1800);
+  derive(&day, tl);
+  CHECK(day.flags & JDV_DF_TRAVEL);
+  CHECK(day.flags & JDV_DF_VALID);
+  CHECK_EQ(day.steps, 1800);
+  CHECK_EQ(day.worn_minutes, 1800);
+  CHECK_EQ(day.sleep_start, 1700 - 360);
+  CHECK_EQ(tl[1350], JDV_TL_SLEEP);  // minute 1710, the later 22:30
+
+  JdvConfig cfg = { 0 };
+  JdvSummary s;
+  const uint16_t today = 1000 + 40;
+  make_days(41, 7400);
+  days[40].flags |= JDV_DF_PARTIAL;
+  days[37].flags |= JDV_DF_TRAVEL;
+  days[37].steps = 30000;
+  days[37].long_still_spells = 9;
+  days[37].sleep_end = 900;
+  days[37].est_sleep_min = 300;
+  for (int i = 0; i < 41; i++) jdv_apply_zone(days, 41, i, &cfg);
+  jdv_summarize(days, 41, today, &cfg, &s);
+  CHECK(s.steps_ok);
+  CHECK_EQ(s.steps_mean, 7400);
+  CHECK_EQ(s.in_zone_of, 6);
+  CHECK_EQ(s.in_zone, 6);
+  CHECK_EQ(s.steps_trend, JDV_TREND_USUAL);
+  CHECK_EQ(s.spells_x10, 10);
+  CHECK_EQ(s.still_trend, JDV_TREND_USUAL);
+  CHECK_EQ(s.wake_spread_min, 0);
+  CHECK(s.sleep_mean_min < 435);  // the night counts for sleep
+  // The zone's history leaves it out.
+  make_days(11, 7000);
+  for (int i = 6; i < 10; i++) {
+    days[i].flags |= JDV_DF_TRAVEL;
+    days[i].steps = 30000;
+  }
+  jdv_apply_zone(days, 11, 10, &cfg);
+  CHECK_EQ(days[10].zone_low, 6500);
+  CHECK_EQ(days[10].zone_high, 7500);
+  // So do the weekly steps.
+  int32_t w[12];
+  uint16_t wed = jdv_day_index(2026, 12, 9);
+  make_days(100, 7000);
+  for (int i = 0; i < 100; i++) days[i].day_index = (uint16_t)(wed - 99 + i);
+  days[98].steps = 30000;
+  days[98].flags |= JDV_DF_TRAVEL;
+  jdv_weekly_steps(days, 100, wed, w);
+  CHECK_EQ(w[11], 7000);
+}
+
 // ------------------------------------------------------------ edge fixtures (docs/CODE-REVIEW.md §11)
 //
 // These pin what the code does at the edges of each rule. Where an approved
@@ -534,9 +685,7 @@ static void test_edges_day(void) {
   CHECK_EQ(tl[130], JDV_TL_SLEEP);
   // The stored sleep bitmap stays session by session (SRI, §4.4).
   JdvDayBitmaps bm;
-  JdvDayInput in = { .day_index = 100, .day_start = DAY0, .mins = cur, .prev_mins = prev,
-                     .sessions = ses, .n_sessions = nses, .steps_total = -1,
-                     .now_min = JDV_MIN_PER_DAY, .vmc_still = JDV_VMC_UNCALIBRATED };
+  JdvDayInput in = input(JDV_MIN_PER_DAY);
   jdv_derive_day(&in, &day, &bm, NULL);
   CHECK(jdv_bit(bm.sleep, 100));
   CHECK(!jdv_bit(bm.sleep, 130));
@@ -850,6 +999,8 @@ int main(void) {
   test_sri();
   test_summary();
   test_weekly();
+  test_dst_days();
+  test_travel();
   test_edges_day();
   test_edges_summary();
   test_text();

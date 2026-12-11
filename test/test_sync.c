@@ -62,11 +62,25 @@ void jdv_persist_delete(uint32_t key) {
 
 // ------------------------------------------------------------ a store to sync
 
-#define TODAY 2533
-#define T0 1797292800u  // today's local midnight
+#define TODAY 2533      // 8 December 2026
+#define T0 1796684400u  // today's start: local midnight at UTC+1
 #define FIRST (TODAY - 99)
+#define SPRING (TODAY - 30)  // a 23-hour day (DST starts at 01:00 UTC)
+#define AUTUMN (TODAY - 10)  // a 25-hour day (DST ends at 01:00 UTC)
 
 static JdvStoreState st;
+static JdvTzLog s_tz;  // UTC+1, +2 from SPRING to AUTUMN (the dump sends it to test_pkjs.js)
+
+static void make_log(void) {
+  memset(&s_tz, 0, sizeof(s_tz));
+  s_tz.seen_at = T0 + 600 * 60;
+  s_tz.n = 3;
+  s_tz.e[0] = (JdvTzEntry){ .at = 0, .off_q = 4, .flags = JDV_TZF_EXACT };
+  s_tz.e[1] = (JdvTzEntry){ .at = jdv_local_midnight(SPRING) + 3600, .off_q = 8, .flags = JDV_TZF_EXACT };
+  s_tz.e[2] = (JdvTzEntry){ .at = jdv_local_midnight(AUTUMN) + 3600, .off_q = 4, .flags = JDV_TZF_EXACT };
+}
+
+static int day_min(int d) { return tz_day_min(&s_tz, (uint16_t)d); }
 
 static int ses_count(int d) { return d % 7 == 0 ? 0 : d % 7 == 1 ? 30 : d % 3; }
 static bool has_bmp(int d) { return d > TODAY - 30 && d % 5 != 0; }  // stored, worn
@@ -77,8 +91,9 @@ static bool block_empty(int d, int b) { return b < 8 || (d + b) % 11 == 0; }
 
 static void fill_store(void) {
   memset(s_kv, 0, sizeof(s_kv));
+  make_log();
   store_state_init(&st, 2);
-  static JdvMinute mins[JDV_MIN_PER_DAY];
+  static JdvMinute mins[JDV_MAX_DAY_MIN];
   for (int d = FIRST; d <= TODAY; d++) {
     JdvDay day = { .day_index = (uint16_t)d, .algo_version = 1, .flags = 1, .steps = (uint32_t)d * 3,
                    .utc_offset_q = 4, .sleep_start = -90, .sri_7d = JDV_SRI_NONE };
@@ -94,12 +109,12 @@ static void fill_store(void) {
       store_put_bitmaps(&st, (uint16_t)d, &b);
     }
     if (has_min(d)) {
-      for (int i = 0; i < JDV_MIN_PER_DAY; i++) {
+      for (int i = 0; i < day_min(d); i++) {
         int b = i / JDV_MIN_PER_BLOCK;
         mins[i] = block_empty(d, b) ? (JdvMinute){ .flags = JDV_MF_MISSING }
                                     : (JdvMinute){ .steps = (uint8_t)d, .vmc = (uint16_t)i };
       }
-      store_put_minutes(&st, (uint16_t)d, mins, 0, 0);
+      store_put_minutes(&st, (uint16_t)d, day_min(d), mins, 0, 0);
     }
   }
   st.min_end = T0 + 600 * 60;  // ingested up to 10:00 today
@@ -111,7 +126,7 @@ static void fill_store(void) {
 static int u16(const uint8_t *p) { return p[0] | p[1] << 8; }
 
 typedef struct {
-  int days[TODAY + 1], bmps[TODAY + 1], ses[TODAY + 1], blocks[TODAY + 1][JDV_MIN_BLOCKS];
+  int days[TODAY + 1], bmps[TODAY + 1], ses[TODAY + 1], blocks[TODAY + 1][JDV_MAX_MIN_BLOCKS];
   int msgs[16], done_counts[4], again, max_reads, max_len, n_msgs;
   bool done, order_ok;
 } Seen;
@@ -130,7 +145,7 @@ static void dump(int cmd, const uint8_t *buf, int len) {
 static void run(Seen *s, uint16_t from, int cap, int skip_after, JdvSyncIter *it) {
   memset(s, 0, sizeof(*s));
   s->order_ok = true;
-  jdv_sync_begin(it, from, TODAY, T0);
+  jdv_sync_begin(it, from, TODAY, &s_tz);
   int last_cmd = 0, mins_msgs = 0;
   for (int guard = 0; guard < 100000; guard++) {
     int len = -1;
@@ -178,7 +193,7 @@ static void run(Seen *s, uint16_t from, int cap, int skip_after, JdvSyncIter *it
         while (i < len) {
           int d = u16(s_buf + i), b = s_buf[i + 2], n = s_buf[i + 3];
           s->blocks[d][b]++;
-          CHECK_EQ(n, b == JDV_MIN_BLOCKS - 1 ? 12 : JDV_MIN_PER_BLOCK);
+          CHECK_EQ(n, store_block_len(b, day_min(d)));  // 12 in the last block of 24 h
           CHECK_EQ(s_buf[i + 4], d & 0xFF);
           CHECK_EQ(u16(s_buf + i + 5), b * JDV_MIN_PER_BLOCK);
           i += 4 + n * 6;
@@ -211,9 +226,10 @@ static void check_complete(const Seen *s, int from, bool minutes) {
     int ws = want && d > TODAY - 90 && ses_count(d) > 0;
     if (s->ses[d] != ws) once = false;
     ses += s->ses[d];
-    for (int b = 0; b < JDV_MIN_BLOCKS; b++) {
+    for (int b = 0; b < JDV_MAX_MIN_BLOCKS; b++) {
       // Ingested up to 10:00 today: blocks from 09:48 (14) on are not read today.
-      int wm = minutes && want && has_min(d) && !block_empty(d, b) && (d < TODAY || b <= 14);
+      int wm = minutes && want && has_min(d) && b < store_min_blocks(day_min(d)) &&
+               !block_empty(d, b) && (d < TODAY || b <= 14);
       if (s->blocks[d][b] != wm) once = false;
       blocks += s->blocks[d][b];
     }
@@ -271,9 +287,30 @@ static void test_settings(void) {
 }
 
 static void test_meta(void) {
-  uint8_t m[JDV_META_SIZE];
-  CHECK_EQ(jdv_sync_meta(m, &st, TODAY, -300, 1048576, 0x0102, 3, &SET), JDV_META_SIZE);
+  uint8_t m[JDV_META_MAX];
+  CHECK_EQ(jdv_sync_meta(m, &st, TODAY, -300, 1048576, 0x0102, 3, &SET, &s_tz), JDV_META_SIZE + 1 + 3 * 6);
   CHECK_EQ(JDV_META_SIZE, 27);
+  CHECK_EQ(JDV_META_MAX, 274);
+  // The offset log after the settings (D-111): count, then (u32 at, i8 offset, u8 flags).
+  CHECK_EQ(m[27], 3);
+  CHECK_EQ(u16(m + 28) | (u16(m + 30) << 16), 0);
+  CHECK_EQ(m[32], 4);
+  CHECK_EQ(m[33], JDV_TZF_EXACT);
+  CHECK_EQ((uint32_t)(u16(m + 40) | (u16(m + 42) << 16)), jdv_local_midnight(AUTUMN) + 3600);
+  CHECK_EQ(m[44], 4);
+  JdvTzLog west = s_tz;
+  west.e[2].off_q = -20;  // a trip west: negative offsets
+  west.e[2].flags = 0;
+  jdv_sync_meta(m, &st, TODAY, -300, 1048576, 0x0102, 3, &SET, &west);
+  CHECK_EQ((int8_t)m[44], -20);
+  CHECK_EQ(m[45], 0);
+  JdvTzLog full = s_tz;
+  full.n = JDV_TZ_MAX;
+  CHECK_EQ(jdv_sync_meta(m, &st, TODAY, -300, 1048576, 0x0102, 3, &SET, &full), JDV_META_MAX);
+  full.n = JDV_TZ_MAX + 1;  // not a log: sent as none
+  CHECK_EQ(jdv_sync_meta(m, &st, TODAY, -300, 1048576, 0x0102, 3, &SET, &full), JDV_META_SIZE + 1);
+  CHECK_EQ(m[27], 0);
+  jdv_sync_meta(m, &st, TODAY, -300, 1048576, 0x0102, 3, &SET, &s_tz);
   CHECK_EQ(m[0], JDV_SYNC_PROTOCOL);
   CHECK_EQ(m[3], 2);
   CHECK_EQ(u16(m + 4), TODAY);
@@ -287,7 +324,7 @@ static void test_meta(void) {
   CHECK_EQ(u16(m + 23), 270);
   CHECK_EQ(u16(m + 25), 3);  // the app's patch, after the settings (F-23)
   // 11.19.6 must work (F-23): major and minor share one u16.
-  jdv_sync_meta(m, &st, TODAY, -300, 1048576, 11 << 8 | 19, 6, &SET);
+  jdv_sync_meta(m, &st, TODAY, -300, 1048576, 11 << 8 | 19, 6, &SET, &s_tz);
   CHECK_EQ(m[16], 19);
   CHECK_EQ(m[17], 11);
   CHECK_EQ(u16(m + 25), 6);
@@ -323,7 +360,7 @@ static void test_skip_minutes(void) {
   CHECK(seen.done);
   CHECK_EQ(jdv_sync_cursor(&it), TODAY - 20);
   // Skipped before any minutes: none at all.
-  jdv_sync_begin(&it, 0, TODAY, T0);
+  jdv_sync_begin(&it, 0, TODAY, &s_tz);
   jdv_sync_skip_minutes(&it);
   int len, cmd, mins = 0;
   while ((cmd = jdv_sync_next(&it, &st, s_buf, 8170, &len)) != 0) mins += cmd == JDV_CMD_MIN;
@@ -336,13 +373,13 @@ static void test_skip_minutes(void) {
 // packs nothing and reads nothing.
 static void test_bad_input(void) {
   JdvSyncIter it;
-  jdv_sync_begin(&it, TODAY + 5, TODAY, T0);
+  jdv_sync_begin(&it, TODAY + 5, TODAY, &s_tz);
   CHECK_EQ(it.from, 0);
   run(&seen, TODAY + 5, 8170, -1, &it);
   check_complete(&seen, FIRST, true);
   CHECK_EQ(jdv_sync_cursor(&it), TODAY - 1);
 
-  jdv_sync_begin(&it, 0, TODAY, T0);
+  jdv_sync_begin(&it, 0, TODAY, &s_tz);
   int len = -1;
   s_reads = 0;
   CHECK_EQ(jdv_sync_next(&it, &st, s_buf, 16, &len), 0);
@@ -357,7 +394,7 @@ static void test_bad_input(void) {
 // so the next sync sends it and every day after it.
 static void test_hold(void) {
   JdvSyncIter it;
-  jdv_sync_begin(&it, TODAY - 1, TODAY, T0);
+  jdv_sync_begin(&it, TODAY - 1, TODAY, &s_tz);
   CHECK_EQ(it.hold, JDV_NO_DAY);
   CHECK_EQ(jdv_sync_cursor(&it), TODAY - 1);
   it.hold = TODAY - 5;  // before the phone's cursor too
@@ -386,13 +423,31 @@ static void test_gap(void) {
   fill_store();
 }
 
+// The 23- and 25-hour days (D-111, D-113): 33 and 36 minute blocks, every
+// one sent, the last of each shorter.
+static void test_dst_days(void) {
+  CHECK_EQ(day_min(SPRING), 1380);
+  CHECK_EQ(day_min(AUTUMN), 1500);
+  CHECK_EQ(tz_day_start(&s_tz, TODAY), T0);
+  JdvSyncIter it;
+  run(&seen, 0, 8170, -1, &it);
+  check_complete(&seen, FIRST, true);
+  CHECK_EQ(seen.blocks[AUTUMN][35], !block_empty(AUTUMN, 35));
+  CHECK_EQ(seen.blocks[SPRING][33], 0);
+  int n = 0;
+  for (int b = 0; b < JDV_MAX_MIN_BLOCKS; b++) n += seen.blocks[AUTUMN][b];
+  int want = 0;
+  for (int b = 0; b < 36; b++) want += !block_empty(AUTUMN, b);
+  CHECK_EQ(n, want);
+}
+
 // An empty store: DONE straight away.
 static void test_empty(void) {
   memset(s_kv, 0, sizeof(s_kv));
   JdvStoreState empty;
   store_state_init(&empty, 2);
   JdvSyncIter it;
-  jdv_sync_begin(&it, 0, TODAY, T0);
+  jdv_sync_begin(&it, 0, TODAY, &s_tz);
   int len;
   CHECK_EQ(jdv_sync_next(&it, &empty, s_buf, 8170, &len), JDV_CMD_DONE);
   CHECK_EQ(jdv_sync_next(&it, &empty, s_buf, 8170, &len), 0);
@@ -410,13 +465,14 @@ int main(int argc, char **argv) {
   test_hold();
   test_bad_input();
   test_gap();
+  test_dst_days();
   if (argc > 1) {
     s_dump = fopen(argv[1], "w");
     if (s_dump) {
-      uint8_t m[JDV_META_SIZE];
-      jdv_sync_meta(m, &st, TODAY, 60, 1048576, 11 << 8 | 19, 6, &SET);  // app 11.19.6
+      uint8_t m[JDV_META_MAX];
+      int n = jdv_sync_meta(m, &st, TODAY, 60, 1048576, 11 << 8 | 19, 6, &SET, &s_tz);  // app 11.19.6
       fprintf(s_dump, "[");
-      dump(JDV_CMD_META, m, JDV_META_SIZE);
+      dump(JDV_CMD_META, m, n);
       JdvSyncIter it;
       run(&seen, 0, 2000, -1, &it);
       fprintf(s_dump, "\n]\n");

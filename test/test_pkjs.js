@@ -103,7 +103,7 @@ function sync(p, list, cursor) {
 
 var p = phone(0);
 eq(p.sent[0].Cmd, 1, 'HELLO first');
-eq(p.sent[0].Seq, 2, 'HELLO carries the protocol');
+eq(p.sent[0].Seq, 3, 'HELLO carries the protocol');
 var acks = sync(p, msgs, 2532);
 eq(acks[0].Cursor, 0, 'META ack: an empty phone starts at 0');
 check(acks.every(function (a, i) { return a.Cmd === 2 && a.Seq === i + 1 && a.Status === 0; }), 'every message acked OK');
@@ -117,12 +117,22 @@ eq(meta.watch.persist_max, 1048576, 'META persist max');
 eq(meta.watch.app, 11 << 8 | 19, 'META app version 11.19');
 eq(meta.watch.app_patch, 6, 'META app patch (F-23)');
 eq(exporter.info(0, meta, null).app_version, '11.19.6', 'archive app version: major.minor.patch');
-// An older watch's 25-byte META (before F-23): no patch, and "major.minor" as before.
+// A watch before protocol 3 sends no offset log (D-111): its META is refused and nothing stored.
 var pOldWatch = phone(0);
-eq(pOldWatch.send({ Cmd: 10, Seq: 1, Data: msgs[0].data.slice(0, 25) }).Status, 0, 'a 25-byte META is accepted');
-var oldWatchMeta = JSON.parse(pOldWatch.data.meta);
-eq(oldWatchMeta.watch.app_patch, null, 'a 25-byte META has no patch');
-eq(exporter.info(0, oldWatchMeta, null).app_version, '11.19', 'archive app version without a patch');
+eq(pOldWatch.send({ Cmd: 10, Seq: 1, Data: msgs[0].data.slice(0, 25) }).Status, 2, 'a 25-byte META is refused');
+eq(pOldWatch.send({ Cmd: 10, Seq: 2, Data: msgs[0].data.slice(0, 27) }).Status, 2, 'a META without a log is refused');
+eq(pOldWatch.data.z, undefined, 'no log stored');
+check(!pOldWatch.data.meta || !JSON.parse(pOldWatch.data.meta).watch, 'nothing of it stored');
+var demoOld = msgs[0].data.slice(0, 27);
+demoOld[3] = 0;
+eq(pOldWatch.send({ Cmd: 10, Seq: 3, Data: demoOld }).Status, 0, 'demo data: its settings are taken without a log');
+var badCount = msgs[0].data.slice();
+badCount[27] += 1;
+eq(phone(0).send({ Cmd: 10, Seq: 1, Data: badCount }).Status, 2, 'a log count that does not fit is refused');
+// A META without the patch (before F-23): "major.minor" as before.
+var noPatch = JSON.parse(JSON.stringify(meta));
+noPatch.watch.app_patch = null;
+eq(exporter.info(0, noPatch, null).app_version, '11.19', 'archive app version without a patch');
 // meta stored by an older phone script has no app_patch at all.
 var storedOld = JSON.parse(JSON.stringify(meta));
 delete storedOld.watch.app_patch;
@@ -168,6 +178,22 @@ eq(m[0], 2532 & 0xff, 'minute steps');
 eq(u16(m, 1), 21 * 42, 'minute vmc');
 var last = bytesOf(p.data['m:2026-12-07:34']);
 eq(last.length, 72, 'last block length');
+
+// Days as lived (D-111): the watch's offset log, stored as "z". UTC+1, and +2 from the
+// spring change of SPRING to the autumn change of AUTUMN (test_sync.c).
+var SPRING = 2533 - 30, AUTUMN = 2533 - 10;
+function L(day) { return (day + 18262) * 86400; }
+var z = JSON.parse(p.data.z);
+eq(JSON.stringify(z), JSON.stringify([[0, 60, 1], [L(SPRING) + 3600, 120, 1], [L(AUTUMN) + 3600, 60, 1]]), 'offset log stored');
+eq(exporter.dayStart(z, 2533), 1796684400, 'today starts at local midnight, UTC+1');
+eq(exporter.dayMinutes(z, SPRING), 1380, 'the spring day: 23 hours');
+eq(exporter.dayMinutes(z, AUTUMN), 1500, 'the autumn day: 25 hours');
+eq(exporter.dayStart(z, AUTUMN), L(AUTUMN) - 7200, 'the autumn day starts in summer time');
+eq(exporter.dayIndex('2026-12-08'), 2533, 'day index of a date');
+eq(bytesOf(p.data['m:' + dateOf(AUTUMN) + ':34']).length, 252, 'the autumn day: block 34 is whole');
+eq(bytesOf(p.data['m:' + dateOf(AUTUMN) + ':35']).length, 180, 'the autumn day: block 35, 30 minutes');
+eq(bytesOf(p.data['m:' + dateOf(SPRING) + ':32']).length, 216, 'the spring day: block 32, 36 minutes');
+eq(p.data['m:' + dateOf(SPRING) + ':33'], undefined, 'the spring day: no block 33');
 
 // The counts DONE reports match what was stored.
 var done = msgs[msgs.length - 1].data;
@@ -359,6 +385,15 @@ eq(exporter.fileName('export', Date.UTC(2026, 11, 9, 12), 2), 'baseline-export-2
 
 var arc = JSON.parse(embedded(html, 'archive_data'));
 eq(arc.format, 'baseline-export', 'archive format');
+eq(arc.schema_version, 2, 'archive schema 2: days as lived');
+eq(arc.utc_offsets.length, 3, 'archive: the offset log');
+eq(JSON.stringify(arc.utc_offsets[1]), JSON.stringify({ from: '2026-11-08T01:00:00Z', utc_offset_min: 120, exact: true }), 'archive: an offset change');
+eq(arc.minutes.starts['2026-12-08'], '2026-12-07T23:00:00Z', 'archive: the day starts at local midnight');
+eq(arc.minutes.starts[dateOf(AUTUMN)], '2026-11-27T22:00:00Z', 'archive: the autumn day starts in summer time');
+eq(Buffer.from(arc.minutes.days[dateOf(AUTUMN)], 'base64').length, 1500 * 6, 'archive: the autumn day has 1,500 minutes');
+eq(Buffer.from(arc.minutes.days[dateOf(SPRING)], 'base64').length, 1380 * 6, 'archive: the spring day has 1,380 minutes');
+var ma = Buffer.from(arc.minutes.days[dateOf(AUTUMN)], 'base64');
+eq(u16(ma, 1499 * 6 + 1), 1499, 'archive: the autumn day\'s last minute');
 eq(arc.app_version, '11.19.6', 'archive header app version (F-23)');
 eq(arc.part.index + '/' + arc.part.count, '1/1', 'one part with the default limit');
 eq(arc.daily.length, 100, 'archive daily');
@@ -528,7 +563,7 @@ eq(pg.send({ Cmd: 13, Seq: 5, Data: sesMsg.data.slice(0, sesMsg.data.length - 5)
 eq(pg.send({ Cmd: 14, Seq: 6, Data: minMsg.data.slice(0, minMsg.data.length - 1) }).Status, 2, 'F-11: truncated MIN');
 var block35 = minMsg.data.slice(0, 4 + 42 * 6);
 block35[2] = 35;
-eq(pg.send({ Cmd: 14, Seq: 7, Data: block35 }).Status, 2, 'F-11: MIN block 35');
+eq(pg.send({ Cmd: 14, Seq: 7, Data: block35 }).Status, 2, 'F-11: MIN block 35 of a 24-hour day');
 var short34 = minMsg.data.slice(0, 4 + 42 * 6);
 short34[2] = 34;  // block 34 holds 12 minutes, not 42
 eq(pg.send({ Cmd: 14, Seq: 8, Data: short34 }).Status, 2, 'F-11: MIN block 34 with 42 minutes');
@@ -543,6 +578,44 @@ eq(pg.send({ Cmd: 15, Seq: 13, Data: counts }).Status, 2, 'F-34: DONE without a 
 eq(JSON.parse(pg.data.meta).sync_day, 0, 'F-34: no cursor stored');
 eq(pg.send({ Cmd: 15, Seq: 14, Data: counts, Cursor: 2532 }).Status, 0, 'F-34: a valid DONE');
 eq(JSON.parse(pg.data.meta).sync_day, 2532, 'F-34: its cursor stored');
+
+// Minute blocks follow the day's length in the log (D-111): block 35 of the autumn day holds
+// 30 minutes; 42 there, or block 36, is refused.
+var pz = phone(0);
+pz.send({ Cmd: 10, Seq: 1, Data: msgs[0].data });
+function minBlock(day, block, n) {
+  var a = [day & 255, day >> 8, block, n];
+  for (var i = 0; i < n * 6; i++) a.push(i % 6 === 5 ? 0 : 1);
+  return a;
+}
+eq(pz.send({ Cmd: 14, Seq: 2, Data: minBlock(AUTUMN, 35, 30) }).Status, 0, 'MIN: block 35 of the autumn day');
+eq(pz.send({ Cmd: 14, Seq: 3, Data: minBlock(AUTUMN, 35, 42) }).Status, 2, 'MIN: 42 minutes in its block 35');
+eq(pz.send({ Cmd: 14, Seq: 4, Data: minBlock(AUTUMN, 36, 1) }).Status, 2, 'MIN: block 36 of the autumn day');
+eq(pz.send({ Cmd: 14, Seq: 5, Data: minBlock(SPRING, 32, 36) }).Status, 0, 'MIN: block 32 of the spring day');
+eq(pz.send({ Cmd: 14, Seq: 6, Data: minBlock(SPRING, 33, 12) }).Status, 2, 'MIN: block 33 of the spring day');
+eq(pz.send({ Cmd: 14, Seq: 7, Data: minBlock(SPRING, 32, 0) }).Status, 2, 'MIN: an empty block');
+
+// A watch whose log dropped its oldest entries (a full log): the phone keeps its own before
+// the watch's first entry. A trip to New York (UTC-5) since.
+var trip = msgs[0].data.slice(0, 27), tripAt = L(AUTUMN + 5) + 7 * 3600;
+trip.push(2);
+[[L(AUTUMN) + 3600, 4, 1], [tripAt, -20, 0]].forEach(function (e) {
+  trip.push(e[0] & 255, (e[0] >> 8) & 255, (e[0] >> 16) & 255, (e[0] >>> 24) & 255, e[1] & 255, e[2]);
+});
+eq(pz.send({ Cmd: 10, Seq: 8, Data: trip }).Status, 0, 'META with a later log');
+var zm = JSON.parse(pz.data.z);
+eq(zm.length, 4, 'logs merged: the phone\'s first two and the watch\'s two');
+eq(zm[1][1], 120, 'the phone\'s summer time kept');
+eq(JSON.stringify(zm[3]), JSON.stringify([tripAt, -300, 0]), 'the trip, from when the watch saw it');
+eq(exporter.dayMinutes(zm, AUTUMN + 5), 30 * 60, 'the day of the trip: from midnight at UTC+1 to midnight at UTC-5');
+eq(pz.send({ Cmd: 10, Seq: 9, Data: msgs[0].data }).Status, 0, 'the first log again');
+eq(JSON.parse(pz.data.z).length, 3, 'a log from 0 replaces all of the phone\'s');
+// A damaged "z" is not used: days of 24 hours until the next sync.
+var zd = JSON.parse(JSON.stringify(pz.data));
+zd.z = '[[5,60,1],[3,60,1]]';
+var pzd = phone(0, zd);
+check(pzd.logs.some(function (l) { return /^z: the stored value is not valid/.test(l); }), 'damaged z logged');
+eq(exporter.checkLog([[0, 60, 1], [100, 61, 0]]), null, 'an offset that is not quarter-hours');
 
 // Values of the wrong shape read back take their defaults (F-10), and settings are cleaned
 // before the page shows them (F-33). A damaged index asks the watch for everything again.

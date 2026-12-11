@@ -8,7 +8,7 @@
 //
 // In a launch (§3): step 5, at the start of every launch (init), and at the end
 // of a wakeup run (wake_record).
-// Spec: §5 (the last-run value, kind 0x12), §7.11; D-36, D-37, D-70, D-89, D-107.
+// Spec: §5 (the last-run value, kind 0x12), §7.11; D-36, D-37, D-70, D-89, D-107, D-111.
 // Owns: nothing.
 #pragma once
 

@@ -4,12 +4,18 @@
 // Pure: reads the phone's keys (§9.1) through get(key), so test/test_pkjs.js
 // runs it on the messages test_sync.c packs. Values are exact (D-46).
 //
+// Days are local days as lived (D-111): each starts and ends where the
+// watch's offset log (key "z", tz.c) says, so a day of minutes holds 1,380 to
+// 2,048 of them; dayStart() and dayMinutes() are tz.c's, in JS.
+//
 // In a launch (§3): when the settings page opens (index.js builds the files
-// into it) and when the plugin saves to a folder.
-// Spec: §9.3; D-45, D-46, D-83, D-84, D-88. The formats, field by field:
-// docs/EXPORT-FORMATS.md (change it with this file).
+// into it), when the plugin saves to a folder, and in sync (index.js checks
+// each minute block's length with dayMinutes).
+// Spec: §9.3; D-45, D-46, D-83, D-84, D-88, D-111, D-113. The formats, field
+// by field: docs/EXPORT-FORMATS.md (change it with this file).
 
-var DF = { VALID: 1, MAIN_SLEEP: 2, RHR_VALID: 4, SRI_VALID: 8, PAUSED: 16, PARTIAL: 32, ZONE_OVERRIDE: 64 };
+var DF = { VALID: 1, MAIN_SLEEP: 2, RHR_VALID: 4, SRI_VALID: 8, PAUSED: 16, PARTIAL: 32, ZONE_OVERRIDE: 64,
+           TRAVEL: 128 };
 var SESSION_TYPES = { 1: 'sleep', 2: 'restful_sleep', 4: 'walk', 8: 'run', 16: 'workout' };
 
 var COLUMNS = ['date', 'steps', 'worn_hours', 'zone_low', 'zone_high', 'in_zone', 'long_still_spells',
@@ -17,11 +23,14 @@ var COLUMNS = ['date', 'steps', 'worn_hours', 'zone_low', 'zone_high', 'in_zone'
                'estimated_sleep_min', 'nap_min', 'resting_hr_bpm', 'rhr_samples', 'sri_7d',
                'utc_offset_min', 'flags', 'algo_version'];
 
-// Minute blocks (§5): 35 values per day, 42 minutes each (12 in the last); 6 bytes a minute,
-// a multiple of 3, so a day's base64 is its blocks' base64 joined.
-var BLOCKS = 35, PER_BLOCK = 42, MIN_PER_DAY = 1440;
+// Minute blocks (§5): 42 minutes each, the last one shorter; 35 for a day of 24 hours, at most
+// 49 (2,048 minutes). 6 bytes a minute, a multiple of 3, so a day's base64 is its blocks'
+// base64 joined.
+var PER_BLOCK = 42, MIN_PER_DAY = 1440, MAX_DAY_MIN = 2048;
+var MAX_BLOCKS = Math.ceil(MAX_DAY_MIN / PER_BLOCK);
 var MISSING = 'AAAAAAAQ';  // base64 of one minute with only the "missing" flag (0x10)
-var DAY_B64 = MIN_PER_DAY * 8;  // base64 characters of a day (8,640 bytes)
+var DAY_B64 = MIN_PER_DAY * 8;  // base64 characters of a 24-hour day (8,640 bytes)
+var EPOCH_DAYS_1970 = 18262;  // days from 1970-01-01 to 2020-01-01 (day index 0)
 
 function pad2(n) { return n < 10 ? '0' + n : '' + n; }
 
@@ -31,8 +40,54 @@ function repeat(s, n) {
   return out;
 }
 
-var MISSING_BLOCK = repeat(MISSING, PER_BLOCK);
-var MISSING_LAST = repeat(MISSING, MIN_PER_DAY - (BLOCKS - 1) * PER_BLOCK);
+// ------------------------------------------------------------ local days (D-111)
+
+// "2026-12-08" as a day index (days since 2020-01-01).
+function dayIndex(date) {
+  return Math.round(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / 86400000) -
+         EPOCH_DAYS_1970;
+}
+
+// A list read back from key "z": [[at, utc_offset_min, flags], ...], at in UTC seconds and
+// increasing; null if it is not one.
+function checkLog(v) {
+  if (!Array.isArray(v) || !v.length) return null;
+  for (var i = 0; i < v.length; i++) {
+    var e = v[i];
+    if (!Array.isArray(e) || e.length !== 3 || typeof e[0] !== 'number' || e[0] < 0 ||
+        Math.floor(e[0]) !== e[0] || (i && e[0] <= v[i - 1][0]) || typeof e[1] !== 'number' ||
+        e[1] % 15 !== 0 || Math.abs(e[1]) > 1920 || typeof e[2] !== 'number') {
+      return null;
+    }
+  }
+  return v;
+}
+
+// When local day `day` starts, UTC seconds (tz_day_start in tz.c): the first moment whose
+// local date, in the offset of that moment, is `day` or later. The first entry also covers
+// every earlier time.
+function dayStart(log, day) {
+  var midnight = (day + EPOCH_DAYS_1970) * 86400;
+  for (var i = 0; i < log.length; i++) {
+    var c = midnight - log[i][1] * 60;
+    if (i > 0 && c < log[i][0]) c = log[i][0];
+    if (i + 1 === log.length || c < log[i + 1][0]) return c < 0 ? 0 : c;
+  }
+  return midnight;
+}
+
+// Minutes in the day, at most 2,048 (tz_day_min).
+function dayMinutes(log, day) {
+  var a = dayStart(log, day), b = dayStart(log, day + 1);
+  var n = b > a ? Math.floor((b - a) / 60) : 0;
+  return n > MAX_DAY_MIN ? MAX_DAY_MIN : n;
+}
+
+// The minutes in a stored block of a day of n minutes (0: the day has no such block).
+function blockMinutes(n, block) {
+  var left = n - block * PER_BLOCK;
+  return left <= 0 ? 0 : left < PER_BLOCK ? left : PER_BLOCK;
+}
 
 // "2026-12-08" plus n days
 function addDays(date, n) {
@@ -142,24 +197,25 @@ function csv(get, dates) {
   return lines.join('\r\n') + '\r\n';
 }
 
-// A day's minute records as base64 of 8,640 bytes (minute 0 = local midnight), or null
-// when no block is stored.
-function minuteDay(get, date) {
+// A day's n minute records (24 hours unless given) as base64 of 6 × n bytes (minute 0 = the
+// day's start), or null when no block is stored. A block of another length is missing.
+function minuteDay(get, date, n) {
+  if (n === undefined) n = MIN_PER_DAY;
   var out = '', any = false;
-  for (var b = 0; b < BLOCKS; b++) {
-    var v = get('m:' + date + ':' + pad2(b));
-    if (v) {
+  for (var b = 0; blockMinutes(n, b) > 0; b++) {
+    var v = get('m:' + date + ':' + pad2(b)), len = blockMinutes(n, b);
+    if (v && v.length === len * 8) {
       out += v;
       any = true;
     } else {
-      out += b === BLOCKS - 1 ? MISSING_LAST : MISSING_BLOCK;
+      out += repeat(MISSING, len);
     }
   }
   return any ? out : null;
 }
 
 function hasMinutes(get, date) {
-  for (var b = 0; b < BLOCKS; b++) if (get('m:' + date + ':' + pad2(b))) return true;
+  for (var b = 0; b < MAX_BLOCKS; b++) if (get('m:' + date + ':' + pad2(b))) return true;
   return false;
 }
 
@@ -207,7 +263,8 @@ function info(now, meta, settingsValues) {
 //   dates: the days with a summary (all, always complete); minuteDates: this part's minutes;
 //   part: { index, count, from, to }; info: { now, app_version, algo_version, watch, settings }.
 function archive(get, dates, minuteDates, part, info) {
-  var sessions = [], sleep = {}, worn = {}, days = {};
+  var sessions = [], sleep = {}, worn = {}, days = {}, starts = {};
+  var log = checkLog(readJSON(get, 'z'));
   if (dates.length) {
     // Sessions are kept per start day, which can be the day before the first summary.
     for (var d = addDays(dates[0], -1); d <= dates[dates.length - 1]; d = addDays(d, 1)) {
@@ -226,12 +283,22 @@ function archive(get, dates, minuteDates, part, info) {
     }
   }
   for (var k = 0; k < minuteDates.length; k++) {
-    var m = minuteDay(get, minuteDates[k]);
-    if (m) days[minuteDates[k]] = m;
+    var date = minuteDates[k], day = dayIndex(date);
+    var m = minuteDay(get, date, log ? dayMinutes(log, day) : MIN_PER_DAY);
+    if (!m) continue;
+    days[date] = m;
+    // Without a log (a phone that has not synced since protocol 3): midnight in the day's offset.
+    var rec = log ? null : readJSON(get, 'd:' + date);
+    starts[date] = log ? isoUtc(dayStart(log, day))
+                       : rec ? isoUtc((day + EPOCH_DAYS_1970) * 86400 - rec.utc_offset_min * 60) : null;
+  }
+  var offsets = [];
+  for (var z = 0; log && z < log.length; z++) {
+    offsets.push({ from: isoUtc(log[z][0]), utc_offset_min: log[z][1], exact: (log[z][2] & 1) === 1 });
   }
   return {
     format: 'baseline-export',
-    schema_version: 1,
+    schema_version: 2,
     exported_at: isoLocal(info.now),
     app_version: info.app_version,
     algo_version: info.algo_version,
@@ -242,12 +309,15 @@ function archive(get, dates, minuteDates, part, info) {
     sessions: sessions,
     sleep_bitmaps: sleep,
     worn_bitmaps: worn,
-    bitmap_encoding: 'bit i = minute i after local midnight, least significant bit first',
+    bitmap_encoding: 'bit i = clock minute i after local midnight (00:00 to 23:59), least significant ' +
+                     'bit first; a clock minute the day had twice or not at all is 0',
+    utc_offsets: offsets,
     minutes: {
       encoding: 'jdv-minute-v1',
       record_bytes: 6,
       layout: ['steps:u8', 'vmc:u16le', 'hr_bpm:u8', 'orientation:u8', 'flags:u8'],
       flags: { invalid: 1, light_mask: 14, missing: 16 },
+      starts: starts,
       days: days,
     },
   };
@@ -256,5 +326,6 @@ function archive(get, dates, minuteDates, part, info) {
 module.exports = {
   COLUMNS: COLUMNS, DAY_B64: DAY_B64, csv: csv, archive: archive, plan: plan, minuteDay: minuteDay,
   hasMinutes: hasMinutes, fileName: fileName, isoLocal: isoLocal, localTime: localTime, addDays: addDays,
-  info: info, dataDates: dataDates,
+  info: info, dataDates: dataDates, dayIndex: dayIndex, dayStart: dayStart, dayMinutes: dayMinutes,
+  blockMinutes: blockMinutes, checkLog: checkLog, MAX_BLOCKS: MAX_BLOCKS,
 };

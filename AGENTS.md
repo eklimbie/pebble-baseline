@@ -54,6 +54,7 @@ src/c/source_watch.c   ingest: one local day from HealthService
 src/c/source_demo.c    ingest: generated demo days (prototype, D-56)
 src/c/store.{c,h}      persist layout (§5): records, state, pruning, build plan. Pure
 src/c/store_pebble.c   the store's persist calls on the watch
+src/c/tz.{c,h}         the offset log: the watch's UTC offset over time, and each local day's start, length and clock (§4, D-111). Pure
 src/c/derive.{c,h}     metrics (§4): steps, zone, sleep periods, SRI, RHR, still spells, trends; the threshold table. Pure
 src/c/text.{c,h}       display wording and number formatting (§4.7, §7). Pure
 src/c/sync_pack.{c,h}  sync message contents (§6): META, the settings bytes, the record iterator. Pure

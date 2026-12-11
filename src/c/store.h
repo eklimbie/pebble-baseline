@@ -7,12 +7,13 @@
 // In a launch (§3): under steps 1–3. The build reads and writes days here, sync
 // reads what it sends, and the build's finish() prunes and saves the state.
 // Spec: §5 (keys, records, retention); D-07, D-10, D-58, D-59, D-60, D-61, D-62,
-// D-69, D-100.
+// D-69, D-100, D-111, D-113.
 // Owns: no heap memory; store.c keeps a 256-byte scratch value and one group
 // of 8 day records (static), for compares and partial updates.
 #pragma once
 
 #include "derive.h"
+#include "tz.h"
 
 // ------------------------------------------------------------ persist port
 
@@ -36,9 +37,12 @@ int store_last_error(void);
 #define JDV_KIND_SETTINGS 0x10
 #define JDV_KIND_STATE 0x11
 #define JDV_KIND_WAKE 0x12  // the last wakeup run (wake.c, D-89)
+#define JDV_KIND_TZ 0x13  // the offset log (tz.h, D-111)
 
 #define JDV_MIN_PER_BLOCK 42   // 42 × 6 B = 252 B per value
-#define JDV_MIN_BLOCKS 35      // 34 full blocks + 12 minutes
+// A day of n minutes has ceil(n / 42) blocks: 35 for 24 hours (34 full and one
+// of 12), 33 and 36 on the days DST starts and ends, at most 49 (D-113).
+#define JDV_MAX_MIN_BLOCKS ((JDV_MAX_DAY_MIN + JDV_MIN_PER_BLOCK - 1) / JDV_MIN_PER_BLOCK)
 #define JDV_SES_PER_BLOCK 25   // 25 × 10 B = 250 B per value
 #define JDV_SES_BLOCKS 2       // up to 50 sessions starting on one day
 #define JDV_DAYS_PER_BLOCK 8   // 8 × 32 B = 256 B per value
@@ -62,8 +66,8 @@ typedef struct JdvStoreState JdvStoreState;
 // (oldest and newest per kind) and no function looks up a key outside that
 // range, because lookups of absent keys are slow (S8b).
 
-// Minutes of one local day. Blocks where every minute is missing are not
-// stored, so absent = missing.
+// Minutes of one local day of n_min minutes from day_start (tz.h).
+// Blocks where every minute is missing are not stored, so absent = missing.
 //
 // Persist lookups of absent keys and writes get slower as the store grows
 // (S8b), so the minute functions avoid lookups they can answer from
@@ -76,11 +80,12 @@ typedef struct JdvStoreState JdvStoreState;
 // only if present. Blocks in skip are left alone (the caller knows they did
 // not change). Returns the number of values written or deleted (unchanged
 // blocks are left alone; a failed write is not counted).
-uint64_t store_get_minutes(const JdvStoreState *st, uint16_t day, uint32_t day_start,
+uint64_t store_get_minutes(const JdvStoreState *st, uint16_t day, uint32_t day_start, int n_min,
                            JdvMinute *mins);
-int store_put_minutes(JdvStoreState *st, uint16_t day, const JdvMinute *mins, uint64_t present,
-                      uint64_t skip);
-int store_block_len(int block);  // minutes in a minute block: 42, the last one 12
+int store_put_minutes(JdvStoreState *st, uint16_t day, int n_min, const JdvMinute *mins,
+                      uint64_t present, uint64_t skip);
+int store_min_blocks(int n_min);           // blocks of a day of n_min minutes
+int store_block_len(int block, int n_min);  // minutes in that block: 42, the last one the rest
 
 // Sessions that start on this local day (all activity types, D-06).
 // Replaces what was stored for the day. Returns the number stored (max 50).
@@ -119,8 +124,14 @@ uint32_t store_hash(const void *p, int n);
 // One stored minute block for sync: copies it to out (up to 42 minutes) and
 // returns its number of minutes, 0 if it is not stored (no lookup when the
 // state rules it out).
-int store_get_minute_block(const JdvStoreState *st, uint16_t day, uint32_t day_start, int block,
-                           JdvMinute *out);
+int store_get_minute_block(const JdvStoreState *st, uint16_t day, uint32_t day_start, int n_min,
+                           int block, JdvMinute *out);
+
+// The offset log (D-111): one value of its own, kept when the store is
+// cleared (it describes the clock, not the data). False (and *z empty) if
+// there is none.
+bool store_get_tz(JdvTzLog *z);
+void store_put_tz(const JdvTzLog *z);
 
 // ------------------------------------------------------------ state
 
@@ -151,14 +162,19 @@ void store_state_init(JdvStoreState *st, uint8_t source);
 bool store_get_state(JdvStoreState *st, uint8_t source);
 void store_put_state(const JdvStoreState *st);
 
+// How many minutes a stored day has (tz_day_min), so that deleting it
+// looks up only the minute blocks it can have (absent keys are slow, S8b).
+// NULL: 1,440.
+typedef int (*JdvDayMinFn)(uint16_t day);
+
 // Deletes values past retention, oldest first, at most max_days days per kind;
 // minutes the phone already has (days before synced_day) go after 14 days.
 // Returns the number of days pruned.
-int store_prune(JdvStoreState *st, uint16_t today, int max_days);
-// Deletes every record (not the settings), oldest first, at most max_days
-// days per kind per call. Returns true once nothing is left; st is then
-// reset for source and the stored state deleted.
-bool store_clear_step(JdvStoreState *st, uint8_t source, int max_days);
+int store_prune(JdvStoreState *st, uint16_t today, int max_days, JdvDayMinFn day_min);
+// Deletes every record (not the settings or the offset log), oldest first,
+// at most max_days days per kind per call. Returns true once nothing is
+// left; st is then reset for source and the stored state deleted.
+bool store_clear_step(JdvStoreState *st, uint8_t source, int max_days, JdvDayMinFn day_min);
 // Days store_clear_step still has to go through (for a progress bar).
 int store_clear_days(const JdvStoreState *st);
 
@@ -174,10 +190,12 @@ typedef struct {
 } JdvBuildPlan;
 
 // history_days: days the model holds; backfill_days: how far back an empty
-// store reads from the source. Days before src_from are already ingested;
-// today and yesterday are always source days (late records and sessions,
-// D-10), though the source re-reads only minutes from near the cursor (D-100).
-void jdv_build_plan(const JdvStoreState *st, uint16_t today, uint32_t today_start,
+// store reads from the source; cursor_day: the local day that holds the
+// newest minute ingested (st->min_end - 1), unused while min_end is 0. Days
+// before src_from are already ingested; today and yesterday are always
+// source days (late records and sessions, D-10), though the source re-reads
+// only minutes from near the cursor (D-100).
+void jdv_build_plan(const JdvStoreState *st, uint16_t today, uint16_t cursor_day,
                     int history_days, int backfill_days, JdvBuildPlan *p);
 
 // An ingest cursor in the future means the clock went back (F-09): the
@@ -185,4 +203,4 @@ void jdv_build_plan(const JdvStoreState *st, uint16_t today, uint32_t today_star
 // minute after now (the newest minute's end can be up to a minute ahead) is
 // moved back to yesterday's start, so yesterday and today are read again.
 // Returns true if it moved. Call it before jdv_build_plan.
-bool jdv_check_cursor(JdvStoreState *st, uint32_t now, uint32_t today_start);
+bool jdv_check_cursor(JdvStoreState *st, uint32_t now, uint32_t yesterday_start);

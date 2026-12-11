@@ -44,9 +44,13 @@ void wake_schedule(void) {
     return;
   }
   time_t now = time(NULL);
-  time_t today_start = time_start_of_today();
-  time_t t = today_start + g_settings.wake_min * 60;
-  if (t < now + 60) t = (time_t)jdv_day_start((uint32_t)today_start, 1) + g_settings.wake_min * 60;
+  // The wakeup time on the watch's clock today, else tomorrow: in the time
+  // zone the watch has now, whatever the day's length (D-111).
+  struct tm *lt = localtime(&now);
+  uint16_t day = jdv_day_index(lt->tm_year + 1900, lt->tm_mon + 1, lt->tm_mday);
+  uint32_t wall = (uint32_t)g_settings.wake_min * 60;
+  time_t t = (time_t)tz_local_to_utc(jdv_local_midnight(day) + wall, jdv_os_offset);
+  if (t < now + 60) t = (time_t)tz_local_to_utc(jdv_local_midnight((uint16_t)(day + 1)) + wall, jdv_os_offset);
   s_id = schedule(t, -60, COOKIE_DAILY);
   if (s_id < 0) {
     APP_LOG(APP_LOG_LEVEL_WARNING, "wake: could not schedule (%d)", (int)s_id);

@@ -122,8 +122,11 @@ static void row_text(MenuIndex *idx, const char **title, const char **sub, int *
     case P_LAST:
       *title = "Last wakeup";
       if (s_last_at) {
-        int days = jdv_days_back((uint32_t)time_start_of_today(), (uint32_t)s_last_at);
-        struct tm *t = localtime(&s_last_at);
+        time_t now = time(NULL);
+        struct tm *t = localtime(&now);
+        int today = jdv_day_index(t->tm_year + 1900, t->tm_mon + 1, t->tm_mday);
+        t = localtime(&s_last_at);
+        int days = today - jdv_day_index(t->tm_year + 1900, t->tm_mon + 1, t->tm_mday);
         jdv_fmt_last_wake(buf, sizeof(buf), days, t->tm_mday, t->tm_mon + 1, t->tm_hour, t->tm_min,
                           s_last_outcome);
         *sub = buf;

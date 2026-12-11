@@ -1,4 +1,4 @@
-// index.js: the phone side of sync (DESIGN.md §6, §9.1), protocol 2, and the
+// index.js: the phone side of sync (DESIGN.md §6, §9.1), protocol 3, and the
 // settings page (§8, §9.2).
 //
 // Runs in the Pebble app (iOS JavaScriptCore / Android) while Baseline is
@@ -7,9 +7,11 @@
 // records, bitmaps, sessions and minute blocks, one message at a time, and
 // each is acknowledged only after localStorage.setItem() has succeeded.
 //
-// META also carries the watch's settings, which the settings page shows. The
-// page's settings go to the watch as SETTINGS; when the watch cannot be
-// reached they wait ("pending") and go first on the next connection.
+// META also carries the watch's settings, which the settings page shows, and
+// its offset log, which says where each local day starts and how many
+// minutes it has (D-111). The page's settings go to the watch as SETTINGS;
+// when the watch cannot be reached they wait ("pending") and go first on the
+// next connection.
 //
 // The settings page carries the export files (§9.3, export.js); the phone
 // plugin (src/plugin) saves them in a folder.
@@ -18,12 +20,12 @@
 // when the watch app opens ('ready', then HELLO); 'appmessage' handles each
 // message; 'showConfiguration' and 'webviewclosed' run the settings page.
 // Spec: §6, §8, §9.1 (localStorage layout), §9.2; D-38, D-41, D-42, D-65, D-71,
-// D-76, D-81, D-82, D-85, D-86.
+// D-76, D-81, D-82, D-85, D-86, D-111.
 
 var settingsPage = require('./settings_page');
 var exporter = require('./export');
 
-var PROTOCOL = 2;
+var PROTOCOL = 3;
 var CMD = { HELLO: 1, ACK: 2, SETTINGS: 3, META: 10, DAY: 11, BMP: 12, SES: 13, MIN: 14, DONE: 15 };
 var ACK_OK = 0, ACK_FULL = 1, ACK_ERROR = 2;
 var WATCH_SOURCE = 2;  // only this watch's own data is stored (no demo data)
@@ -126,6 +128,11 @@ if (isStored('idx') && (!storedIdx || idx.length !== storedIdx.length)) {
   meta.sync_day = 0;
 }
 var session = null;  // what this sync has received so far
+
+// The watch's offset log, as [[at, utc_offset_min, flags], ...] (export.js
+// checkLog); null until a watch with protocol 3 has synced: days of 24 hours.
+var tzLog = exporter.checkLog(readJSON('z', null));
+if (!tzLog && isStored('z')) console.log('z: the stored value is not valid; days of 24 hours until the next sync');
 
 // JS: setItem() only, never localStorage[key] = value: on Android a value
 // assigned as a property is kept only when the JS stops, so an ack could go
@@ -486,7 +493,8 @@ function storeMinutes(a) {
 function wellFormed(cmd, a) {
   if (!Array.isArray(a)) return false;
   var i = 0;
-  if (cmd === CMD.META) return a.length >= 25;  // 27 B since F-23 (the app's patch); 25 before
+  // 27 B since F-23 (the app's patch), 25 before; then the offset log: u8 count, count x 6 B
+  if (cmd === CMD.META) return a.length >= 25 && (a.length <= 27 || (a[27] <= 41 && a.length === 28 + a[27] * 6));
   if (cmd === CMD.DAY) return a.length % 32 === 0;
   if (cmd === CMD.BMP) return a.length % 362 === 0;
   if (cmd === CMD.SES) {  // u16 day, u8 count (at most 50), count x 10 B
@@ -496,14 +504,31 @@ function wellFormed(cmd, a) {
     }
     return i === a.length;
   }
-  if (cmd === CMD.MIN) {  // u16 day, u8 block (0-34), u8 minutes (42; 12 in block 34), minutes x 6 B
+  if (cmd === CMD.MIN) {  // u16 day, u8 block, u8 minutes (42; fewer in the day's last block), minutes x 6 B
     while (i < a.length) {
-      if (i + 4 > a.length || a[i + 2] > 34 || a[i + 3] !== (a[i + 2] === 34 ? 12 : 42)) return false;
+      if (i + 4 > a.length) return false;
+      var n = tzLog ? exporter.dayMinutes(tzLog, u16(a, i)) : 1440;
+      if (a[i + 3] === 0 || a[i + 3] !== exporter.blockMinutes(n, a[i + 2])) return false;
       i += 4 + a[i + 3] * 6;
     }
     return i === a.length;
   }
   return true;  // DONE: counts only
+}
+
+// The log from META: [[at, utc_offset_min, flags], ...]. The watch's log
+// replaces the phone's from its first entry on; the phone keeps the entries
+// before it, which the watch dropped (a full log, JDV_TZ_MAX) and its days
+// still need.
+function watchLog(a) {
+  var list = [];
+  for (var k = 0, i = 28; a.length > 27 && k < a[27]; k++, i += 6) list.push([u32(a, i), i8(a, i + 4) * 15, a[i + 5]]);
+  return exporter.checkLog(list);
+}
+
+function mergeLog(phone, watch) {
+  var keep = (phone || []).filter(function (e) { return e[0] < watch[0][0]; });
+  return keep.concat(watch);
 }
 
 function ack(seq, status, cursor, then) {
@@ -523,6 +548,12 @@ function onMessage(p) {
   }
   if (cmd === CMD.META) {
     session = null;
+    var log = watchLog(data);
+    if (data[3] === WATCH_SOURCE && !log) {  // only a watch with protocol 3 or later sends one
+      console.log('sync: the watch sent no offset log (protocol ' + data[0] + '); nothing is stored');
+      ack(seq, ACK_ERROR);
+      return;
+    }
     meta.watch = { protocol: data[0], algo: data[1], schema: data[2], source: data[3],
                    today: dateOf(u16(data, 4)), utc_offset_min: i16(data, 6), persist_max: u32(data, 12),
                    app: u16(data, 16), app_patch: data.length >= 27 ? u16(data, 25) : null };
@@ -534,6 +565,16 @@ function onMessage(p) {
     if (data[3] !== WATCH_SOURCE) {
       console.log('sync: the watch shows demo data; only its settings are stored');
       ack(seq, ACK_OK, undefined, then);
+      return;
+    }
+    try {
+      var merged = mergeLog(tzLog, log);
+      if (JSON.stringify(merged) !== JSON.stringify(tzLog)) put('z', JSON.stringify(merged));
+      tzLog = merged;
+      saveMeta();
+    } catch (e) {
+      console.log('sync: storing the offset log failed: ' + e);
+      ack(seq, ACK_ERROR);
       return;
     }
     session = { started: Date.now(), days: 0, bitmaps: 0, sessions: 0, blocks: 0 };
