@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Draws the app icon: the pulse line from the launcher mockup
-(the design canvas's App Glance board, a 44 px box at 2x).
+(the design canvas's App Glance board, a 44 px box at 2x), centred in
+every icon (D-117).
 
     python3 tools/make_icons.py
 
@@ -11,6 +12,9 @@ Writes
   design/icons/icon-80.png         app store small icon
   design/icons/icon-144.png        app store large icon (and the phone, later)
   design/icons/icon.svg            the same drawing as a vector
+
+The store icons are full squares: the store and the phone app round the
+corners to their own radius (D-117).
 """
 import os
 
@@ -25,6 +29,19 @@ ACCENT = (0x00, 0xAA, 0x55)  # GColorJaegerGreen, the watch's accent
 SS = 16  # supersampling
 
 
+def centred(pts, size, whole=False):
+    """The points moved so that their bounding box is centred in a size x size box. The
+    line's flat ends sit at the left and right, its round joins at the top and bottom, so
+    the stroke adds the same margin on opposite sides and the ink is centred too. With
+    whole, the move is in whole pixels, so a line drawn on pixel rows stays on them."""
+    xs, ys = [x for x, _ in pts], [y for _, y in pts]
+    dx = size / 2 - (min(xs) + max(xs)) / 2
+    dy = size / 2 - (min(ys) + max(ys)) / 2
+    if whole:
+        dx, dy = round(dx), round(dy)
+    return [(x + dx, y + dy) for x, y in pts]
+
+
 def draw(size, pts, width):
     """A black polyline (pixel coordinates) in a size x size RGBA image, antialiased."""
     big = Image.new('RGBA', (size * SS, size * SS), (0, 0, 0, 0))
@@ -36,7 +53,7 @@ def draw(size, pts, width):
 def line(size, inset, width):
     """The mockup's pulse line, its 44 box scaled into size - 2 * inset."""
     s = (size - 2 * inset) / 44.0
-    return draw(size, [(inset + x * s, inset + y * s) for x, y in PATH], width)
+    return draw(size, [(inset + x * s, inset + y * s) for x, y in centred(PATH, 44)], width)
 
 
 def pebble_alpha(img):
@@ -51,19 +68,17 @@ def pebble_alpha(img):
 
 
 def store_icon(size):
-    """Accent rounded square with the black line, as the launcher shows the selected app."""
-    big = Image.new('RGBA', (size * SS, size * SS), (0, 0, 0, 0))
-    ImageDraw.Draw(big).rounded_rectangle((0, 0, size * SS - 1, size * SS - 1),
-                                          radius=round(size * 0.22 * SS), fill=ACCENT + (255,))
-    img = big.resize((size, size), Image.LANCZOS)
+    """The black line on a full square of the accent, as the launcher shows the selected app.
+    No corners of its own: whoever shows it rounds it (D-117)."""
+    img = Image.new('RGBA', (size, size), ACCENT + (255,))
     img.alpha_composite(line(size, round(size * 0.14), size * 0.075))
     return img
 
 
 def svg():
-    pts = ' '.join('%s %s' % p for p in PATH)
+    pts = ' '.join('%g %g' % p for p in centred(PATH, 44))
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 44 44">\n'
-            '  <rect width="44" height="44" rx="9.7" fill="#00AA55"/>\n'
+            '  <rect width="44" height="44" fill="#00AA55"/>\n'
             '  <g transform="translate(6.16 6.16) scale(0.72)">\n'
             '    <polyline points="%s" fill="none" stroke="#000000" stroke-width="4.58" '
             'stroke-linejoin="round"/>\n'
@@ -77,7 +92,8 @@ def main():
     os.makedirs(images, exist_ok=True)
     os.makedirs(icons, exist_ok=True)
     # 25x25 is the SDK's maximum; a 2 px line reads at arm's length like the system icons.
-    pebble_alpha(draw(25, MENU_PATH, 2)).save(os.path.join(images, 'menu_icon.png'))
+    pebble_alpha(draw(25, centred(MENU_PATH, 25, whole=True), 2)).save(
+        os.path.join(images, 'menu_icon.png'))
     for size in (80, 144):
         store_icon(size).save(os.path.join(icons, 'icon-%d.png' % size))
     with open(os.path.join(icons, 'icon.svg'), 'w') as f:
