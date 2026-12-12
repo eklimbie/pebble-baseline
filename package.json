@@ -20,13 +20,19 @@
     },
     "capabilities": [
       "health",
-      "configurable"
+      "configurable",
+      "location"
     ],
     "usesPermissions": [
       "Health",
       {
         "name": "WriteFiles",
         "reason": "To save your exports in a folder you choose"
+      },
+      {
+        "name": "Location",
+        "reason": "Only for the altitude test in Baseline's settings, if you turn it on: it keeps the altitude where you are when Baseline opens, never your location",
+        "required": false
       }
     ],
     "plugin": {

@@ -982,10 +982,10 @@ static void test_text(void) {
   // Texts built from the thresholds come out as before (F-29).
   jdv_detail_text(&l, &td, JDV_METRIC_STEPS, false, &t);
   CHECK_STR(t.footer, "Your zone: after 3 full days");
-  char note[112];
+  char note[128];
   jdv_fmt_rhr_note(note, sizeof(note));
   CHECK_STR(note, "Higher than your baseline for 3 nights. This often happens with illness, alcohol, "
-                  "short sleep or stress.");
+                  "short sleep, stress or altitude.");
 }
 
 int main(void) {

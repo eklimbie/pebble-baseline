@@ -18,6 +18,7 @@ var code = fs.readFileSync(path.join(__dirname, '../src/pkjs/index.js'), 'utf8')
 var MODULES = {
   './settings_page': fs.readFileSync(path.join(__dirname, '../src/pkjs/settings_page.js'), 'utf8'),
   './export': fs.readFileSync(path.join(__dirname, '../src/pkjs/export.js'), 'utf8'),
+  './alt_test': fs.readFileSync(path.join(__dirname, '../src/pkjs/alt_test.js'), 'utf8'),
 };
 function load(name) {
   if (!MODULES[name]) throw new Error('no module ' + name);
@@ -29,7 +30,8 @@ var exporter = load('./export');
 var msgs = JSON.parse(fs.readFileSync(process.argv[2] || path.join(__dirname, 'build/sync_dump.json'), 'utf8'));
 
 // A phone: localStorage with a size limit (characters), and the Pebble object.
-// opts: offline (the watch cannot be reached), pageLimit (the settings page's limit, characters).
+// opts: offline (the watch cannot be reached), pageLimit (the settings page's limit, characters),
+// geo (a fake navigator.geolocation), onCreate(phone) (called before 'ready').
 function phone(quota, store, opts) {
   var data = store || {};
   var used = function () {
@@ -71,6 +73,7 @@ function phone(quota, store, opts) {
     Pebble: Pebble, localStorage: localStorage, Date: Date, JSON: JSON, console: console_,
     setTimeout: function (fn) { timers.push(fn); },
     require: load,
+    navigator: opts && opts.geo ? { geolocation: opts.geo } : undefined,
   });
   var src = code;
   if (opts && opts.pageLimit) {
@@ -79,6 +82,7 @@ function phone(quota, store, opts) {
   }
   vm.runInContext(src, ctx);
   if (opts && opts.offline) self.reachable = false;
+  if (opts && opts.onCreate) opts.onCreate(self);
   listeners.ready({});
   self.flush();
   return self;
@@ -661,6 +665,125 @@ check(pn.logs.filter(function (l) { return /not valid; not counted/.test(l); }).
 var exportAfter = JSON.parse(pn.data.export);
 eq(exportAfter.done, exportBefore ? JSON.parse(exportBefore).done : 0, 'F-35: archive cursor unchanged');
 eq(exportAfter.next, exportBefore ? JSON.parse(exportBefore).next : null, 'F-35: next unchanged');
+
+// ------------------------------------------------------------ the altitude test (§9.4, D-116)
+
+var altMod = load('./alt_test');
+// A fake navigator.geolocation: answer(ok, fail) runs when a position is asked for (none: no answer).
+function fakeGeo(answer) {
+  var g = { calls: [], late: [] };
+  g.getCurrentPosition = function (ok, fail, o) {
+    g.calls.push(o);
+    g.late.push(ok);
+    if (answer) answer(ok, fail);
+  };
+  return g;
+}
+function altStore(on, log) { return { alt: JSON.stringify({ on: on, log: log || [] }) }; }
+function altLog(ph) { return JSON.parse(ph.data.alt).log; }
+function hellos(ph) { return ph.sent.filter(function (m) { return m.Cmd === 1; }).length; }
+var POS = { coords: { latitude: 46.80123, longitude: 9.83456, altitude: 2590.4, accuracy: 35.2 } };
+
+// Off (the default): no position, HELLO at once.
+var g0 = fakeGeo(function (ok) { ok(POS); });
+var a0 = phone(0, {}, { geo: g0 });
+eq(g0.calls.length, 0, 'alt off: no position asked for');
+eq(hellos(a0), 1, 'alt off: HELLO');
+eq(a0.data.alt, undefined, 'alt off: nothing stored');
+
+// On: the position first, then HELLO; only the altitude and the accuracy are kept.
+var a1, helloFirst = null;
+var g1 = fakeGeo(function (ok) { helloFirst = hellos(a1) > 0; ok(POS); });
+a1 = phone(0, altStore(true), { geo: g1, onCreate: function (ph) { a1 = ph; } });
+eq(helloFirst, false, 'alt on: no HELLO before the position');
+eq(hellos(a1), 1, 'alt on: HELLO after it');
+eq(g1.calls.length, 1, 'alt on: one position');
+eq(JSON.stringify(g1.calls[0]), '{"timeout":11000,"maximumAge":0,"enableHighAccuracy":true}', 'alt on: options');
+var e1 = altLog(a1)[0];
+eq(JSON.stringify([e1.src, e1.alt, e1.acc, e1.err]), '["launch",2590,35,null]', 'alt on: the result kept');
+check(typeof e1.t === 'number' && e1.ms >= 0, 'alt on: time and wait kept');
+check(!/46\.8|9\.83|latitude|longitude/.test(a1.data.alt), 'alt on: no coordinates stored');
+check(!a1.logs.some(function (s) { return /2590/.test(s); }), 'alt on: no altitude in the log');
+// The size of 'alt' counts in the space used.
+check(JSON.parse(a1.data.meta).chars_stored >= 'alt'.length + a1.data.alt.length, 'alt on: counted in space used');
+
+// An error: kept as one; HELLO goes on.
+var g2 = fakeGeo(function (ok, fail) { fail({ code: 1, message: 'Location permission not granted' }); });
+var a2 = phone(0, altStore(true), { geo: g2 });
+eq(altLog(a2)[0].err, 'Location permission not granted', 'alt error: kept');
+eq(hellos(a2), 1, 'alt error: HELLO');
+
+// No answer: at the cap the script goes on; a late answer adds nothing.
+var g3 = fakeGeo(null);
+var a3 = phone(0, altStore(true), { geo: g3 });
+eq(altLog(a3).length, 1, 'alt no answer: one result');
+eq(altLog(a3)[0].err, 'no answer', 'alt no answer: said');
+eq(hellos(a3), 1, 'alt no answer: HELLO');
+g3.late[0](POS);
+eq(altLog(a3).length, 1, 'alt late answer: ignored');
+eq(hellos(a3), 1, 'alt late answer: no second HELLO');
+
+// No geolocation in this phone app: said, and HELLO goes on.
+var a4 = phone(0, altStore(true));
+eq(altLog(a4)[0].err, 'no geolocation', 'alt without geolocation: said');
+eq(hellos(a4), 1, 'alt without geolocation: HELLO');
+
+// No altitude in the position (the Pebble app passes 0), and an answer at the time limit.
+var old = [];
+for (var ai = 0; ai < altMod.KEEP; ai++) {
+  old.push({ t: 1765400000000 + ai, src: 'launch', ms: 900, alt: 500 + ai, acc: 20, err: null });
+}
+old[0].alt = 12345;
+old[altMod.KEEP - 1] = { t: 1765500000000, src: 'launch', ms: altMod.LATE_MS + 10, alt: 444, acc: 65, err: null };
+var g5 = fakeGeo(function (ok) { ok({ coords: { latitude: 1, longitude: 2, altitude: 0, accuracy: 65 } }); });
+var a5 = phone(0, altStore(true, old), { geo: g5 });
+var l5 = altLog(a5);
+eq(l5.length, altMod.KEEP, 'alt log: capped');
+check(l5[0].alt !== 12345, 'alt log: the oldest dropped');
+eq(l5[l5.length - 1].alt, 0, 'alt: altitude 0 kept as 0');
+var h5 = page(a5);
+check(/Altitude test \(prototype\)/.test(h5), 'page: altitude section');
+check(/id="alt_test" checked/.test(h5), 'page: the switch is on');
+check(/0 m \(probably no altitude\) · position ±65 m/.test(h5), 'page: altitude 0 explained');
+check(/444 m · position ±65 m · 10\.5 s · at the time limit: probably an old position/.test(h5),
+      'page: an answer at the time limit flagged');
+check(h5.indexOf('0 m (probably no altitude)') < h5.indexOf('444 m'), 'page: newest first');
+
+// Damaged state: off, no results.
+var a6 = phone(0, { alt: '{"on":"yes","log":[{"t":"x"}]}' }, { geo: fakeGeo(function (ok) { ok(POS); }) });
+eq(hellos(a6), 1, 'alt damaged: off, HELLO at once');
+var h6 = page(a6);
+check(/id="alt_test">/.test(h6) && /No results yet/.test(h6), 'page: damaged state shows off, no results');
+check(/Delete results/.test(h6) && /id="alt_del" style="display:none"/.test(h6), 'page: no results, no delete');
+
+// The page turns it on (a position right away), deletes the results, and turns it off.
+var g7 = fakeGeo(function (ok) { ok(POS); });
+var a7 = phone(0, {}, { geo: g7 });
+var cur7 = JSON.parse(a7.data.settings || JSON.stringify({ values: settingsDefaults() })).values;
+function settingsDefaults() { return load('./settings_page').DEFAULTS; }
+answer(a7, { v: 2, settings: cur7, alt_test: true });
+eq(JSON.parse(a7.data.alt).on, true, 'page: turned on');
+eq(altLog(a7)[0].src, 'on', 'page: a position when turned on');
+answer(a7, { v: 2, settings: cur7, alt_clear: true });
+eq(altLog(a7).length, 0, 'page: results deleted');
+eq(JSON.parse(a7.data.alt).on, true, 'page: deleting keeps it on');
+answer(a7, { v: 2, settings: cur7, alt_test: false });
+eq(JSON.parse(a7.data.alt).on, false, 'page: turned off');
+eq(g7.calls.length, 1, 'page: no position when turned off');
+
+// Test now and Delete results through the page's messages (Pebble app 2.0+).
+var replyT = null, replyD = null;
+a7.emit('configmessage', { data: JSON.stringify({ type: 'alt_test' }), respond: function (r) { replyT = r; } });
+check(replyT && replyT.entry && replyT.entry.src === 'test' && replyT.entry.alt === 2590, 'Test now: answered');
+eq(altLog(a7).length, 1, 'Test now: kept, also when off');
+a7.emit('configmessage', { data: { type: 'alt_clear' }, respond: function (r) { replyD = r; } });
+eq(JSON.stringify(replyD), '{"ok":true}', 'Delete results: answered');
+eq(altLog(a7).length, 0, 'Delete results: done');
+
+// The page escapes an error message.
+var pageMod = load('./settings_page');
+check(/Error: &lt;b&gt;x&lt;\/b&gt;/.test(pageMod.altRow({ t: 0, src: 'test', ms: 5, alt: null, acc: null, err: '<b>x</b>' }, 10500)),
+      'page: error text escaped');
 
 // ------------------------------------------------------------ the plugin (D-86)
 

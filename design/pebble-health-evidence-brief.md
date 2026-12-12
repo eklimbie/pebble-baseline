@@ -4,10 +4,10 @@
 
 | | |
 |---|---|
-| **Version** | 1.1 (references corrected the same day; see §0.4) |
-| **Research date** | 7 December 2026 |
+| **Version** | 1.2 (altitude added; see §0.4) |
+| **Research date** | 7 December 2026; §3.17 (altitude) 11 December 2026 |
 | **Prepared by** | Claude (Anthropic), using an automated literature research task, for the Pebble health-app project |
-| **Literature window** | Searched up to December 2026. Cited work spans 2009–2025, weighted toward 2017–2025 |
+| **Literature window** | Searched up to December 2026. Cited work spans 1975–2025, weighted toward 2017–2025 |
 | **Target hardware** | Pebble Time 2 (`emery`) as primary target; other Core Devices models secondary |
 | **Software baseline** | Pebble C SDK HealthService API (C only: Alloy has no HealthService equivalent). Core's `pebble-watchface-agent-skill` repo was last checked against SDK 4.33.1 / pebble tool 5.0.40 |
 | **Next scheduled review** | December 2027, or earlier when one of the triggers in §0.2 occurs |
@@ -17,7 +17,7 @@
 The sensor list in §1 and the "Pebble: yes / approximate / no" verdicts in §3 assume the following app-accessible data:
 
 - **Available:** daily and per-minute steps; active seconds; walked distance; resting and active kcal estimates; sleep and "restful sleep" sessions; auto-detected walk, run and open-workout sessions; heart rate in BPM at the default periodic sampling, with an API call to request faster sampling during workouts; per-minute vector magnitude (movement intensity), wrist orientation and coarse ambient light level.
-- **Not available to apps:** SpO2, HRV / beat-to-beat (RR) intervals, skin temperature, on-watch GPS, raw optical sensor data.
+- **Not available to apps:** SpO2, HRV / beat-to-beat (RR) intervals, skin temperature, on-watch GPS, raw optical sensor data, barometric pressure or altitude (the SDK 4.44 headers have no such API; checked 11 December 2026).
 
 These assumptions come from the classic HealthService API surface (SDK 4.x). They were **not re-verified against the SDK 4.33.x documentation or the current PebbleOS source** when this brief was written. Verify them before building (§0.3, step 1). HR metrics only exist on models with an HR sensor; check `health_service_metric_accessible()` per metric and per model.
 
@@ -36,11 +36,12 @@ These assumptions come from the classic HealthService API surface (SDK 4.x). The
 - Field RCTs on tracker design: adaptive goals, streak repair, weekly versus daily dashboards, notification policies.
 - Prevalence data from validated orthosomnia or tracking-anxiety scales.
 - Outcome-anchored norms for wearable nightly resting HR (§7, item 6).
+- Peer-reviewed wearable studies of nightly resting HR or sleep at altitude, especially of how long the HR rise lasts during a stay and after descent (§3.17, §7 item 9).
 
 **Pebble hardware and software**
 
 - Every Pebble SDK release: check the changelog for new `HealthMetric` values, new `HealthActivity` types, changes to `HealthMinuteData`, HR sampling behaviour, or on-watch history retention.
-- A new Pebble model or sensor (SpO2, beat-to-beat intervals for HRV, skin temperature, on-watch GPS). This would bring metrics from §4 into scope.
+- A new Pebble model or sensor (SpO2, beat-to-beat intervals for HRV, skin temperature, on-watch GPS). This would bring metrics from §4 into scope. A barometer or an altitude API would let the app recognise nights at altitude (§3.17).
 - PebbleOS changes to the activity or sleep algorithms. These change what "sleep" and "restful sleep" mean and can make old and new data incomparable.
 - Any published validation study of a Pebble model.
 
@@ -50,8 +51,8 @@ These assumptions come from the classic HealthService API surface (SDK 4.x). The
 
 ### 0.3 How to update
 
-1. **Re-check capabilities.** Read the SDK changelog (https://developer.repebble.com/sdk/changelogs) and the current HealthService reference (find it via https://developer.repebble.com/llms.txt). In the PebbleOS source (https://github.com/coredevices/PebbleOS), check the `HealthMetric` enum and the sensor drivers (search for terms such as `spo2`, `hrv`, `rr_interval`, `temperature`). On the watch, call `health_service_metric_accessible()` for each metric. Update §0.1 and every "Pebble:" verdict in §3 and §4.
-2. **Re-search the literature, metric by metric.** Start from the newest systematic reviews and guidelines. The fastest way to find what has superseded this brief is to look at work citing its anchor papers: Ding et al. 2025 (steps), Windred et al. 2024 *Sleep* (regularity) and 2024 *PNAS* (light), Zhang et al. 2016 (resting HR), Ekelund et al. 2019 (sedentary time), Chinoy et al. 2021 (sleep staging), Ferguson et al. 2022 (tracker effects), Etkin 2016 and Silverman & Barasch 2023 (motivation and streaks), Gavriloff et al. 2018 (sleep feedback).
+1. **Re-check capabilities.** Read the SDK changelog (https://developer.repebble.com/sdk/changelogs) and the current HealthService reference (find it via https://developer.repebble.com/llms.txt). In the PebbleOS source (https://github.com/coredevices/PebbleOS), check the `HealthMetric` enum and the sensor drivers (search for terms such as `spo2`, `hrv`, `rr_interval`, `temperature`, `pressure`, `altitude`). On the watch, call `health_service_metric_accessible()` for each metric. Update §0.1 and every "Pebble:" verdict in §3 and §4.
+2. **Re-search the literature, metric by metric.** Start from the newest systematic reviews and guidelines. The fastest way to find what has superseded this brief is to look at work citing its anchor papers: Ding et al. 2025 (steps), Windred et al. 2024 *Sleep* (regularity) and 2024 *PNAS* (light), Zhang et al. 2016 (resting HR), Ekelund et al. 2019 (sedentary time), Chinoy et al. 2021 (sleep staging), Ferguson et al. 2022 (tracker effects), Etkin 2016 and Silverman & Barasch 2023 (motivation and streaks), Gavriloff et al. 2018 (sleep feedback), Latshang et al. 2013 and Siebenmann et al. 2017 (altitude).
 3. **Re-grade with the same four evidence levels** (§1), so versions stay comparable.
 4. **Re-apply the tier rule.** It is derived from how the v1.0 tiers were assigned:
    - **Core:** outcome evidence Moderate or stronger, AND Pebble measurement Fair or better, AND the metric adds information that no other core metric already captures (this is why MVPA is Context: it overlaps with steps and cadence), AND its psychological risks can be mitigated by design.
@@ -64,7 +65,7 @@ These assumptions come from the classic HealthService API surface (SDK 4.x). The
 
 **Suggested prompt for a future update session**
 
-> Update `pebble-health-evidence-brief.md` (currently v1.1, dated 2026-12-07). Follow §0.3 step by step. Only change a claim when you find newer or better evidence, cite primary sources with DOIs, keep the four evidence levels and the tier rule, and list every change in the changelog with its reason.
+> Update `pebble-health-evidence-brief.md` (currently v1.2, dated 2026-12-11). Follow §0.3 step by step. Only change a claim when you find newer or better evidence, cite primary sources with DOIs, keep the four evidence levels and the tier rule, and list every change in the changelog with its reason.
 
 ### 0.4 Changelog
 
@@ -72,6 +73,7 @@ These assumptions come from the classic HealthService API surface (SDK 4.x). The
 |---|---|---|
 | 1.0 | 2026-12-07 | Initial brief from an automated literature research task. Pebble API assumptions taken from the classic HealthService API, not re-verified against SDK 4.33.x. |
 | 1.1 | 2026-12-07 | Replaced 20 secondary-source links (news, press releases, blogs, commercial sites, slides) with primary sources, upgraded [25] to the open-access paper, and added two missing references: [68] Levinson et al. 2017 for a direct quote in §5.4, and [69] Kahawage et al. 2020. Corrections found while checking the primary papers: (1) Paluch et al. 2022 did find peak-30 cadence associated with lower mortality after adjusting for total steps; only minutes above cadence thresholds were not (§3.1, §3.2, §7). (2) The insomnia sleep/wake figures in §3.9 come from Kahawage et al. 2020, not Chinoy et al. 2021; exact values added. (3) Ferguson et al. 2022 pooled 39 systematic reviews; "nearly 400 studies" was a press-release figure (§5.1). (4) The "what-the-hell effect" link in §5.2 is now worded as a resemblance, with its actual origin (Herman & Mack 1975), rather than as something Silverman & Barasch tested. No evidence level or tier changed. |
+| 1.2 | 2026-12-11 | Added §3.17 on how altitude affects the metrics, with references [70]–[82]. Resting HR rises at altitude, caused by hypoxia, and the watch cannot detect altitude. Sleep duration and its actigraphy estimate barely change. HR-based intensity and fitness estimates are confounded. Hiking poles may halve wrist step counts (conference abstract only). Cross-references added in §3.5, §3.6, §3.7 and §3.9. §3.5's suggested neutral wording now names altitude. Also added: §7 item 9, an altitude trigger and a barometer trigger in §0.2, altitude anchor papers in §0.3, and barometric pressure or altitude as not available to apps in §0.1 (no such API in the SDK 4.44 headers). §8 notes that no outcome study analysed results by altitude of residence. The literature span in the header now reads 1975–2025 (Herman & Mack 1975 was cited since v1.1). No evidence level or tier changed. |
 
 ---
 
@@ -200,17 +202,17 @@ Conflicts: in Paluch 2022's meta-analysis, peak-30 cadence stayed associated wit
 
 **Measurement.** Wrist optical HR is accurate at rest. Bent et al. (2020, *npj Digital Medicine* 3:18, DOI 10.1038/s41746-020-0226-6; n=53) found that "absolute error during activity was, on average, 30% higher than during rest", and found no statistically significant skin-tone effect, though that conclusion was disputed in a published Matters Arising (Colvonen 2021) on the grounds that the study was underpowered for darker skin tones. The cohort data above used clinic-measured RHR; a wearable **nightly minimum** is systematically lower, so the absolute thresholds do not transfer directly.
 
-**Implication for the app (Pebble: yes).** Define RHR as a robust low percentile (e.g., 5th–10th percentile, or the mean of the lowest 30 min) of overnight minute-HR, not the single lowest reading, which picks up artefacts. Show a **30–90-day trend versus personal baseline**, rounded to the nearest whole bpm. Avoid daily verdicts. Optionally (opt-in), flag sustained elevations (e.g., +5–7 bpm above baseline for ≥3 nights) in neutral language ("often seen with illness, alcohol, short sleep or stress").
+**Implication for the app (Pebble: yes).** Define RHR as a robust low percentile (e.g., 5th–10th percentile, or the mean of the lowest 30 min) of overnight minute-HR, not the single lowest reading, which picks up artefacts. Show a **30–90-day trend versus personal baseline**, rounded to the nearest whole bpm. Avoid daily verdicts. Optionally (opt-in), flag sustained elevations (e.g., +5–7 bpm above baseline for ≥3 nights) in neutral language ("often seen with illness, alcohol, short sleep, stress or a stay at altitude"). Altitude raises resting HR, by a few bpm at 2,000–2,600 m and by about 10 bpm at 3,454 m, and the watch cannot detect it (§3.17).
 
 ### 3.6 Nocturnal / overnight heart rate — **Emerging**
 
-Overnight HR mostly duplicates RHR for health purposes. Sustained overnight elevations have been used in research to detect influenza-like illness and COVID-19 at population level. These are research signals, not validated individual diagnostics. **Implication:** use overnight HR only to compute RHR and an optional illness/strain flag. At default Pebble sampling (every few to 10 minutes) it is too sparse for finer analysis.
+Overnight HR mostly duplicates RHR for health purposes. Sustained overnight elevations have been used in research to detect influenza-like illness and COVID-19 at population level. These are research signals, not validated individual diagnostics. **Implication:** use overnight HR only to compute RHR and an optional illness/strain flag. A stay at altitude raises overnight HR in the same way (§3.17). At default Pebble sampling (every few to 10 minutes) it is too sparse for finer analysis.
 
 ### 3.7 Heart rate recovery and HR-based fitness estimates — **Strong (lab HRR); weak (wearable estimates)**
 
 A meta-analysis of prospective cohorts (Qiu et al. 2017, *J Am Heart Assoc*, DOI 10.1161/JAHA.117.005505) found attenuated heart rate recovery after exercise testing associated with higher cardiovascular events and all-cause mortality.[21] That HRR is measured after standardised maximal or submaximal tests. Free-living "recovery" after a walk is not equivalent. Cardiorespiratory fitness (VO2max) is one of the strongest known mortality predictors (see §4), but consumer VO2max estimates usually require GPS speed plus HR during running, or HRV.
 
-**Implication (Pebble: experimental only).** A crude fitness index, such as HR at a given steady cadence over weeks, is feasible but unvalidated. If built, label it "experimental", show only long-term trends, and never convert it to a VO2max number or age-based "fitness age".
+**Implication (Pebble: experimental only).** A crude fitness index, such as HR at a given steady cadence over weeks, is feasible but unvalidated. If built, label it "experimental", show only long-term trends, and never convert it to a VO2max number or age-based "fitness age". Leave out days at altitude: HR at a given pace rises there without any loss of fitness (§3.17).
 
 ### 3.8 Time in heart-rate zones — **Weak for general health**
 
@@ -224,7 +226,7 @@ Zones derived from age-predicted maximum HR (220−age) carry large individual e
 
 **Causality.** Experimental sleep restriction causally impairs glucose metabolism, mood and cognition. Long-term mortality effects are observational.
 
-**Measurement.** Actigraphy-type devices detect sleep well but wake poorly. In 42 people with insomnia (Kahawage et al. 2020, *J Sleep Res* 29(1):e12931), a consumer tracker (Fitbit Alta HR) and a research actigraph (Actiwatch Spectrum Pro) both had about 96% sleep sensitivity but only **39–45% wake specificity** (Actiwatch 39.1%, Fitbit 44.8%). Both overestimated total sleep time and underestimated wake after sleep onset.[69] In healthy young adults, Chinoy et al. (2021) found the same pattern across seven consumer devices: epoch-by-epoch sensitivity ≥0.93, specificity 0.18–0.54.[25] Expect total sleep time to be overestimated, especially on restless nights and in people with insomnia.
+**Measurement.** Actigraphy-type devices detect sleep well but wake poorly. In 42 people with insomnia (Kahawage et al. 2020, *J Sleep Res* 29(1):e12931), a consumer tracker (Fitbit Alta HR) and a research actigraph (Actiwatch Spectrum Pro) both had about 96% sleep sensitivity but only **39–45% wake specificity** (Actiwatch 39.1%, Fitbit 44.8%). Both overestimated total sleep time and underestimated wake after sleep onset.[69] In healthy young adults, Chinoy et al. (2021) found the same pattern across seven consumer devices: epoch-by-epoch sensitivity ≥0.93, specificity 0.18–0.54.[25] Expect total sleep time to be overestimated, especially on restless nights and in people with insomnia. Altitude changes neither total sleep time nor the accuracy of wrist actigraphy much (§3.17).
 
 **Implication for the app (Pebble: yes, with known bias).** Show the **7-night average** sleep duration rounded to the nearest 15 min (e.g., "≈7 h 15 m"), with a soft reference band of 7–9 h. Do not show a per-night "sleep score". Show "time in bed" alongside "estimated sleep" so users understand the bias.
 
@@ -267,6 +269,39 @@ Commercial readiness scores (Oura, WHOOP, Garmin Body Battery and others) are pr
 ### 3.16 Activity streaks and daily goals — see §5.2 and §6.3
 
 Goal setting combined with self-monitoring is effective; rigid streaks and fixed universal goals have documented downsides.
+
+### 3.17 Altitude and the metrics above — **Strong consensus (resting HR rises on arrival); Moderate (sleep duration barely changes); Emerging / mixed (how long the rise lasts)**
+
+Altitude is not a metric. It is a condition that changes some of the metrics above. The effects are measurable at rest from about 1,600 m, where oxygen saturation falls and periodic breathing during sleep increases.[70][77] They grow with altitude and with the length of the stay, and they vary widely between people ("responders" and "non-responders").[81]
+
+**Resting heart rate.** Arriving at altitude raises resting HR, and lack of oxygen is the cause:
+
+- In 51 healthy young men, two days at 2,590 m raised HR by a mean of up to 3.3 bpm compared with 490 m (the larger of the two days' differences; SpO2 91% vs 96%).[74]
+- In 24 lowlanders with COPD, median HR on the first night at 2,048 m was 82 bpm, against 73 bpm at 490 m. Oxygen during the night lowered it to 78 bpm.[75]
+- At high altitude the rise lasts at least two weeks. In seven lowlanders, resting HR was 74 bpm after 15–18 days at 3,454 m, against 64 bpm at sea level, mainly through reduced parasympathetic activity.[76] Whether HR returns to baseline during a longer stay is unsettled: a figure in the AHA scientific statement on exercise at altitude (reprinted from Baggish et al. 2014) shows HR, with cardiac output and stroke volume, falling to or below sea-level values with sustained exposure.[77]
+- No peer-reviewed study of consumer-wearable nightly RHR at altitude was found, nor of how quickly nightly RHR returns to baseline after descent. Industry analyses of consumer-wearable data exist, but they are not peer-reviewed and are not used here.
+
+**Sleep.** Altitude changes how people sleep more than how long they sleep:
+
+- At 1,630 m and 2,590 m (51 healthy men, polysomnography), periodic breathing increased (median apnoea-hypopnoea index 4.6/h at 490 m, 13.1/h on the first night at 2,590 m) and slow-wave sleep fell (21% vs 24% on the first night at 2,590 m). Sleep efficiency and wake after sleep onset did not change significantly, and breathing improved on the second night.[70] Median total sleep time ranged only from 397 to 408 min across the three altitudes.[71]
+- At 4,559 m (14 mountaineers), total sleep time was not significantly different from 490 m (377–456 min over four nights, against 451 min), but slow-wave and REM sleep were reduced and arousals were more common.[72]
+- Lowlanders often report poor sleep in their first nights at high altitude; studies disagree on whether arousals increase.[73]
+- Wrist actigraphy stays accurate for sleep duration at altitude. Against polysomnography in the same 51 men (nights at 490–2,590 m), the mean bias of two wrist devices was +1 and −7 min, with limits of agreement of ±51–60 min for one night and ±31–38 min for a five-night mean.[71] At 4,559 m it was 5 ± 35 min.[72] These were research actigraphs; the Pebble's algorithm has not been tested at altitude (nor elsewhere, §7 item 8).
+- No study of sleep regularity at altitude was found.
+
+**Steps, still time and cadence.** Air pressure does not affect how an accelerometer counts steps, and no study of wrist step counting at altitude was found. Hiking poles are a measurement problem on mountain trips: in a conference abstract (10 adults, Garmin watches, about 10 minutes per condition), a watch on a wrist holding a pole undercounted steps by 50–57% (weak evidence).[82] Otherwise a mountain trip changes what people do, and these metrics record that, as they should.
+
+**HR-based intensity and fitness.** Aerobic capacity falls with altitude: VO2max by about 1% per 100 m above 1,500 m,[77] and in endurance athletes linearly by 6.3% per 1,000 m between 300 m and 2,800 m.[78] The same walk is then a harder effort, so HR-based intensity (MVPA from HR, §3.3; zones, §3.8) reads higher, and an HR-at-cadence fitness index (§3.7) reads lower, without any change in fitness.
+
+**Altitude sickness.** Acute mountain sickness is defined by symptoms (the Lake Louise score). Overnight SpO2 measures differ between people who develop it and people who do not,[79] but the Pebble cannot measure SpO2, and nocturnal HRV failed to predict it in a field study.[80] No study was found that validated nightly HR alone for detecting it.
+
+**Implication for the app (Pebble: cannot detect altitude).** The SDK has no pressure or altitude API and the watch has no GPS (§0.1), so the app cannot tell a night at altitude from any other night. The phone's location could supply altitude, but only by collecting location data.
+
+- **Resting HR:** a rise of a few bpm, as at 2,000–2,600 m, can already push the 7-night value above the personal baseline. The 10 bpm reported at 3,454 m exceeds the +5–7 bpm elevation flag (§3.5). Name altitude among the flag's neutral causes. Nights from a long stay also enter the baseline window after return. A user-set "away" mark that keeps such nights out of the baseline and the flag is the only reliable separation on this hardware.
+- **Sleep:** keep sleep duration as it is at altitude. The changes altitude does cause (less slow-wave sleep, periodic breathing) are not measurable on the Pebble, and the app shows no stages (§3.12). Add no altitude-specific sleep messages: first nights at altitude often feel poor, and negative feedback makes people feel worse (§5.3).
+- **Steps:** the accuracy information can name hiking poles next to pushing a trolley (§3.1).
+- **HR-based fitness or intensity:** leave out days at altitude, or do not build these (§3.7).
+- Never suggest that the app detects altitude sickness.
 
 ---
 
@@ -382,6 +417,7 @@ Etkin (2016) suggests output focus reduces enjoyment. **Build:** allow walks wit
 6. **Wearable RHR thresholds:** cohort thresholds come from clinic RHR; outcome-anchored norms for wearable nightly RHR do not yet exist.
 7. **Streak repair and forgiving designs:** experimental support exists, but no long-term field RCTs in health apps.
 8. **Pebble-specific validation:** no recent peer-reviewed validation of Pebble steps, sleep, or optical HR was found. Consider a personal sanity check (e.g., counting 500 steps manually; comparing RHR with a chest strap) before relying on absolute values.
+9. **Altitude:** no peer-reviewed study of consumer-wearable nightly RHR or sleep at altitude was found, nor of how quickly nightly RHR returns to baseline after descent. Whether resting HR returns to baseline during a stay of several weeks is disputed (§3.17).
 
 ---
 
@@ -390,6 +426,7 @@ Etkin (2016) suggests output focus reduces enjoyment. **Build:** allow walks wit
 - Most metric-outcome evidence is observational, with residual confounding and reverse causation. UK Biobank accelerometer sub-studies are healthier and less diverse than the general population.
 - Effect sizes for mortality are relative risks in populations; they should not be shown to individual users as personal risk predictions.
 - Wearable validation studies age quickly as algorithms change; manufacturer-funded validations exist in this field and should be read cautiously.
+- No step, sleep or RHR outcome study analysing results by altitude of residence was found, so it is unknown whether the reference bands should differ for people who live at altitude. Personal baselines make this matter less. Short stays at altitude are covered in §3.17.
 - This brief does not cover clinical populations (e.g., atrial fibrillation, heart failure), where RHR and HR targets differ and medical guidance takes precedence.
 
 ---
@@ -467,3 +504,16 @@ Numbered marks in the text point to the sources below. Every entry links to the 
 67. Lally P, van Jaarsveld CHM, Potts HWW, Wardle J. How are habits formed: modelling habit formation in the real world. *Eur J Soc Psychol* 2010;40(6):998–1009. DOI: https://doi.org/10.1002/ejsp.674
 68. Levinson CA, Fewell L, Brosof LC. My Fitness Pal calorie tracker usage in the eating disorders. *Eat Behav* 2017;27:14–16. PubMed: https://pubmed.ncbi.nlm.nih.gov/28843591/
 69. Kahawage P, Jumabhoy R, Hamill K, de Zambotti M, Drummond SPA. Validity, potential clinical utility, and comparison of consumer and research-grade activity trackers in Insomnia Disorder I: in-lab validation against polysomnography. *J Sleep Res* 2020;29(1):e12931. PubMed: https://pubmed.ncbi.nlm.nih.gov/31626361/
+70. Latshang TD, Lo Cascio CM, Stöwhas AC, et al. Are nocturnal breathing, sleep, and cognitive performance impaired at moderate altitude (1,630–2,590 m)? *Sleep* 2013;36(12):1969–76. PMC: https://pmc.ncbi.nlm.nih.gov/articles/PMC3825448/
+71. Latshang TD, Mueller DJ, Lo Cascio CM, et al. Actigraphy of wrist and ankle for measuring sleep duration in altitude travelers. *High Alt Med Biol* 2016;17(3):194–202. DOI: https://doi.org/10.1089/ham.2016.0006
+72. Nussbaumer-Ochsner Y, Schuepfer N, Siebenmann C, Maggiorini M, Bloch KE. High altitude sleep disturbances monitored by actigraphy and polysomnography. *High Alt Med Biol* 2011;12(3):229–36. DOI: https://doi.org/10.1089/ham.2010.1073
+73. Bloch KE, Buenzli JC, Latshang TD, Ulrich S. Sleep at high altitude: guesses and facts. *J Appl Physiol* 2015;119(12):1466–80. DOI: https://doi.org/10.1152/japplphysiol.00448.2015
+74. Stöwhas AC, Latshang TD, Lo Cascio CM, et al. Effects of acute exposure to moderate altitude on vascular function, metabolism and systemic inflammation. *PLoS One* 2013;8:e70081. PMC: https://pmc.ncbi.nlm.nih.gov/articles/PMC3731354/
+75. Bisang M, Latshang TD, Aeschbacher SS, et al. Nocturnal heart rate and cardiac repolarization in lowlanders with chronic obstructive pulmonary disease at high altitude: data from a randomized, placebo-controlled trial of nocturnal oxygen therapy. *Front Med* 2021;8:557369. PMC: https://pmc.ncbi.nlm.nih.gov/articles/PMC7956979/
+76. Siebenmann C, Rasmussen P, Hug M, et al. Parasympathetic withdrawal increases heart rate after 2 weeks at 3454 m altitude. *J Physiol* 2017;595:1619–26. DOI: https://doi.org/10.1113/JP273726
+77. Cornwell WK 3rd, Baggish AL, Bhatta YKD, et al. Clinical implications for exercise at altitude among individuals with cardiovascular disease: a scientific statement from the American Heart Association. *J Am Heart Assoc* 2021;10:e023225. PMC: https://pmc.ncbi.nlm.nih.gov/articles/PMC8649141/
+78. Wehrlin JP, Hallén J. Linear decrease in VO2max and performance with increasing altitude in endurance athletes. *Eur J Appl Physiol* 2006;96(4):404–12. DOI: https://doi.org/10.1007/s00421-005-0081-9
+79. Joyce KE, Ashdown K, Delamere JP, et al. Nocturnal pulse oximetry for the detection and prediction of acute mountain sickness: an observational study. *Exp Physiol* 2024;109(11):1856–68. PMC: https://pmc.ncbi.nlm.nih.gov/articles/PMC11522851/
+80. Boos CJ, Bye K, Sevier L, et al. High altitude affects nocturnal non-linear heart rate variability: PATCH-HA study. *Front Physiol* 2018;9:390. PMC: https://pmc.ncbi.nlm.nih.gov/articles/PMC5911497/
+81. Mazzeo RS. Physiological responses to exercise at altitude: an update. *Sports Med* 2008;38(1):1–8. DOI: https://doi.org/10.2165/00007256-200838010-00001
+82. Gines J, Hoag B, Mcarthur K, et al. The impact of trekking poles on smart-watch step counts during outdoor hiking in healthy adults. *Int J Exerc Sci Conf Proc* 2024;14(4):130 (conference abstract). Repository: https://digitalcommons.wku.edu/ijesab/vol14/iss4/130

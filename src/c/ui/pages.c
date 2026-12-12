@@ -58,7 +58,7 @@ static struct {
   int rmin, rmax;
   bool range_ok;
   int range_lo, range_hi;
-  char rhr_note[112];  // the elevation note, when note is set
+  char rhr_note[128];  // the elevation note, when note is set
   // Still time: the dominant state under each pixel.
   uint8_t tl_today[TL_TODAY_W];
   int now_min;

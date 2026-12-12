@@ -5,12 +5,14 @@
 // export.js) and saves them from the page (D-44). Closing it with a button
 // returns one JSON answer to pebblejs://close# (or to the emulator's
 // return_to address); index.js receives it in 'webviewclosed':
-//   { v: 2, settings, saved?: { csv?, archive?: part, full? } }
+//   { v: 2, settings, saved?: { csv?, archive?: part, full? }, alt_test?, alt_clear? }
 // Saving in a folder goes through the phone plugin (§9.3), which tells index.js itself.
+// The altitude test (prototype, §9.4) sends alt_test only when its switch changed,
+// and alt_clear when its results are to be deleted; Test now asks index.js directly.
 //
 // In a launch (§3): only when the user opens the app's settings in the Pebble
 // app; index.js builds the page.
-// Spec: §8, §9.2, §9.3; D-43, D-44, D-78, D-86.
+// Spec: §8, §9.2, §9.3, §9.4; D-43, D-44, D-78, D-86, D-116.
 
 var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 var ZONE_MIN = 1000, ZONE_MAX = 30000;  // as the watch accepts (sync_pack.h)
@@ -104,6 +106,8 @@ var CSS = [
   'details[open] summary::after{transform:rotate(90deg)}',
   '.about p{margin:0 0 10px;font-size:15px;line-height:21px}',
   '.save{border:0;border-radius:12px;padding:15px;font:inherit;font-size:17px;font-weight:600;color:#FFFFFF;background:#141414;width:100%}',
+  '.al{font-size:15px;line-height:20px}',
+  '.al+.al{border-top:1px solid #E5E5EA;padding-top:8px}',
 ].join('\n');
 
 function sw(id, label, on, help, first) {
@@ -126,6 +130,45 @@ function section(label, body) {
 }
 
 function hide(cond) { return cond ? ' style="display:none"' : ''; }
+
+// One result of the altitude test (alt_test.js), newest first on the page. Used
+// both here and in the page's script, so it needs nothing from outside.
+function altRow(e, lateMs) {
+  var M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function p2(n) { return n < 10 ? '0' + n : '' + n; }
+  function x(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  var d = new Date(e.t);
+  var when = d.getDate() + ' ' + M[d.getMonth()] + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+  var src = e.src === 'test' ? 'Test now' : e.src === 'on' ? 'Turned on' : 'Baseline started';
+  var what = e.err === 'no answer' ? 'No answer' : e.err ? 'Error: ' + x(e.err)
+           : (e.alt === null ? 'No altitude' : e.alt === 0 ? '0 m (probably no altitude)' : e.alt + ' m') +
+             (e.acc === null ? '' : ' · position ±' + e.acc + ' m');
+  var late = !e.err && e.ms >= lateMs ? ' · at the time limit: probably an old position' : '';
+  return '<div class="al"><div>' + when + ' · ' + src + '</div>' +
+         '<div class="sm">' + what + ' · ' + Math.round(e.ms / 100) / 10 + ' s' + late + '</div></div>';
+}
+
+function altSection(st) {
+  var a = st.alt || { on: false, log: [], late_ms: 0 }, rows = '';
+  for (var i = a.log.length - 1; i >= 0; i--) rows += altRow(a.log[i], a.late_ms);
+  return section('Altitude test (prototype)',
+    sw('alt_test', 'Record altitude', a.on,
+       'Checks whether this phone can tell the altitude where you sleep, which raises resting heart rate. ' +
+       'Each time Baseline opens on the watch, the nightly save included, it asks the Pebble app for this ' +
+       'phone’s location and keeps only the altitude, its accuracy and how long the answer took: never where ' +
+       'you were. The results stay on this phone and are not exported. ' +
+       'The Pebble app asks for your permission to use your location the first time the test runs: when you ' +
+       'save with the test turned on<span id="alt_perm" style="display:none">, or when you tap Test now</span>. ' +
+       'While the test is on, each sync starts up to 12 seconds later.', true) +
+    '<div class="pad sep">' +
+      '<button type="button" class="b2" id="alt_now" style="display:none">Test now</button>' +
+      '<p class="sm" id="alt_status" style="display:none" aria-live="polite"></p>' +
+      '<div class="pad" id="alt_log" style="padding:0;gap:8px">' + (rows || '<p class="sm">No results yet.</p>') + '</div>' +
+      '<button type="button" class="lk" id="alt_del"' + hide(!a.log.length) + '>Delete results</button>' +
+    '</div>');
+}
 
 // The watch's texts (src/c/text.c: jdv_about_text, jdv_accuracy_text), for the phone.
 var ABOUT = [
@@ -150,6 +193,7 @@ function pageMain(cfg) {
   var $ = function (id) { return document.getElementById(id); };
   var fixed = cfg.values.zone_fixed, age60 = cfg.values.age60;
   var saved = {};
+  var altClear = false;  // Delete results, when index.js could not be told at once
 
   function show(id, on) { var e = $(id); if (e) e.style.display = on ? '' : 'none'; }
   function seg(id, v) {
@@ -212,6 +256,8 @@ function pageMain(cfg) {
     if (!v) return;
     var r = { v: 2, settings: v };
     if (saved.csv || saved.archive) r.saved = saved;
+    if ($('alt_test') && $('alt_test').checked !== cfg.altOn) r.alt_test = $('alt_test').checked;
+    if (altClear) r.alt_clear = true;
     for (var k in extra) r[k] = extra[k];
     var m = /[?&]return_to=([^&]*)/.exec(location.search);
     location.href = (m ? decodeURIComponent(m[1]) : 'pebblejs://close#') + encodeURIComponent(JSON.stringify(r));
@@ -378,6 +424,48 @@ function pageMain(cfg) {
     };
   }
 
+  // ---------------------------------------------------------- the altitude test (§9.4, D-116)
+  // Test now asks index.js, which answers once the position is in (or its time is up).
+  function altStatus(msg) { $('alt_status').textContent = msg; show('alt_status', true); }
+  if ($('alt_now') && PB && typeof PB.sendMessage === 'function') {
+    show('alt_now', true);
+    show('alt_perm', true);
+    $('alt_now').onclick = function () {
+      $('alt_now').disabled = true;
+      altStatus('Asking the Pebble app for this phone’s location…');
+      var timer;
+      var wait = new Promise(function (ok) { timer = setTimeout(function () { ok(null); }, 20000); });
+      Promise.race([PB.sendMessage('pkjs', { type: 'alt_test' }), wait]).then(function (r) {
+        clearTimeout(timer);
+        if (!r || !r.entry) {
+          altStatus('No answer from Baseline on this phone (' + ((r && r.error) || 'no reply') + ').');
+          return;
+        }
+        var log = $('alt_log');
+        if (!log.querySelector('.al')) log.innerHTML = '';
+        log.insertAdjacentHTML('afterbegin', altRow(r.entry, cfg.altLate));
+        show('alt_del', true);
+        altStatus(r.entry.err ? 'No location: see the first result below.' : 'Done: the first result below.');
+      }, function (e) {
+        clearTimeout(timer);
+        altStatus('Could not ask (' + ((e && (e.message || e.name)) || e) + ').');
+      }).then(function () { $('alt_now').disabled = false; });
+    };
+  }
+  if ($('alt_del')) {
+    $('alt_del').onclick = function () {
+      $('alt_log').innerHTML = '<p class="sm">No results yet.</p>';
+      show('alt_del', false);
+      altClear = true;
+      altStatus('Results deleted when you tap Save settings.');
+      if (PB && typeof PB.sendMessage === 'function') {
+        PB.sendMessage('pkjs', { type: 'alt_clear' }).then(function (r) {
+          if (r && r.ok) { altClear = false; altStatus('Results deleted.'); }
+        }, function () {});
+      }
+    };
+  }
+
   // The plugin may start after the page: listen for it as well.
   if (hasBridge) {
     if (PB.readyTargets) PB.readyTargets().forEach(onReady);
@@ -499,12 +587,14 @@ function html(st) {
     section('Data on this phone', dataSection(st)) +
     exportSection(st) +
     aboutSection() +
+    altSection(st) +
     '<button type="button" class="save" id="save">Save settings</button>';
 
   var cfg = {
     values: v, defaults: DEFAULTS, zmin: ZONE_MIN, zmax: ZONE_MAX,
     csvName: st.csv ? st.csv.name : '', archiveName: st.archive ? st.archive.name : '',
     part: st.archive ? st.archive.part : null,
+    altOn: !!(st.alt && st.alt.on), altLate: st.alt ? st.alt.late_ms : 0,
   };
   // The CSV as a JSON string: HTML parsing would turn its CRLF line breaks into LF.
   var data = (st.csv ? '<script type="application/json" id="csv_data">' +
@@ -515,7 +605,8 @@ function html(st) {
          '<meta name="viewport" content="width=device-width,initial-scale=1">' +
          '<title>Baseline settings</title><style>' + CSS + '</style></head>' +
          '<body><main>' + body + '</main>' + data +
-         '<script>(' + pageMain.toString() + ')(' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ');</script>' +
+         '<script>var altRow = ' + altRow.toString() + ';\n' +
+         '(' + pageMain.toString() + ')(' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ');</script>' +
          '</body></html>';
 }
 
@@ -525,6 +616,6 @@ function url(st) {
 }
 
 module.exports = {
-  html: html, url: url, dateRange: dateRange, syncTime: syncTime,
+  html: html, url: url, dateRange: dateRange, syncTime: syncTime, altRow: altRow,
   ZONE_MIN: ZONE_MIN, ZONE_MAX: ZONE_MAX, DEFAULTS: DEFAULTS,
 };

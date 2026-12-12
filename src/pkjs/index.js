@@ -14,16 +14,18 @@
 // next connection.
 //
 // The settings page carries the export files (§9.3, export.js); the phone
-// plugin (src/plugin) saves them in a folder.
+// plugin (src/plugin) saves them in a folder. With the altitude test on
+// (prototype, alt_test.js), a position comes first, then HELLO.
 //
 // In a launch (§3): step 3, on the phone. The Pebble app starts this script
 // when the watch app opens ('ready', then HELLO); 'appmessage' handles each
 // message; 'showConfiguration' and 'webviewclosed' run the settings page.
-// Spec: §6, §8, §9.1 (localStorage layout), §9.2; D-38, D-41, D-42, D-65, D-71,
-// D-76, D-81, D-82, D-85, D-86, D-111.
+// Spec: §6, §8, §9.1 (localStorage layout), §9.2, §9.4; D-38, D-41, D-42, D-65,
+// D-71, D-76, D-81, D-82, D-85, D-86, D-111, D-116.
 
 var settingsPage = require('./settings_page');
 var exporter = require('./export');
+var altTest = require('./alt_test');
 
 var PROTOCOL = 3;
 var CMD = { HELLO: 1, ACK: 2, SETTINGS: 3, META: 10, DAY: 11, BMP: 12, SES: 13, MIN: 14, DONE: 15 };
@@ -221,6 +223,11 @@ function store(key, value) {
 
 function saveSettings() { store('settings', settings); }
 
+// The altitude test (prototype, §9.4, D-116): off unless the settings page turned it on.
+var alt = altTest.create(altTest.clean(readJSON('alt', null)), function (st) { store('alt', st); },
+                         typeof navigator !== 'undefined' && navigator.geolocation ? navigator.geolocation : null,
+                         setTimeout);
+
 function sameSettings(a, b) {
   for (var k in DEFAULTS) if (a[k] !== b[k]) return false;
   return true;
@@ -369,6 +376,7 @@ function pageState(now, dates) {
     demo: !!meta.watch && meta.watch.source !== WATCH_SOURCE, days: dates.length,
     first: dates[0] || null, last: dates[dates.length - 1] || null, chars: meta.chars_stored,
     full: !!meta.storage_full, last_sync: meta.last_sync, now: now, export: exportState,
+    alt: alt.page(),
   };
 }
 
@@ -630,8 +638,16 @@ Pebble.addEventListener('ready', function () {
   console.log('sync: ready; ' + idx.length + ' days stored, cursor ' + meta.sync_day);
   var wi = watchInfo();  // for the plugin's archive, which cannot ask (D-86)
   if (JSON.stringify(wi) !== JSON.stringify(meta.watch_info)) { meta.watch_info = wi; saveMeta(); }
-  if (settings.pending) sendSettings(0, function () { hello(0); });  // before META reports the old ones
-  else hello(0);
+  var start = function () {
+    if (settings.pending) sendSettings(0, function () { hello(0); });  // before META reports the old ones
+    else hello(0);
+  };
+  if (!alt.on()) { start(); return; }
+  // The altitude test (§9.4): the position first, as the script stops when the watch app exits.
+  alt.take('launch', function (e) {
+    console.log('altitude test: ' + altTest.describe(e));
+    start();
+  });
 });
 
 Pebble.addEventListener('appmessage', function (e) { onMessage(e.payload); });
@@ -655,6 +671,14 @@ Pebble.addEventListener('configmessage', function (e) {
   if (m && m.type === 'saved' && m.saved && typeof m.saved === 'object') {
     noteSaved(m.saved, Date.now());
     if (e.respond) e.respond({ ok: true });
+  } else if (m && m.type === 'alt_test') {  // Test now (§9.4): answered when the position is in
+    alt.take('test', function (entry) {
+      console.log('altitude test: ' + altTest.describe(entry));
+      if (e.respond) e.respond({ entry: entry });
+    });
+  } else if (m && m.type === 'alt_clear') {
+    alt.clear();
+    if (e.respond) e.respond({ ok: true });
   } else if (e && e.respond) {
     e.respond({ error: 'unknown message' });
   }
@@ -668,4 +692,12 @@ Pebble.addEventListener('webviewclosed', function (e) {
   }
   applySettings(r.settings && typeof r.settings === 'object' ? r.settings : r);  // version 1: the settings alone
   if (r.saved && typeof r.saved === 'object') noteSaved(r.saved, Date.now());
+  // The altitude test (§9.4): the page sends these only when they change.
+  if (r.alt_clear === true) alt.clear();
+  if (typeof r.alt_test === 'boolean' && r.alt_test !== alt.on()) {
+    alt.setOn(r.alt_test);
+    console.log('altitude test: ' + (r.alt_test ? 'on' : 'off'));
+    // While the Pebble app is still in front, so it can ask for the permission.
+    if (r.alt_test) alt.take('on', function (en) { console.log('altitude test: ' + altTest.describe(en)); });
+  }
 });

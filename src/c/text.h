@@ -3,7 +3,7 @@
 // In a launch (§3): steps 4 and 5. The screens and the glance turn the summary
 // into words and rounded numbers here.
 // Spec: §4.7 (trend words), §7 (each screen's text); D-14, D-25, D-26, D-30,
-// D-33, D-34, D-89, D-99, D-101. Exports stay exact (D-46): rounding is for
+// D-33, D-34, D-89, D-99, D-101, D-115. Exports stay exact (D-46): rounding is for
 // display only.
 // Owns: nothing; callers pass the buffers.
 #pragma once
@@ -85,7 +85,7 @@ const char *jdv_word_steps_trend(JdvTrend t);     // "around your baseline"
 const char *jdv_glance_text(const JdvSummary *s, bool trends_only, bool paused, bool compact,
                             char *buf, size_t n);
 
-// The RHR screen's elevation note (§4.5, D-19). 112 bytes are enough.
+// The RHR screen's elevation note (§4.5, D-19, D-115). 128 bytes are enough.
 void jdv_fmt_rhr_note(char *buf, size_t n);
 
 // "How accurate is this?" and other text pages.
