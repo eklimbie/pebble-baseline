@@ -249,30 +249,27 @@ static Seen seen;
 
 // The settings the dump sends (test_pkjs.js checks them).
 static const JdvWireSettings SET = {
-  .flags = JDV_SET_TRENDS_ONLY | JDV_SET_AGE60 | JDV_SET_WAKE_ON, .zone_low = 6500,
-  .zone_high = 7500, .wake_min = 4 * 60 + 30,
+  .flags = JDV_SET_TRENDS_ONLY | JDV_SET_AGE60, .zone_low = 6500, .zone_high = 7500,
 };
 
 static void test_settings(void) {
   uint8_t b[JDV_SETTINGS_SIZE];
   jdv_settings_pack(b, &SET);
-  CHECK_EQ(b[0], 0x49);
+  CHECK_EQ(JDV_SETTINGS_SIZE, 5);
+  CHECK_EQ(b[0], 0x09);
   CHECK_EQ(u16(b + 1), 6500);
   CHECK_EQ(u16(b + 3), 7500);
-  CHECK_EQ(u16(b + 5), 270);
   JdvWireSettings v = { 0 };
   CHECK(jdv_settings_unpack(b, JDV_SETTINGS_SIZE, &v));
   CHECK_EQ(v.flags, SET.flags);
   CHECK_EQ(v.zone_low, SET.zone_low);
   CHECK_EQ(v.zone_high, SET.zone_high);
-  CHECK_EQ(v.wake_min, SET.wake_min);
   CHECK(!jdv_settings_unpack(b, JDV_SETTINGS_SIZE - 1, &v));  // short
   // Out of range: nothing changes.
   static const JdvWireSettings bad[] = {
-    { 0, 900, 8000, 240 },     // zone below the minimum
-    { 0, 7000, 30100, 240 },   // above the maximum
-    { 0, 8000, 8000, 240 },    // empty zone
-    { 0, 7000, 8000, 1440 },   // no such minute
+    { 0, 900, 8000 },     // zone below the minimum
+    { 0, 7000, 30100 },   // above the maximum
+    { 0, 8000, 8000 },    // empty zone
   };
   for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
     JdvWireSettings w = SET;
@@ -281,7 +278,7 @@ static void test_settings(void) {
     CHECK_EQ(w.zone_low, SET.zone_low);
   }
   jdv_settings_pack(b, &SET);
-  b[0] |= 0x80;  // the unused top bit is dropped
+  b[0] |= 0xc0;  // the unused top bits are dropped
   CHECK(jdv_settings_unpack(b, JDV_SETTINGS_SIZE, &v));
   CHECK_EQ(v.flags, SET.flags);
 }
@@ -289,27 +286,27 @@ static void test_settings(void) {
 static void test_meta(void) {
   uint8_t m[JDV_META_MAX];
   CHECK_EQ(jdv_sync_meta(m, &st, TODAY, -300, 1048576, 0x0102, 3, &SET, &s_tz), JDV_META_SIZE + 1 + 3 * 6);
-  CHECK_EQ(JDV_META_SIZE, 27);
-  CHECK_EQ(JDV_META_MAX, 274);
+  CHECK_EQ(JDV_META_SIZE, 25);
+  CHECK_EQ(JDV_META_MAX, 272);
   // The offset log after the settings (D-111): count, then (u32 at, i8 offset, u8 flags).
-  CHECK_EQ(m[27], 3);
-  CHECK_EQ(u16(m + 28) | (u16(m + 30) << 16), 0);
-  CHECK_EQ(m[32], 4);
-  CHECK_EQ(m[33], JDV_TZF_EXACT);
-  CHECK_EQ((uint32_t)(u16(m + 40) | (u16(m + 42) << 16)), jdv_local_midnight(AUTUMN) + 3600);
-  CHECK_EQ(m[44], 4);
+  CHECK_EQ(m[25], 3);
+  CHECK_EQ(u16(m + 26) | (u16(m + 28) << 16), 0);
+  CHECK_EQ(m[30], 4);
+  CHECK_EQ(m[31], JDV_TZF_EXACT);
+  CHECK_EQ((uint32_t)(u16(m + 38) | (u16(m + 40) << 16)), jdv_local_midnight(AUTUMN) + 3600);
+  CHECK_EQ(m[42], 4);
   JdvTzLog west = s_tz;
   west.e[2].off_q = -20;  // a trip west: negative offsets
   west.e[2].flags = 0;
   jdv_sync_meta(m, &st, TODAY, -300, 1048576, 0x0102, 3, &SET, &west);
-  CHECK_EQ((int8_t)m[44], -20);
-  CHECK_EQ(m[45], 0);
+  CHECK_EQ((int8_t)m[42], -20);
+  CHECK_EQ(m[43], 0);
   JdvTzLog full = s_tz;
   full.n = JDV_TZ_MAX;
   CHECK_EQ(jdv_sync_meta(m, &st, TODAY, -300, 1048576, 0x0102, 3, &SET, &full), JDV_META_MAX);
   full.n = JDV_TZ_MAX + 1;  // not a log: sent as none
   CHECK_EQ(jdv_sync_meta(m, &st, TODAY, -300, 1048576, 0x0102, 3, &SET, &full), JDV_META_SIZE + 1);
-  CHECK_EQ(m[27], 0);
+  CHECK_EQ(m[25], 0);
   jdv_sync_meta(m, &st, TODAY, -300, 1048576, 0x0102, 3, &SET, &s_tz);
   CHECK_EQ(m[0], JDV_SYNC_PROTOCOL);
   CHECK_EQ(m[3], 2);
@@ -321,13 +318,12 @@ static void test_meta(void) {
   CHECK_EQ(m[18], SET.flags);
   CHECK_EQ(u16(m + 19), 6500);
   CHECK_EQ(u16(m + 21), 7500);
-  CHECK_EQ(u16(m + 23), 270);
-  CHECK_EQ(u16(m + 25), 3);  // the app's patch, after the settings (F-23)
+  CHECK_EQ(u16(m + 23), 3);  // the app's patch, after the settings (F-23)
   // 11.19.6 must work (F-23): major and minor share one u16.
   jdv_sync_meta(m, &st, TODAY, -300, 1048576, 11 << 8 | 19, 6, &SET, &s_tz);
   CHECK_EQ(m[16], 19);
   CHECK_EQ(m[17], 11);
-  CHECK_EQ(u16(m + 25), 6);
+  CHECK_EQ(u16(m + 23), 6);
 }
 
 static void test_full(int cap) {

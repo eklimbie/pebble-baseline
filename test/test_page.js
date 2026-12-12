@@ -26,7 +26,7 @@ var CSV = 'date,steps\r\n2026-12-07,8123\r\n2026-12-08,4410\r\n';
 var ARCHIVE = { format: 'baseline-export', schema_version: 1, note: 'a < b </script> c',
                 part: { index: 1, count: 2, from: '2026-10-25', to: '2026-11-30' }, minutes: { days: {} } };
 var DEFAULTS = { trends_only: false, paused: false, zone_fixed: false, zone_low: 7000, zone_high: 8000, age60: false,
-                 hide_nights: false, rhr_note: false, wake_on: true, wake_min: 1435 };
+                 hide_nights: false, rhr_note: false };
 var STATES = {
   settings: {
     values: DEFAULTS, pending: false, watch_seen: true, demo: false, days: 312, first: '2025-12-02',
@@ -38,7 +38,7 @@ var STATES = {
   },
   notes: {
     values: { trends_only: true, paused: false, zone_fixed: true, zone_low: 6000, zone_high: 7200, age60: true,
-              hide_nights: true, rhr_note: false, wake_on: false, wake_min: 330 },
+              hide_nights: true, rhr_note: false },
     pending: true, watch_seen: true, demo: true, days: 0, first: null, last: null,
     chars: 812, full: true, last_sync: 0, now: NOW, csv: null, archive: null,
     export: { last_full: NOW - 86400000 * 3 },
@@ -212,6 +212,8 @@ async function main() {
     check(/Last full archive\s+Not yet/.test(body), 'no archive yet');
     check(!/Tests|Measure|This page:/.test(body), 'no tests on the page');
     check(/Space used\s+3,412,345 characters\n/.test(body), 'space used: characters alone');
+    check(/Last sync\s+Today \d\d:\d\d\s+Every day at 23:55 Baseline opens on the watch/.test(body), 'the daily save, under Last sync');
+    check(!/Wake once a day/.test(body), 'the daily save is not a setting');
     eq(await shown('exp_fs'), 'none', 'no app API: no folder');
     eq(await shown('exp_web_note'), 'block', 'no file sharing: the buttons copy, said so');
     eq(await js('JSON.parse(document.getElementById("archive_data").textContent).note'), ARCHIVE.note,
@@ -232,7 +234,6 @@ async function main() {
     await js('document.querySelector("#age [data-v=\\"1\\"]").click()');
     eq(await text('cap'), '8,000', 'cap 60+');
     await click('hide_nights');
-    await js('document.getElementById("wake_time").value = "05:45"');
     // An empty zone is refused with a message; nothing is returned.
     await js('document.getElementById("zone_low").value = "9000"; document.getElementById("zone_high").value = "8000"');
     await click('save');
@@ -241,12 +242,10 @@ async function main() {
     eq(await shown('zone_err'), 'block', 'bad zone: message');
     await shot('page-zone-error.png');
     await js('document.getElementById("zone_low").value = "6000"; document.getElementById("zone_high").value = "7200"');
-    await click('wake_on');
-    eq(await js('document.getElementById("wake_time").disabled'), true, 'wake off: time disabled');
     await click('save');
     a = await answer(2);
     eq(JSON.stringify(a.settings), JSON.stringify({ trends_only: true, paused: false, zone_fixed: true, zone_low: 6000,
-      zone_high: 7200, age60: true, hide_nights: true, rhr_note: false, wake_on: false, wake_min: 345 }),
+      zone_high: 7200, age60: true, hide_nights: true, rhr_note: false }),
        'changed values');
 
     // 3. Export without the app's API: no file sharing here, so both files are copied as embedded
@@ -346,7 +345,6 @@ async function main() {
     await open('notes');
     await shot('page-notes.png');
     eq(await js('document.querySelectorAll(".note").length'), 3, 'three notes');
-    eq(await js('document.getElementById("wake_time").disabled'), true, 'wake off as opened');
     body = await js('document.body.innerText');
     check(/Nothing to export yet\./.test(body), 'nothing to export');
     check(/Space used\s+812 characters\n/.test(body), 'space used');
@@ -371,11 +369,9 @@ async function main() {
     eq(await shown('zone_help_a'), 'block', 'restore: adaptive help');
     eq(await text('cap'), '10,000', 'restore: cap under 60');
     eq(await js('document.querySelector("#age .on").textContent'), 'Under 60', 'restore: age group');
-    eq(await js('["trends_only","paused","hide_nights","rhr_note","wake_on"].map(function (k) {' +
+    eq(await js('["trends_only","paused","hide_nights","rhr_note"].map(function (k) {' +
                 ' return document.getElementById(k).checked; }).join()'),
-       'false,false,false,false,true', 'restore: the switches');
-    eq(await js('document.getElementById("wake_time").value'), '23:55', 'restore: wake time');
-    eq(await js('document.getElementById("wake_time").disabled'), false, 'restore: wake time usable');
+       'false,false,false,false', 'restore: the switches');
     eq(await text('restore_help'), 'Defaults restored. Tap Save settings to send them to the watch.', 'restore: said');
     await shot('page-restore.png');
     await click('save');

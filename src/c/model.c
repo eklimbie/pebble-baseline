@@ -11,8 +11,6 @@
 
 #define SETTINGS_KEY 0x10000000u  // kind 0x10 << 24 (§5)
 #define SETTINGS_VERSION 1
-#define SETTINGS_V1_SIZE 14  // before the wakeup fields: a shorter value still reads
-_Static_assert(offsetof(JdvSettings, wake_on) >= SETTINGS_V1_SIZE, "settings layout");
 // The settings are stored as the struct's bytes, padding and all: these pin
 // where each field sits, so an edit that would move a stored byte does not
 // build (F-24).
@@ -29,9 +27,7 @@ SETTINGS_AT(zone_low, 8);
 SETTINGS_AT(zone_high, 10);
 SETTINGS_AT(source, 12);
 SETTINGS_AT(reserved, 13);
-SETTINGS_AT(wake_on, 14);
-SETTINGS_AT(wake_min, 16);
-_Static_assert(sizeof(JdvSettings) == 18, "settings: 18 bytes");
+_Static_assert(sizeof(JdvSettings) == 14, "settings: 14 bytes");
 #define MAX_DAY_SESSIONS 64  // all types, previous and this day
 
 JdvSettings g_settings;
@@ -56,8 +52,6 @@ static void settings_defaults(void) {
     .zone_low = 7000,
     .zone_high = 8000,
     .source = JDV_SRC_WATCH,  // a fresh install reads this watch; the demos are in the menu
-    .wake_on = true,
-    .wake_min = 23 * 60 + 55,  // 23:55, before the OS drops the day's sessions (D-107)
   };
 }
 
@@ -67,17 +61,18 @@ static bool stored_flag(const bool *b) { return *(const uint8_t *)b != 0; }
 
 void settings_load(void) {
   settings_defaults();
-  JdvSettings s = g_settings;  // fields a shorter stored value lacks keep their defaults
+  JdvSettings s = g_settings;
+  // An earlier version stored 18 bytes, with the daily wakeup's on/off and
+  // time after these: its first 14 have this layout and read as they are.
   if (persist_exists(SETTINGS_KEY) &&
-      persist_read_data(SETTINGS_KEY, &s, sizeof(s)) >= SETTINGS_V1_SIZE &&
-      s.version == SETTINGS_VERSION && s.source < JDV_SRC_COUNT && s.wake_min < 24 * 60) {
+      persist_read_data(SETTINGS_KEY, &s, sizeof(s)) == (int)sizeof(s) &&
+      s.version == SETTINGS_VERSION && s.source < JDV_SRC_COUNT) {
     s.trends_only = stored_flag(&s.trends_only);
     s.paused = stored_flag(&s.paused);
     s.age60 = stored_flag(&s.age60);
     s.hide_nights = stored_flag(&s.hide_nights);
     s.rhr_note = stored_flag(&s.rhr_note);
     s.zone_fixed = stored_flag(&s.zone_fixed);
-    s.wake_on = stored_flag(&s.wake_on);
     // The zone the phone's settings must pass too (jdv_settings_unpack).
     if (s.zone_low < JDV_ZONE_MIN || s.zone_high > JDV_ZONE_MAX || s.zone_low >= s.zone_high) {
       APP_LOG(APP_LOG_LEVEL_WARNING, "settings: stored zone %u-%u is not valid; the default kept",

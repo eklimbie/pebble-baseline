@@ -20,21 +20,16 @@ void jdv_settings_pack(uint8_t *buf, const JdvWireSettings *set) {
   buf[0] = set->flags;
   put16(buf + 1, set->zone_low);
   put16(buf + 3, set->zone_high);
-  put16(buf + 5, set->wake_min);
 }
 
 bool jdv_settings_unpack(const uint8_t *buf, int len, JdvWireSettings *set) {
   if (len < JDV_SETTINGS_SIZE) return false;
   JdvWireSettings v = {
-    .flags = (uint8_t)(buf[0] & 0x7f),
+    .flags = (uint8_t)(buf[0] & JDV_SET_ALL),
     .zone_low = (uint16_t)(buf[1] | buf[2] << 8),
     .zone_high = (uint16_t)(buf[3] | buf[4] << 8),
-    .wake_min = (uint16_t)(buf[5] | buf[6] << 8),
   };
-  if (v.zone_low < JDV_ZONE_MIN || v.zone_high > JDV_ZONE_MAX || v.zone_low >= v.zone_high ||
-      v.wake_min >= 24 * 60) {
-    return false;
-  }
+  if (v.zone_low < JDV_ZONE_MIN || v.zone_high > JDV_ZONE_MAX || v.zone_low >= v.zone_high) return false;
   *set = v;
   return true;
 }

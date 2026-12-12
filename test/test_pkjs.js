@@ -107,7 +107,7 @@ function sync(p, list, cursor) {
 
 var p = phone(0);
 eq(p.sent[0].Cmd, 1, 'HELLO first');
-eq(p.sent[0].Seq, 3, 'HELLO carries the protocol');
+eq(p.sent[0].Seq, 4, 'HELLO carries the protocol');
 var acks = sync(p, msgs, 2532);
 eq(acks[0].Cursor, 0, 'META ack: an empty phone starts at 0');
 check(acks.every(function (a, i) { return a.Cmd === 2 && a.Seq === i + 1 && a.Status === 0; }), 'every message acked OK');
@@ -121,17 +121,23 @@ eq(meta.watch.persist_max, 1048576, 'META persist max');
 eq(meta.watch.app, 11 << 8 | 19, 'META app version 11.19');
 eq(meta.watch.app_patch, 6, 'META app patch (F-23)');
 eq(exporter.info(0, meta, null).app_version, '11.19.6', 'archive app version: major.minor.patch');
-// A watch before protocol 3 sends no offset log (D-111): its META is refused and nothing stored.
+// A META of another protocol lays its bytes out differently: refused, and nothing of it stored.
+// The watch's own data needs its offset log (D-111); demo data is taken without one.
 var pOldWatch = phone(0);
-eq(pOldWatch.send({ Cmd: 10, Seq: 1, Data: msgs[0].data.slice(0, 25) }).Status, 2, 'a 25-byte META is refused');
-eq(pOldWatch.send({ Cmd: 10, Seq: 2, Data: msgs[0].data.slice(0, 27) }).Status, 2, 'a META without a log is refused');
+var otherProtocol = msgs[0].data.slice();
+otherProtocol[0] = 3;
+eq(pOldWatch.send({ Cmd: 10, Seq: 1, Data: otherProtocol }).Status, 2, 'a META of protocol 3 is refused');
+check(pOldWatch.logs.some(function (l) { return /protocol 3\) is not well formed/.test(l); }), 'its protocol logged');
+eq(pOldWatch.send({ Cmd: 10, Seq: 2, Data: msgs[0].data.slice(0, 25) }).Status, 2, 'a META without the log count is refused');
+var noLog = msgs[0].data.slice(0, 25).concat([0]);
+eq(pOldWatch.send({ Cmd: 10, Seq: 3, Data: noLog }).Status, 2, 'the watch\'s own data without a log is refused');
 eq(pOldWatch.data.z, undefined, 'no log stored');
 check(!pOldWatch.data.meta || !JSON.parse(pOldWatch.data.meta).watch, 'nothing of it stored');
-var demoOld = msgs[0].data.slice(0, 27);
-demoOld[3] = 0;
-eq(pOldWatch.send({ Cmd: 10, Seq: 3, Data: demoOld }).Status, 0, 'demo data: its settings are taken without a log');
+var demoNoLog = noLog.slice();
+demoNoLog[3] = 0;
+eq(pOldWatch.send({ Cmd: 10, Seq: 4, Data: demoNoLog }).Status, 0, 'demo data: its settings are taken without a log');
 var badCount = msgs[0].data.slice();
-badCount[27] += 1;
+badCount[25] += 1;
 eq(phone(0).send({ Cmd: 10, Seq: 1, Data: badCount }).Status, 2, 'a log count that does not fit is refused');
 // A META without the patch (before F-23): "major.minor" as before.
 var noPatch = JSON.parse(JSON.stringify(meta));
@@ -145,9 +151,9 @@ eq(meta.watch.source, 2, 'META source');
 // The watch's settings in META (test_sync.c SET).
 var set = JSON.parse(p.data.settings);
 eq(set.pending, false, 'settings from the watch are not pending');
-eq(JSON.stringify(set.values), JSON.stringify({ zone_low: 6500, zone_high: 7500, wake_min: 270,
+eq(JSON.stringify(set.values), JSON.stringify({ zone_low: 6500, zone_high: 7500,
   trends_only: true, paused: false, zone_fixed: false, age60: true, hide_nights: false,
-  rhr_note: false, wake_on: true }), 'settings from META');
+  rhr_note: false }), 'settings from META');
 
 var idx = JSON.parse(p.data.idx);
 eq(idx.length, 100, 'idx holds every day');
@@ -266,7 +272,8 @@ function lastSettingsMsg(ph) {
 var html = page(p);
 check(/<input class="sw" type="checkbox" id="trends_only" checked>/.test(html), 'page: Trends only on');
 check(/id="paused">/.test(html), 'page: Pause insights off');
-check(/value="04:30"/.test(html), 'page: wake time');
+check(/id="daily_save">Every day at 23:55 /.test(html), 'page: the daily save, not a setting');
+check(html.indexOf('wake_') < 0, 'page: no wakeup setting');
 check(/Never rises above <span id="cap">8,000<\/span>/.test(html), 'page: the 60+ cap');
 check(/100 days stored<\/span><span class="val">31 Aug – 8 Dec 2026/.test(html), 'page: days stored');
 check(/Last sync<\/span><span class="val">Today \d\d:\d\d/.test(html), 'page: last sync');
@@ -277,14 +284,14 @@ check(/is full/.test(page(p3)), 'page: storage full note');
 
 // Saving sends SETTINGS with the packed bytes.
 var mine = { trends_only: false, paused: true, zone_fixed: true, zone_low: 5000, zone_high: 6200,
-             age60: false, hide_nights: true, rhr_note: true, wake_on: false, wake_min: 23 * 60 + 15 };
+             age60: false, hide_nights: true, rhr_note: true };
 closePage(p, mine);
 var sm = lastSettingsMsg(p);
-eq(JSON.stringify(sm.Data), JSON.stringify([2 | 4 | 16 | 32, 5000 & 255, 5000 >> 8, 6200 & 255, 6200 >> 8,
-                                            (1395) & 255, 1395 >> 8]), 'SETTINGS bytes');
+eq(JSON.stringify(sm.Data), JSON.stringify([2 | 4 | 16 | 32, 5000 & 255, 5000 >> 8, 6200 & 255, 6200 >> 8]),
+   'SETTINGS bytes');
 eq(JSON.parse(p.data.settings).pending, false, 'delivered: not pending');
-eq(JSON.parse(p.data.settings).values.wake_min, 1395, 'saved on the phone');
-check(/value="23:15"/.test(page(p)), 'page shows the saved values');
+eq(JSON.parse(p.data.settings).values.zone_low, 5000, 'saved on the phone');
+check(/id="zone_low"[^>]*value="5000"/.test(page(p)), 'page shows the saved values');
 
 // Cancelled or broken answers change nothing.
 var before = p.data.settings, nSent = p.sent.length;
@@ -293,31 +300,30 @@ p.emit('webviewclosed', { response: 'CANCELLED' });
 eq(p.data.settings, before, 'cancel: settings unchanged');
 eq(p.sent.length, nSent, 'cancel: nothing sent');
 // Out of range values keep the old ones; an already decoded answer is accepted.
-p.emit('webviewclosed', { response: JSON.stringify({ zone_fixed: true, zone_low: 9000, zone_high: 8000, wake_min: 2000, trends_only: 'yes' }) });
+p.emit('webviewclosed', { response: JSON.stringify({ zone_fixed: true, zone_low: 9000, zone_high: 8000, trends_only: 'yes' }) });
 p.flush();
 var cv = JSON.parse(p.data.settings).values;
 eq(cv.zone_low + '-' + cv.zone_high, '5000-6200', 'bad zone keeps the old one');
-eq(cv.wake_min, 1395, 'bad time keeps the old one');
 eq(cv.trends_only, false, 'not a boolean keeps the old value');
 
 // The watch app is closed: the settings wait and go first on the next start.
 var p5 = phone(0, JSON.parse(JSON.stringify(p.data)));
 p5.reachable = false;
-closePage(p5, { trends_only: true, paused: false, zone_fixed: false, zone_low: 7000, zone_high: 8000,
-                age60: true, hide_nights: false, rhr_note: false, wake_on: true, wake_min: 300 });
+closePage(p5, { trends_only: true, paused: false, zone_fixed: false, zone_low: 5500, zone_high: 6500,
+                age60: true, hide_nights: false, rhr_note: false });
 eq(JSON.parse(p5.data.settings).pending, true, 'unreachable: pending');
 check(p5.logs.some(function (l) { return /did not answer/.test(l); }), 'unreachable: logged');
 check(/reach the watch the next time/.test(page(p5)), 'page: the pending note');
 var p6 = phone(0, JSON.parse(JSON.stringify(p5.data)));  // the app opens on the watch: JS starts again
 eq(p6.sent[0].Cmd, 3, 'pending SETTINGS go before HELLO');
-eq(p6.sent[0].Data[5] | p6.sent[0].Data[6] << 8, 300, 'the pending values');
+eq(p6.sent[0].Data[1] | p6.sent[0].Data[2] << 8, 5500, 'the pending values');
 eq(p6.sent[1].Cmd, 1, 'then HELLO');
 eq(JSON.parse(p6.data.settings).pending, false, 'delivered');
 // META then reports the watch's settings again.
 var meta2 = msgs[0].data.slice();
 meta2[18] = 1;  // the watch's menu: Trends only, nothing else
 p6.send({ Cmd: 10, Seq: 50, Data: meta2 });
-eq(JSON.parse(p6.data.settings).values.wake_on, false, 'META settings replace the shown ones');
+eq(JSON.parse(p6.data.settings).values.age60, false, 'META settings replace the shown ones');
 
 // META while settings are pending: they are kept and sent after the ack.
 var p7 = phone(0, JSON.parse(JSON.stringify(p5.data)), { offline: true });
@@ -326,7 +332,7 @@ var n7 = p7.sent.length;
 p7.send({ Cmd: 10, Seq: 1, Data: msgs[0].data });
 eq(p7.sent[n7].Cmd, 2, 'META acked first');
 eq(p7.sent[n7 + 1].Cmd, 3, 'then the pending SETTINGS');
-eq(JSON.parse(p7.data.settings).values.wake_min, 300, 'pending values not replaced by META');
+eq(JSON.parse(p7.data.settings).values.zone_low, 5500, 'pending values not replaced by META');
 eq(JSON.parse(p7.data.settings).pending, false, 'and delivered');
 
 // ------------------------------------------------------------ the page's answer (version 2)
@@ -601,7 +607,7 @@ eq(pz.send({ Cmd: 14, Seq: 7, Data: minBlock(SPRING, 32, 0) }).Status, 2, 'MIN: 
 
 // A watch whose log dropped its oldest entries (a full log): the phone keeps its own before
 // the watch's first entry. A trip to New York (UTC-5) since.
-var trip = msgs[0].data.slice(0, 27), tripAt = L(AUTUMN + 5) + 7 * 3600;
+var trip = msgs[0].data.slice(0, 25), tripAt = L(AUTUMN + 5) + 7 * 3600;
 trip.push(2);
 [[L(AUTUMN) + 3600, 4, 1], [tripAt, -20, 0]].forEach(function (e) {
   trip.push(e[0] & 255, (e[0] >> 8) & 255, (e[0] >> 16) & 255, (e[0] >>> 24) & 255, e[1] & 255, e[2]);

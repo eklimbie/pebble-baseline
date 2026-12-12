@@ -39,7 +39,7 @@ For example, on 8 December:
 
 ### When values change
 
-- The app works out its values when it runs: when you open it, and at the daily save (23:55 unless you changed it).
+- The app works out its values when it runs: when you open it, and at the [daily save](#the-daily-save) at 23:55.
 - Steps and still time move on to a new week at midnight.
 - Sleep and resting HR change in the morning, the first time the app runs after you wake (or at the daily save).
 - The windows roll, so a value can go back to learning. After a week without the watch, for example, the weekly steps need 4 full days again.
@@ -437,7 +437,7 @@ On its first launch the app reads the history PebbleOS still has, up to 100 days
 | "Reading your data…" with a progress bar | The app is reading new data from PebbleOS. A normal launch takes a fraction of a second; the first launch, which reads up to 100 days, can take about half a minute |
 | "Pebble Health is off", "Turn on Pebble Health in the Pebble app to use Baseline.", "Select: options" | PebbleOS reports step data as not available from the start of yesterday until now |
 | "Insights paused", "Your data is still being saved.", "Select: options" | Pause insights is on. There is no reminder to resume |
-| "Saving today's data…", "Back to your watch face in a moment." with a progress bar | The daily save ([below](#settings-that-change-what-you-see)). It ends when the data has reached the phone, after 15 seconds without the phone, or after a minute. Back ends it early |
+| "Saving today's data…", "Back to your watch face in a moment." with a progress bar | The [daily save](#the-daily-save). It ends when the data has reached the phone, after 15 seconds without the phone, or after a minute. Back ends it early |
 
 ### The menu
 
@@ -491,10 +491,15 @@ All settings are on the phone's settings page. Trends only and Pause insights ar
 | Age group | Under 60 | 60+ caps the adaptive zone at 8,000 instead of 10,000, and the 12-week steps band becomes 6,000–8,000 instead of 7,000–10,000 |
 | Hide individual nights | off | The sleep chart shows only the average of 7 nights and the wake-time spread, never a single night |
 | Note when higher than usual | off | Shows the resting HR note ([above](#the-note-when-it-is-higher-than-usual)) |
-| Wake once a day | on, 23:55 | The daily save: the app opens by itself for up to a minute, saves the day's data and sends it to the phone |
 | Restore defaults | | Sets every setting above to its default; Save settings sends them to the watch |
 
-**Why the daily save is late in the evening:** at midnight PebbleOS deletes the day's walks and the sleep that ended that morning. The app keeps a night only if it runs between your waking and midnight on that day. The daily save makes sure it does; with it off, open the app each day.
+## The daily save
+
+Every day at 23:55 the app opens by itself, saves the day's data on the watch, and sends it to the phone if the phone is in reach. It shows "Saving today's data…" and ends when the data has reached the phone, after 15 seconds without the phone, or after a minute. It is not a setting: it always runs.
+
+**Why 23:55:** at midnight PebbleOS deletes the day's walks and the sleep that ended that morning. The app keeps a night only if it runs between your waking and midnight on that day. The daily save makes sure it does.
+
+**When the phone gets your data:** at the daily save when the phone is in reach, and every time you open the app. When the phone isn't there, the watch keeps the data and sends it the next time (minute data for up to 45 days: see [When a day or night has no value](#when-a-day-or-night-has-no-value)).
 
 ## When a day or night has no value
 

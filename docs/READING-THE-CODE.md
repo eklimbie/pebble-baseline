@@ -49,7 +49,7 @@ Two things help along the way:
 4. `model_init()`: allocates `g_model`, which holds the day records and the summary every screen reads.
 5. `sync_init()` ([sync.c](../src/c/sync.c)): registers the AppMessage callbacks and opens the message buffers.
 6. `home_push()` ([ui/home.c](../src/c/ui/home.c)) for a user launch, or `saving_push()` ([ui/saving.c](../src/c/ui/saving.c)) for a wakeup run, with its 15 s and 60 s timers (section 7).
-7. `wake_init()` and `wake_schedule()` ([wake.c](../src/c/wake.c)): cancel this app's wakeups and schedule the next daily one. This happens first, so even a run that is cut short leaves one (D-70).
+7. `wake_init()` and `wake_schedule()` ([wake.c](../src/c/wake.c)): cancel this app's wakeups and schedule the next daily one, at 23:55. This happens before the build, so even a run that is cut short leaves one (D-118).
 8. `model_build(on_progress, on_built)`: starts steps 1 and 2 and returns at once. The build then runs in small steps on a timer, so the screen stays responsive.
 
 ## 3. Ingest and derive: the build ([model.c](../src/c/model.c))
@@ -153,7 +153,7 @@ When the last window closes, `app_event_loop()` returns and `deinit()` runs:
 
 ## 7. A wakeup launch
 
-At the set time (23:55 by default, before PebbleOS deletes the day's sessions at midnight, D-107), PebbleOS starts the app with `launch_reason()` = `APP_LAUNCH_WAKEUP`. The run is the same as above with three differences:
+Every day at 23:55 (before PebbleOS deletes the day's sessions at midnight; not a setting, D-118), PebbleOS starts the app with `launch_reason()` = `APP_LAUNCH_WAKEUP`. The run is the same as above with three differences:
 
 1. **The screen.** `saving_push()` shows "Saving today's data…" with a progress bar instead of home ([saving.c](../src/c/ui/saving.c)).
 2. **The time limits.** `init()` starts two timers: `hello_wait_over()` after 15 s, and `time_limit()` after 60 s.

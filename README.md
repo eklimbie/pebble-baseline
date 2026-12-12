@@ -25,10 +25,11 @@ A prototype. Where it stands and what comes next: [docs/STATUS.md](docs/STATUS.m
 
 The menu (the Options row at the bottom of home, or hold Select) has a **Prototype** section that stands in
 for the phone settings page: data source (demo 100 days, demo first days, this
-watch), age group, fixed zone, hide nights, resting-HR note, **Daily save**
-(the 23:55 wakeup on or off), **Test wakeup** (a wakeup in 90 s: close the
-app and wait for the saving screen) and **Last wakeup** (when the last wakeup
-ran and whether it reached the phone, e.g. "Today 23:55 · sent to phone").
+watch), age group, fixed zone, hide nights, resting-HR note, **Test wakeup**
+(a wakeup in 90 s: close the app and wait for the saving screen) and **Last
+wakeup** (when the last wakeup ran and whether it reached the phone, e.g.
+"Today 23:55 · sent to phone"). The daily save at 23:55 is not a setting: it
+always runs.
 Switching the data source clears the store and reads the new source from
 scratch (on the emulator about 8 s for the 100-day demo; a normal launch takes about 0.15 s). Only "This watch" data is synced;
 the Sync row in the menu shows its status. The settings themselves also live on

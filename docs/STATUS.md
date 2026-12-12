@@ -22,7 +22,7 @@ In this order:
 
 1. **On the watch, no new code:**
    - Send the app log of one launch: the sync, wear and wake lines. The wear lines need `JDV_LOG_HEALTH` set to 1 (D-103).
-   - M6: leave the daily wakeup on for 7 nights. Each morning, the menu's "Last wakeup" row (D-89) says whether the 23:55 run reached the phone. Opening the app does not change it; only the next wakeup does. A watch that had the app before the 23:55 default keeps 04:00 until the time is changed on the settings page (D-107).
+   - M6: 7 nights of the daily save (D-118). Each morning, the menu's "Last wakeup" row (D-89) says whether the 23:55 run reached the phone. Opening the app does not change it; only the next wakeup does. Install with the iPhone first: the watch app and the phone script speak sync protocol 4 (D-119).
    - S5: the log of 4 more nights, with `JDV_LOG_HEALTH` set to 1.
    - M2: a review of every screen on the watch against DESIGN.md §7, at each Text Size and with touch (S10–S12).
    - S18: for 7 days, each day keeps its night and resting HR. The home's Sleep and Resting HR rows stop counting down, and the Sleep detail's nights match Pebble Health's.
@@ -48,7 +48,7 @@ Needs data from the watch:
 - Without the plugin, the summaries in every archive part grow by ≈ 0.6 M characters a year (§9.3); at the measured 9.5 MB that leaves room for minutes for ≈ 15 years (D-85 keeps the page openable beyond that).
 
 Known limits of the prototype:
-- PebbleOS deletes sessions at midnight (S18): a session that ends after the day's last run and before midnight is never read (with the 23:55 wakeup, at most its last five minutes' worth), and on a day with no run at all (the wakeup off or missed, the watch off) the day's walks and the night that ended that morning are lost.
+- PebbleOS deletes sessions at midnight (S18): a session that ends after the day's last run and before midnight is never read (with the 23:55 wakeup, at most its last five minutes' worth), and on a day with no run at all (the wakeup missed, the watch off) the day's walks and the night that ended that morning are lost.
 - A trip is noticed at the next run of the watch app, a launch or the daily wakeup, and the change counts from that run (D-111): PebbleOS keeps no record of when the zone changed (S19). Only a midnight in between matters: after a trip east first seen by the wakeup, the trip day gets about 24 hours and the next day is the short travel day. The minutes keep their UTC times either way. A trip west of more than about 10 hours makes a day longer than 2,048 minutes; the minutes after that are not kept (D-113). After a trip the OS's day totals no longer match the app's days, and the steps of those days are summed from minutes (D-114, S20).
 - Page settings that are pending overwrite a change made in the watch menu meanwhile (D-76).
 - The menu's Prototype section duplicates the phone page's settings and offers the demo data sources; it goes before a release.

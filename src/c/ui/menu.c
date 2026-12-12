@@ -15,7 +15,7 @@ static Window *s_win;
 static MenuLayer *s_menu;
 
 enum { R_TRENDS, R_PAUSE, R_SYNC, R_ABOUT, R_MAIN_COUNT };
-enum { P_SOURCE, P_AGE, P_ZONE, P_NIGHTS, P_RHR, P_WAKE, P_TEST, P_LAST, P_COUNT };
+enum { P_SOURCE, P_AGE, P_ZONE, P_NIGHTS, P_RHR, P_TEST, P_LAST, P_COUNT };
 
 static time_t s_test_at;  // the test wakeup, 0 = none
 static time_t s_last_at;  // the last wakeup run (D-89), 0 = none
@@ -99,16 +99,6 @@ static void row_text(MenuIndex *idx, const char **title, const char **sub, int *
     case P_NIGHTS:
       *title = "Hide nights"; *sub = "Weekly averages only";
       *toggle = g_settings.hide_nights; break;
-    case P_WAKE:
-      *title = "Daily save";
-      if (g_settings.wake_on) {
-        snprintf(buf, sizeof(buf), "Every day at %02d:%02d", g_settings.wake_min / 60,
-                 g_settings.wake_min % 60);
-        *sub = buf;
-      } else {
-        *sub = "Off";
-      }
-      *toggle = g_settings.wake_on; break;
     case P_TEST:
       *title = "Test wakeup";
       if (s_test_at) {
@@ -198,14 +188,6 @@ static void select(MenuLayer *m, MenuIndex *idx, void *ctx) {
       case P_AGE: g_settings.age60 = !g_settings.age60; break;
       case P_ZONE: g_settings.zone_fixed = !g_settings.zone_fixed; break;
       case P_NIGHTS: g_settings.hide_nights = !g_settings.hide_nights; break;
-      case P_WAKE:
-        g_settings.wake_on = !g_settings.wake_on;
-        settings_save();
-        sync_settings_changed();
-        wake_schedule();
-        s_test_at = 0;
-        menu_layer_reload_data(s_menu);
-        return;
       case P_TEST:
         s_test_at = wake_schedule_test();
         menu_layer_reload_data(s_menu);

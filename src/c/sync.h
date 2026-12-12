@@ -1,4 +1,4 @@
-// sync.h: sending the store to the phone (DESIGN.md §6), protocol 2.
+// sync.h: sending the store to the phone (DESIGN.md §6).
 //
 // The phone's JS says HELLO when it is ready; once the build has finished
 // (heavy persist writes and Bluetooth do not mix well) the watch sends META,
@@ -12,7 +12,7 @@
 // starts once the build has finished (sync_build_finished) and the phone has
 // said HELLO, and goes on from AppMessage and timer callbacks.
 // Spec: §6 (protocol), §8 (settings on the wire); D-35, D-38, D-64, D-65, D-66,
-// D-67, D-74, D-75.
+// D-67, D-75, D-119.
 // Owns: the message buffer while sending (send_meta … the end of the sync, a
 // new build, or sync_deinit).
 #pragma once
@@ -30,9 +30,8 @@ typedef enum {
 } SyncPhase;
 
 // Opens AppMessage. changed() is called on every phase change and message;
-// settings_changed() after the phone's settings were applied and saved (old =
-// the values before).
-void sync_init(void (*changed)(void), void (*settings_changed)(const JdvSettings *old));
+// settings_changed() after the phone's settings were applied and saved.
+void sync_init(void (*changed)(void), void (*settings_changed)(void));
 void sync_deinit(void);
 
 // From the model: a build starts (a running sync stops: the store is about

@@ -80,8 +80,7 @@ The archive is one JSON object on one line, in UTF-8. This is a shortened exampl
   "app_version": "0.2.1", "algo_version": 2,
   "watch": { "platform": "emery", "model": "…", "firmware": "4.9.0" },
   "settings": { "trends_only": false, "paused": false, "zone_fixed": false, "age60": false,
-                "hide_nights": false, "rhr_note": false, "wake_on": true,
-                "zone_low": 7000, "zone_high": 8000, "wake_min": 1435 },
+                "hide_nights": false, "rhr_note": false, "zone_low": 7000, "zone_high": 8000 },
   "part": { "index": 1, "count": 1, "from": "2026-10-25", "to": "2026-12-08" },
   "daily": [ { "date": "2026-12-07", "steps": 8214, "worn_hours": 22.75, "…": "…" } ],
   "sessions": [ { "type": "sleep", "start": "2026-12-06T21:41:00Z", "end": "2026-12-07T06:12:00Z" } ],
@@ -108,7 +107,7 @@ The archive is one JSON object on one line, in UTF-8. This is a shortened exampl
 | `app_version` | text or null | The watch app's version when the watch last connected: `major.minor.patch`, or `major.minor` from an app before 0.2.0. Null if the watch never connected |
 | `algo_version` | number or null | The watch's algorithm version when it last connected. Each day in `daily` has its own |
 | `watch` | object | `platform` (`"emery"`), `model`, and `firmware` (such as `"4.9.0"`, with `-suffix` if the firmware has one), as the phone last saw them. `model` and `firmware` are null when unknown |
-| `settings` | object or null | The settings on the phone at export (§8): `trends_only`, `paused`, `zone_fixed`, `age60`, `hide_nights`, `rhr_note` and `wake_on` (daily save and sync) as true or false; `zone_low` and `zone_high` (the fixed zone, in steps); `wake_min` (the daily save's time, in minutes after midnight). These are today's settings: what applied on a given day is in that day's flags 16 and 64 |
+| `settings` | object or null | The settings on the phone at export (§8): `trends_only`, `paused`, `zone_fixed`, `age60`, `hide_nights` and `rhr_note` as true or false; `zone_low` and `zone_high` (the fixed zone, in steps). An archive from an app with the daily save as a setting also has `wake_on` (true or false) and `wake_min` (its time, in minutes after midnight). These are today's settings: what applied on a given day is in that day's flags 16 and 64 |
 | `part` | object | `index` and `count` of this part, and `from` and `to`: the first and last day of minute data in it (null when it has none) |
 | `daily` | array | One object per day, with the summary CSV's columns as keys in the same order. The values are numbers and text, with `null` for an empty cell |
 | `sessions` | array | The activity sessions ([below](#sessions)) |

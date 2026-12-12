@@ -1,16 +1,17 @@
 // main.c: launch handling (DESIGN.md §3).
 //
-// A user launch shows home; a wakeup launch (D-36, D-37) shows the saving
-// screen, builds (which copies the day's minutes into the store), syncs if
-// the phone's JS says HELLO within 15 s, and exits within 60 s. Both build,
-// sync in the background once built, and schedule the next daily wakeup.
+// A user launch shows home; a wakeup launch, the daily save at 23:55 (D-37,
+// D-118), shows the saving screen, builds (which copies the day's minutes
+// into the store), syncs if the phone's JS says HELLO within 15 s, and exits
+// within 60 s. Both build, sync in the background once built, and schedule
+// the next daily wakeup.
 //
-// In a launch (§3): the start and the end. init() sets everything up and starts
-// the build (steps 1–2); sync (3) and the screens (4) then run from callbacks;
-// deinit() sets the App Glance (5) as the app closes. The next wakeup (5) is
-// scheduled at the start, so a run cut short still leaves one (D-70).
-// Spec: §3, §7.10 (glance), §7.11 (wakeup); D-34, D-36, D-37, D-70, D-89, D-91,
-// D-98.
+// In a launch (§3): the start and the end. init() schedules the next wakeup
+// (0) before the build starts, so a run cut short still leaves one (D-118),
+// then starts the build (steps 1–2); sync (3) and the screens (4) then run
+// from callbacks; deinit() sets the App Glance (5) as the app closes.
+// Spec: §3, §7.10 (glance), §7.11 (wakeup); D-34, D-37, D-89, D-91, D-98,
+// D-118.
 // Owns: the wakeup run's two timers. The other modules free their own memory
 // in the *_deinit and *_destroy calls deinit() makes.
 #include <pebble.h>
@@ -103,8 +104,7 @@ static void on_sync_changed(void) {
 }
 
 // The phone's settings page sent new settings (already saved).
-static void on_phone_settings(const JdvSettings *old) {
-  if (old->wake_on != g_settings.wake_on || old->wake_min != g_settings.wake_min) wake_schedule();
+static void on_phone_settings(void) {
   if (g_model->ready) model_resummarize();  // otherwise the build's end does it
   home_redraw();
   detail_refresh();

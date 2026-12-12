@@ -19,7 +19,7 @@ var ZONE_MIN = 1000, ZONE_MAX = 30000;  // as the watch accepts (sync_pack.h)
 // The settings a new watch starts with (model.c settings_defaults, §8): what Restore defaults
 // puts on the page, and what index.js takes for a stored value that is missing or not valid.
 var DEFAULTS = { trends_only: false, paused: false, zone_fixed: false, zone_low: 7000, zone_high: 8000,
-                 age60: false, hide_nights: false, rhr_note: false, wake_on: true, wake_min: 1435 };
+                 age60: false, hide_nights: false, rhr_note: false };
 
 function pad2(n) { return n < 10 ? '0' + n : '' + n; }
 
@@ -32,7 +32,6 @@ function esc(s) {
 // 12345 → "12,345"
 function num(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
-function hhmm(min) { return pad2(Math.floor(min / 60)) + ':' + pad2(min % 60); }
 
 // "2026-12-03" → { d: 3, m: 11, y: 2026 }
 function parts(iso) {
@@ -207,7 +206,6 @@ function pageMain(cfg) {
     show('zone_help_f', fixed);
     show('fixed_row', fixed);
     $('cap').textContent = age60 ? '8,000' : '10,000';
-    $('wake_time').disabled = !$('wake_on').checked;
   }
   function pick(id, fn) {
     $(id).onclick = function (e) {
@@ -217,18 +215,15 @@ function pageMain(cfg) {
   }
   pick('zone_mode', function (v) { fixed = v === 1; show('zone_err', false); });
   pick('age', function (v) { age60 = v === 1; });
-  $('wake_on').onchange = update;
 
   // Restore defaults: the controls only; like any change, it goes to the watch with Save settings.
   function setControls(v) {
-    var sws = ['trends_only', 'paused', 'hide_nights', 'rhr_note', 'wake_on'];
+    var sws = ['trends_only', 'paused', 'hide_nights', 'rhr_note'];
     for (var i = 0; i < sws.length; i++) $(sws[i]).checked = v[sws[i]];
     fixed = v.zone_fixed;
     age60 = v.age60;
     $('zone_low').value = v.zone_low;
     $('zone_high').value = v.zone_high;
-    var h = Math.floor(v.wake_min / 60), m = v.wake_min % 60;
-    $('wake_time').value = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
     show('zone_err', false);
     update();
   }
@@ -241,12 +236,10 @@ function pageMain(cfg) {
     var lo = parseInt($('zone_low').value, 10), hi = parseInt($('zone_high').value, 10);
     var ok = lo >= cfg.zmin && hi <= cfg.zmax && lo < hi;
     if (fixed && !ok) { show('zone_err', true); $('zone_low').focus(); return null; }
-    var t = /^(\d{1,2}):(\d{2})/.exec($('wake_time').value);
     return {
       trends_only: $('trends_only').checked, paused: $('paused').checked, zone_fixed: fixed,
       zone_low: ok ? lo : cfg.values.zone_low, zone_high: ok ? hi : cfg.values.zone_high, age60: age60,
       hide_nights: $('hide_nights').checked, rhr_note: $('rhr_note').checked,
-      wake_on: $('wake_on').checked, wake_min: t ? (+t[1]) * 60 + (+t[2]) : cfg.values.wake_min,
     };
   }
 
@@ -494,6 +487,8 @@ function dataSection(st) {
          ' stored</span><span class="val">' + (st.days ? esc(dateRange(st.first, st.last)) : '') + '</span></div>' +
          '<div class="rw sep"><span class="k">Space used</span><span class="val">' + space + '</span></div>' +
          '<div class="rw sep"><span class="k">Last sync</span><span class="val">' + esc(syncTime(st.last_sync, st.now)) + '</span></div>' +
+         '<p class="hp" id="daily_save">Every day at 23:55 Baseline opens on the watch for a moment to save the day, ' +
+         'and sends it here when this phone is in reach. Opening Baseline sends it too.</p>' +
          '<div class="rw sep"><span class="k">Last full archive</span><span class="val" id="last_full">' + archived +
          '</span></div>';
   return out;
@@ -575,12 +570,6 @@ function html(st) {
     section('Resting heart rate',
       sw('rhr_note', 'Note when higher than usual', v.rhr_note,
          'After 3 nights at 5+ bpm above your baseline. A line of text on the watch; no alerts.', true)) +
-    section('Daily save and sync',
-      sw('wake_on', 'Wake once a day', v.wake_on,
-         'The app opens by itself for up to a minute to save the day’s data and send it to this phone. ' +
-         'Keep it late in the evening: at midnight the watch deletes the day’s walks and last night’s sleep.', true) +
-      '<label class="rw sep"><span>Time</span><input class="fld" id="wake_time" type="time" value="' +
-        hhmm(v.wake_min) + '"' + (v.wake_on ? '' : ' disabled') + '></label>') +
     '<section><div class="cd"><button type="button" class="rw rb" id="restore">Restore defaults</button>' +
       '<p class="hp" id="restore_help" aria-live="polite">Sets every setting above to its default. ' +
       'Nothing changes on the watch until you tap Save settings.</p></div></section>' +

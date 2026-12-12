@@ -22,7 +22,7 @@ static struct {
   SyncPhase phase;
   bool js_ready, built;
   void (*changed)(void);
-  void (*settings_changed)(const JdvSettings *old);
+  void (*settings_changed)(void);
   uint32_t outbox;         // opened outbox size
   bool settings_dirty;     // the watch's settings changed while sending
   uint32_t last_sync;      // from the store state, for the menu
@@ -75,11 +75,9 @@ static JdvWireSettings wire_settings(void) {
   return (JdvWireSettings){
     .flags = (uint8_t)((g->trends_only ? JDV_SET_TRENDS_ONLY : 0) | (g->paused ? JDV_SET_PAUSED : 0) |
                        (g->zone_fixed ? JDV_SET_ZONE_FIXED : 0) | (g->age60 ? JDV_SET_AGE60 : 0) |
-                       (g->hide_nights ? JDV_SET_HIDE_NIGHTS : 0) | (g->rhr_note ? JDV_SET_RHR_NOTE : 0) |
-                       (g->wake_on ? JDV_SET_WAKE_ON : 0)),
+                       (g->hide_nights ? JDV_SET_HIDE_NIGHTS : 0) | (g->rhr_note ? JDV_SET_RHR_NOTE : 0)),
     .zone_low = g->zone_low,
     .zone_high = g->zone_high,
-    .wake_min = g->wake_min,
   };
 }
 
@@ -89,21 +87,18 @@ static void apply_settings(const Tuple *data) {
     APP_LOG(APP_LOG_LEVEL_WARNING, "settings: the phone sent invalid settings");
     return;
   }
-  JdvSettings old = g_settings;
   g_settings.trends_only = (w.flags & JDV_SET_TRENDS_ONLY) != 0;
   g_settings.paused = (w.flags & JDV_SET_PAUSED) != 0;
   g_settings.zone_fixed = (w.flags & JDV_SET_ZONE_FIXED) != 0;
   g_settings.age60 = (w.flags & JDV_SET_AGE60) != 0;
   g_settings.hide_nights = (w.flags & JDV_SET_HIDE_NIGHTS) != 0;
   g_settings.rhr_note = (w.flags & JDV_SET_RHR_NOTE) != 0;
-  g_settings.wake_on = (w.flags & JDV_SET_WAKE_ON) != 0;
   g_settings.zone_low = w.zone_low;
   g_settings.zone_high = w.zone_high;
-  g_settings.wake_min = w.wake_min;
   settings_save();
-  APP_LOG(APP_LOG_LEVEL_INFO, "settings: from the phone: flags %02x, zone %u-%u, wake %02d:%02d",
-          w.flags, w.zone_low, w.zone_high, w.wake_min / 60, w.wake_min % 60);
-  if (s.settings_changed) s.settings_changed(&old);
+  APP_LOG(APP_LOG_LEVEL_INFO, "settings: from the phone: flags %02x, zone %u-%u", w.flags, w.zone_low,
+          w.zone_high);
+  if (s.settings_changed) s.settings_changed();
 }
 
 // The integer in a tuple; fallback if it is missing or not an integer (F-22).
@@ -338,7 +333,7 @@ static void outbox_failed(DictionaryIterator *it, AppMessageResult reason, void 
   if (s.phase == SYNC_SENDING) retry("not delivered", reason);
 }
 
-void sync_init(void (*changed)(void), void (*settings_changed)(const JdvSettings *old)) {
+void sync_init(void (*changed)(void), void (*settings_changed)(void)) {
   s.changed = changed;
   s.settings_changed = settings_changed;
   JdvStoreState st;

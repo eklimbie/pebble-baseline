@@ -1,4 +1,4 @@
-// sync_pack.h: the sync messages' contents (DESIGN.md §6), protocol 3.
+// sync_pack.h: the sync messages' contents (DESIGN.md §6), protocol 4.
 //
 // Pure C like store.c: packs records from the store into message payloads, so
 // the byte layout is tested on the host (test/test_sync.c) and against the
@@ -6,14 +6,14 @@
 //
 // In a launch (§3): step 3. sync.c calls jdv_sync_meta, then jdv_sync_next for
 // each message after it.
-// Spec: §6 (message layouts), §8 (settings bytes); D-60, D-65, D-68, D-72, D-74,
-// D-111, D-113.
+// Spec: §6 (message layouts), §8 (settings bytes); D-60, D-65, D-68, D-72, D-111,
+// D-113, D-119.
 // Owns: no heap memory; packing sessions uses one static array of 50.
 #pragma once
 
 #include "store.h"
 
-#define JDV_SYNC_PROTOCOL 3  // 2: META carries the settings; SETTINGS. 3: and the offset log
+#define JDV_SYNC_PROTOCOL 4  // 2: META carries the settings; SETTINGS. 3: the offset log. 4: 5 settings bytes
 
 enum {
   JDV_CMD_HELLO = 1,   // phone → watch: JS is ready (Seq = protocol)
@@ -31,14 +31,13 @@ enum { JDV_ACK_OK = 0, JDV_ACK_FULL = 1, JDV_ACK_ERROR = 2 };
 
 #define JDV_SYNC_AGAIN (-1)  // jdv_sync_next: nothing packed yet, call again
 #define JDV_SYNC_MIN_CAP 512  // smallest buffer that holds any record (a bitmap record is 362 B)
-#define JDV_SETTINGS_SIZE 7
-#define JDV_META_SIZE (18 + JDV_SETTINGS_SIZE + 2)  // 27 B before the log; 25 before the app's patch number (F-23)
-#define JDV_META_MAX (JDV_META_SIZE + 1 + JDV_TZ_MAX * (int)sizeof(JdvTzEntry))  // with a full log: 274 B
+#define JDV_SETTINGS_SIZE 5
+#define JDV_META_SIZE (18 + JDV_SETTINGS_SIZE + 2)  // 25 B before the log
+#define JDV_META_MAX (JDV_META_SIZE + 1 + JDV_TZ_MAX * (int)sizeof(JdvTzEntry))  // with a full log: 272 B
 #define JDV_BMP_REC (2 + 2 * JDV_BMP_BYTES)
 
 // The settings of §8 as both sides send them (little-endian): u8 flags, u16
-// fixed zone low, u16 fixed zone high, u16 daily wakeup time (minutes after
-// local midnight).
+// fixed zone low, u16 fixed zone high.
 enum {
   JDV_SET_TRENDS_ONLY = 1 << 0,
   JDV_SET_PAUSED = 1 << 1,
@@ -46,14 +45,14 @@ enum {
   JDV_SET_AGE60 = 1 << 3,
   JDV_SET_HIDE_NIGHTS = 1 << 4,
   JDV_SET_RHR_NOTE = 1 << 5,
-  JDV_SET_WAKE_ON = 1 << 6,
+  JDV_SET_ALL = (1 << 6) - 1,
 };
 #define JDV_ZONE_MIN 1000   // fixed zone limits the watch accepts
 #define JDV_ZONE_MAX 30000
 
 typedef struct {
   uint8_t flags;  // JDV_SET_*
-  uint16_t zone_low, zone_high, wake_min;
+  uint16_t zone_low, zone_high;
 } JdvWireSettings;
 
 void jdv_settings_pack(uint8_t *buf, const JdvWireSettings *set);

@@ -1,4 +1,4 @@
-// wake.c: the daily wakeup (D-36, D-37).
+// wake.c: the daily save, a wakeup at 23:55 (D-118).
 // Overview, place in a launch and spec: wake.h.
 #include "wake.h"
 
@@ -7,6 +7,7 @@
 
 #include <stddef.h>
 
+#define WAKE_MIN (23 * 60 + 55)  // 23:55 on the watch's clock (D-118)
 #define COOKIE_DAILY 1
 #define COOKIE_TEST 2
 #define LAST_KEY ((uint32_t)JDV_KIND_WAKE << 24)  // §5
@@ -25,7 +26,7 @@ static WakeupId s_id = -1;
 
 // The OS refuses a wakeup within a minute of another app's (E_RANGE): try up
 // to 10 minutes before t (step -60; the daily run must stay before midnight,
-// when PebbleOS drops the day's sessions, D-107) or after it (step 60), but
+// when PebbleOS drops the day's sessions, D-118) or after it (step 60), but
 // none less than a minute from now.
 static WakeupId schedule(time_t t, int step, int32_t cookie) {
   WakeupId id = E_RANGE;
@@ -39,16 +40,12 @@ static WakeupId schedule(time_t t, int step, int32_t cookie) {
 void wake_schedule(void) {
   wakeup_cancel_all();
   s_id = -1;
-  if (!g_settings.wake_on) {
-    APP_LOG(APP_LOG_LEVEL_INFO, "wake: off");
-    return;
-  }
   time_t now = time(NULL);
   // The wakeup time on the watch's clock today, else tomorrow: in the time
   // zone the watch has now, whatever the day's length (D-111).
   struct tm *lt = localtime(&now);
   uint16_t day = jdv_day_index(lt->tm_year + 1900, lt->tm_mon + 1, lt->tm_mday);
-  uint32_t wall = (uint32_t)g_settings.wake_min * 60;
+  uint32_t wall = WAKE_MIN * 60;
   time_t t = (time_t)tz_local_to_utc(jdv_local_midnight(day) + wall, jdv_os_offset);
   if (t < now + 60) t = (time_t)tz_local_to_utc(jdv_local_midnight((uint16_t)(day + 1)) + wall, jdv_os_offset);
   s_id = schedule(t, -60, COOKIE_DAILY);
@@ -58,8 +55,9 @@ void wake_schedule(void) {
   }
   time_t at = 0;
   wakeup_query(s_id, &at);
-  APP_LOG(APP_LOG_LEVEL_INFO, "wake: next at %02d:%02d, in %d min", g_settings.wake_min / 60,
-          g_settings.wake_min % 60, (int)((at - now) / 60));
+  struct tm *lat = localtime(&at);
+  APP_LOG(APP_LOG_LEVEL_INFO, "wake: next at %02d:%02d, in %d min", lat->tm_hour, lat->tm_min,
+          (int)((at - now) / 60));
 }
 
 time_t wake_schedule_test(void) {

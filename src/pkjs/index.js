@@ -1,4 +1,4 @@
-// index.js: the phone side of sync (DESIGN.md §6, §9.1), protocol 3, and the
+// index.js: the phone side of sync (DESIGN.md §6, §9.1), protocol 4, and the
 // settings page (§8, §9.2).
 //
 // Runs in the Pebble app (iOS JavaScriptCore / Android) while Baseline is
@@ -27,7 +27,7 @@ var settingsPage = require('./settings_page');
 var exporter = require('./export');
 var altTest = require('./alt_test');
 
-var PROTOCOL = 3;
+var PROTOCOL = 4;
 var CMD = { HELLO: 1, ACK: 2, SETTINGS: 3, META: 10, DAY: 11, BMP: 12, SES: 13, MIN: 14, DONE: 15 };
 var ACK_OK = 0, ACK_FULL = 1, ACK_ERROR = 2;
 var WATCH_SOURCE = 2;  // only this watch's own data is stored (no demo data)
@@ -132,7 +132,7 @@ if (isStored('idx') && (!storedIdx || idx.length !== storedIdx.length)) {
 var session = null;  // what this sync has received so far
 
 // The watch's offset log, as [[at, utc_offset_min, flags], ...] (export.js
-// checkLog); null until a watch with protocol 3 has synced: days of 24 hours.
+// checkLog); null until the watch has synced: days of 24 hours.
 var tzLog = exporter.checkLog(readJSON('z', null));
 if (!tzLog && isStored('z')) console.log('z: the stored value is not valid; days of 24 hours until the next sync');
 
@@ -167,9 +167,11 @@ if (localStorage.getItem('tests') !== null) {
 
 // ------------------------------------------------------------ settings (§8)
 
-// The settings bytes (sync_pack.h): u8 flags, u16 zone low, u16 zone high, u16 wake minute.
+// The settings bytes (sync_pack.h, D-119): u8 flags, u16 zone low, u16 zone high.
+var SETTINGS_SIZE = 5;
+var META_SIZE = 18 + SETTINGS_SIZE + 2;  // META before the offset log (§6)
 var FLAGS = [['trends_only', 1], ['paused', 2], ['zone_fixed', 4], ['age60', 8],
-             ['hide_nights', 16], ['rhr_note', 32], ['wake_on', 64]];
+             ['hide_nights', 16], ['rhr_note', 32]];
 var DEFAULTS = settingsPage.DEFAULTS;  // with the page's Restore defaults
 
 function zoneOk(lo, hi) { return lo >= settingsPage.ZONE_MIN && hi <= settingsPage.ZONE_MAX && lo < hi; }
@@ -177,16 +179,15 @@ function zoneOk(lo, hi) { return lo >= settingsPage.ZONE_MIN && hi <= settingsPa
 function packSettings(v) {
   var f = 0;
   for (var i = 0; i < FLAGS.length; i++) if (v[FLAGS[i][0]]) f |= FLAGS[i][1];
-  return [f, v.zone_low & 255, v.zone_low >> 8, v.zone_high & 255, v.zone_high >> 8,
-          v.wake_min & 255, v.wake_min >> 8];
+  return [f, v.zone_low & 255, v.zone_low >> 8, v.zone_high & 255, v.zone_high >> 8];
 }
 
 // null when short or out of range
 function unpackSettings(a, i) {
-  if (a.length < i + 7) return null;
-  var v = { zone_low: u16(a, i + 1), zone_high: u16(a, i + 3), wake_min: u16(a, i + 5) };
+  if (a.length < i + SETTINGS_SIZE) return null;
+  var v = { zone_low: u16(a, i + 1), zone_high: u16(a, i + 3) };
   for (var k = 0; k < FLAGS.length; k++) v[FLAGS[k][0]] = (a[i] & FLAGS[k][1]) !== 0;
-  return zoneOk(v.zone_low, v.zone_high) && v.wake_min < 1440 ? v : null;
+  return zoneOk(v.zone_low, v.zone_high) ? v : null;
 }
 
 // The page's answer, checked: anything missing or out of range keeps base's value.
@@ -199,8 +200,6 @@ function cleanSettings(v, base) {
   var lo = Math.round(Number(v.zone_low)), hi = Math.round(Number(v.zone_high));
   out.zone_low = zoneOk(lo, hi) ? lo : base.zone_low;
   out.zone_high = zoneOk(lo, hi) ? hi : base.zone_high;
-  var w = Math.round(Number(v.wake_min));
-  out.wake_min = w >= 0 && w < 1440 ? w : base.wake_min;
   return out;
 }
 
@@ -501,8 +500,11 @@ function storeMinutes(a) {
 function wellFormed(cmd, a) {
   if (!Array.isArray(a)) return false;
   var i = 0;
-  // 27 B since F-23 (the app's patch), 25 before; then the offset log: u8 count, count x 6 B
-  if (cmd === CMD.META) return a.length >= 25 && (a.length <= 27 || (a[27] <= 41 && a.length === 28 + a[27] * 6));
+  // This phone's protocol only (another lays META out differently); then the offset log: u8 count, count x 6 B
+  if (cmd === CMD.META) {
+    return a.length > META_SIZE && a[0] === PROTOCOL && a[META_SIZE] <= 41 &&
+           a.length === META_SIZE + 1 + a[META_SIZE] * 6;
+  }
   if (cmd === CMD.DAY) return a.length % 32 === 0;
   if (cmd === CMD.BMP) return a.length % 362 === 0;
   if (cmd === CMD.SES) {  // u16 day, u8 count (at most 50), count x 10 B
@@ -530,7 +532,7 @@ function wellFormed(cmd, a) {
 // still need.
 function watchLog(a) {
   var list = [];
-  for (var k = 0, i = 28; a.length > 27 && k < a[27]; k++, i += 6) list.push([u32(a, i), i8(a, i + 4) * 15, a[i + 5]]);
+  for (var k = 0, i = META_SIZE + 1; k < a[META_SIZE]; k++, i += 6) list.push([u32(a, i), i8(a, i + 4) * 15, a[i + 5]]);
   return exporter.checkLog(list);
 }
 
@@ -550,21 +552,22 @@ function ack(seq, status, cursor, then) {
 function onMessage(p) {
   var cmd = p.Cmd, seq = p.Seq, data = p.Data || [];
   if (!wellFormed(cmd, data)) {
-    console.log('sync: message ' + seq + ' (command ' + cmd + ', ' + data.length + ' B) is not well formed');
+    console.log('sync: message ' + seq + ' (command ' + cmd + ', ' + data.length + ' B' +
+                (cmd === CMD.META ? ', protocol ' + data[0] : '') + ') is not well formed');
     ack(seq, ACK_ERROR);
     return;
   }
   if (cmd === CMD.META) {
     session = null;
     var log = watchLog(data);
-    if (data[3] === WATCH_SOURCE && !log) {  // only a watch with protocol 3 or later sends one
-      console.log('sync: the watch sent no offset log (protocol ' + data[0] + '); nothing is stored');
+    if (data[3] === WATCH_SOURCE && !log) {  // the watch's own days need its offset log (D-111)
+      console.log('sync: the watch sent no valid offset log; nothing is stored');
       ack(seq, ACK_ERROR);
       return;
     }
     meta.watch = { protocol: data[0], algo: data[1], schema: data[2], source: data[3],
                    today: dateOf(u16(data, 4)), utc_offset_min: i16(data, 6), persist_max: u32(data, 12),
-                   app: u16(data, 16), app_patch: data.length >= 27 ? u16(data, 25) : null };
+                   app: u16(data, 16), app_patch: u16(data, 18 + SETTINGS_SIZE) };
     // The watch's settings, unless the page's are still on their way (they go after this ack).
     var watchSettings = unpackSettings(data, 18);
     if (watchSettings && !settings.pending) settings.values = watchSettings;
