@@ -4,7 +4,8 @@
 // into words and rounded numbers here.
 // Spec: §4.7 (trend words), §7 (each screen's text); D-14, D-25, D-26, D-30,
 // D-33, D-34, D-89, D-99, D-101, D-115. Exports stay exact (D-46): rounding is for
-// display only.
+// display only. Every word and when it shows, for users: docs/user/METRICS.md
+// (change it with this file).
 // Owns: nothing; callers pass the buffers.
 #pragma once
 

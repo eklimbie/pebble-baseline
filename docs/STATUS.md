@@ -10,7 +10,7 @@ The app is a prototype. M1 to M6 run on the emulator; M3, M4 and M5 also run on 
 | --- | --- | --- | --- |
 | M0 | Spikes S1–S8 | Results recorded in spikes.md; provisional decisions updated | S1, S2, S3, S7, S8 and S8b done; S4 and S5 wait for more history; S6 not run |
 | M1 | `ingest`, `store`, `derive` (incl. trends) + host unit tests | Fixture days produce the expected daily summaries, SRI, RHR and trend words | Done: `derive.c`, `text.c` and `store.c` host-tested; ingest runs on the Time 2 with real data. Open: the wear definition (open items) |
-| M2 | Watch UI (home, four details, menu, states, Trends only) | Matches the mockup on the emery emulator | Done on the emulator, at Medium, Large and ExtraLarge. On the watch: a review of every screen, and touch, which the emulator cannot test (S10–S12) |
+| M2 | Watch UI (home, four details, menu, states, Trends only) | Matches DESIGN.md §7 on the emery emulator | Done on the emulator, at Medium, Large and ExtraLarge. On the watch: a review of every screen, and touch, which the emulator cannot test (S10–S12) |
 | M3 | Sync + phone storage | 30 days of data sync loss-free; restart mid-sync resumes | Built and host-tested (the watch's packer and the phone script together); runs on the emulator and with the iPhone (the Sync row updates, the export holds the watch's days). Not yet checked: a restart mid-sync on the iPhone |
 | M4 | Settings page | Settings round-trip to the watch, including toggles changed in the watch menu | Done: on the Time 2 with the iPhone, both ways |
 | M5 | Export | Both formats open in a spreadsheet / decode with `decode_export.py` | Done: on the iPhone the plugin saves the summary CSV and the complete archive in a picked folder (D-86), and the page's copy fallback pastes. Plugin and page are also tested on the computer, with fakes of the Pebble app's APIs |
@@ -24,7 +24,7 @@ In this order:
    - Send the app log of one launch: the sync, wear and wake lines. The wear lines need `JDV_LOG_HEALTH` set to 1 (D-103).
    - M6: leave the daily wakeup on for 7 nights. Each morning, the menu's "Last wakeup" row (D-89) says whether the 23:55 run reached the phone. Opening the app does not change it; only the next wakeup does. A watch that had the app before the 23:55 default keeps 04:00 until the time is changed on the settings page (D-107).
    - S5: the log of 4 more nights, with `JDV_LOG_HEALTH` set to 1.
-   - M2: a review of every screen on the watch against the mockups, at each Text Size and with touch (S10–S12).
+   - M2: a review of every screen on the watch against DESIGN.md §7, at each Text Size and with touch (S10–S12).
    - S18: for 7 days, each day keeps its night and resting HR. The home's Sleep and Resting HR rows stop counting down, and the Sleep detail's nights match Pebble Health's.
    - S21, the altitude test (§9.4): on the settings page turn on "Record altitude" and tap Test now; the Pebble app asks for Location. Leave it on for about 7 nights, one of them away from home at another altitude if you can. Each morning the page lists the 23:55 run's try: an altitude, "No answer", or an old position. Then remove the test or build the logging (D-116).
 2. **Storage (D-41, D-87):** "Clear minute data for months already saved", behind a confirmation, once it is wanted. S2 found no limit, so there is no percentage or warning.

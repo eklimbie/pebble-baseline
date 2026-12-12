@@ -5,8 +5,8 @@
 // that room is below the chart's minimum, the page splits into a text page and a
 // chart page; accuracy text splits at paragraphs (D-95). The data the charts need is
 // read once per layout into s_c, so drawing a page (every frame of a page change)
-// only draws (D-96). Horizontal chart positions are the mockup's (they do not depend
-// on the text size); vertical ones follow the room each page has.
+// only draws (D-96). Horizontal chart positions are fixed (they do not depend on the
+// text size); vertical ones follow the room each page has.
 //
 // In a launch (§3): step 4: detail.c asks it to lay out and draw a metric's pages.
 // Spec: §7.3–§7.6; D-28, D-30, D-52, D-55, D-94, D-95, D-96.
@@ -476,7 +476,7 @@ static void sleep_week_chart(GContext *ctx, GRect r) {
     int xs = sleep_x(s_c.ss[row]), xe = sleep_x(s_c.se[row]);
     ui_rect(ctx, GRect(xs, by, xe - xs, bh), JDV_C_ACCENT);
   }
-  sleep_grid(ctx, r);  // over the bars, as in the mockup
+  sleep_grid(ctx, r);  // over the bars
 }
 
 static void sleep_weeks_chart(GContext *ctx, GRect r) {

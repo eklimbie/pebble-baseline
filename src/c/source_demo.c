@@ -145,7 +145,7 @@ static int32_t demo_day(uint16_t di, const JdvDayClock *clock, time_t from, int1
   // Days that end up being worn less than 10 h now and then.
   bool short_wear = (di % 23 == 5);
   // Desk breaks: a long spell needs a gap of 63+ min. Slightly more breaks in
-  // the last 7 days, so still time reads "fewer than usual" as in the mockup.
+  // the last 7 days, so still time reads "fewer than usual" as in §7.2.
   int brk_lo = back <= 7 ? 18 : 22, brk_hi = back <= 7 ? 62 : 74;
 
   if (wk) {

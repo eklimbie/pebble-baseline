@@ -6,7 +6,7 @@
   ("brief §3.5" headings of the evidence brief, "CODE-REVIEW.md §11" headings of the review).
 - No ID is defined twice.
 - The code and the living docs that describe the app as it is (DESIGN.md, STATUS.md,
-  READING-THE-CODE.md, EXPORT-FORMATS.md) cite no decision that is under "No longer in effect", except
+  READING-THE-CODE.md, the user docs) cite no decision that is under "No longer in effect", except
   those in STILL_CITED below.
 
 The closed reviews are not checked: they are frozen and cite DESIGN.md as it was then.
@@ -23,13 +23,15 @@ DESIGN = "DESIGN.md"
 DECISIONS = "docs/decisions.md"
 SPIKES = "docs/spikes.md"
 REVIEW = "docs/CODE-REVIEW.md"
-BRIEF = "design/pebble-health-evidence-brief.md"
+BRIEF = "docs/user/pebble-health-evidence-brief.md"
 
 # Docs whose citations are checked. The closed reviews are left out (see above).
 LIVING_DOCS = [DESIGN, DECISIONS, SPIKES, "docs/STATUS.md", "docs/READING-THE-CODE.md",
-               "docs/EXPORT-FORMATS.md", "README.md", "AGENTS.md", "spikes/probe/README.md"]
+               "docs/user/EXPORT-FORMATS.md", "docs/user/METRICS.md", "README.md", "AGENTS.md",
+               "spikes/probe/README.md"]
 # Docs that describe the app as it is now: they may not cite a decision no longer in effect.
-CURRENT_DOCS = [DESIGN, "docs/STATUS.md", "docs/READING-THE-CODE.md", "docs/EXPORT-FORMATS.md"]
+CURRENT_DOCS = [DESIGN, "docs/STATUS.md", "docs/READING-THE-CODE.md", "docs/user/EXPORT-FORMATS.md",
+                "docs/user/METRICS.md"]
 CODE_SUFFIXES = (".c", ".h", ".js", ".py", "Makefile", "wscript")
 GENERATED = {"src/plugin/plugin.js"}  # joined from export.js and main.js, which are checked
 

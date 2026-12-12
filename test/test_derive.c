@@ -491,7 +491,7 @@ static void test_summary(void) {
   jdv_summarize(days, 41, today, &cfg, &s);
   CHECK(s.rhr_elevated);
 
-  // Learning: 3 complete days plus today (§7.8, mockup "Learning").
+  // Learning: 3 complete days plus today (§7.8).
   make_days(4, 7400);
   for (int i = 0; i < 4; i++) days[i].day_index = (uint16_t)(today - 3 + i);
   days[3].flags |= JDV_DF_PARTIAL;
@@ -904,7 +904,7 @@ static void test_text(void) {
   CHECK_STR(jdv_word_spread(40), "somewhat");
   CHECK_STR(jdv_word_spread(65), "a lot");
 
-  // The mockup's example home (§7.2).
+  // The example home of §7.2.
   JdvSummary s = { 0 };
   s.today = jdv_day_index(2026, 12, 8);
   s.days_so_far = 90;
@@ -955,7 +955,7 @@ static void test_text(void) {
   CHECK(jdv_glance_text(&s, true, false, false, b, sizeof(b)) == NULL);
   CHECK_STR(jdv_glance_text(&s, false, true, false, b, sizeof(b)), "Insights paused");
 
-  // Learning (mockup "Learning (first days)").
+  // Learning (§7.8).
   JdvSummary l = { 0 };
   l.today = s.today;
   l.days_so_far = 3;

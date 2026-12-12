@@ -134,7 +134,7 @@ static struct { const char *title; int w, th, bh, hh, tw, bw; } s_msg;
 
 static void draw_centered_message(GContext *ctx, GRect b, const char *title, const char *body,
                                   const char *hint, bool pause_icon) {
-  // Measure, then centre the column vertically (mockup "Insights paused").
+  // Measure, then centre the column vertically (§7.8).
   const int w = b.size.w - 32, x = 16;
   const int icon_h = pause_icon ? 28 + 8 : 0;
   if (s_msg.title != title || s_msg.w != w) {

@@ -1,4 +1,4 @@
-// saving.c: the daily wakeup's screen (mockup 5, "Saving today's data…").
+// saving.c: the daily wakeup's screen ("Saving today's data…", §7.11).
 //
 // In a launch (§3): step 4 of a wakeup run, instead of home. Its bar shows the
 // build (to 60 %), then the sync.
@@ -15,7 +15,7 @@ static int s_tw, s_bw;  // balanced widths of the title and the body (measured a
 
 static const char TITLE[] = "Saving today’s data…";
 static const char BODY[] = "Back to your watch face in a moment.";
-static const char BODY_LINE1[] = "Back to your watch face";  // mockup 5: "watch face" stays together
+static const char BODY_LINE1[] = "Back to your watch face";  // §7.13: "watch face" stays together
 
 // Build first (to 60%), then the sync.
 static int percent(void) {

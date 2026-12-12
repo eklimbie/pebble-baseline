@@ -12,7 +12,7 @@
 // into it), when the plugin saves to a folder, and in sync (index.js checks
 // each minute block's length with dayMinutes).
 // Spec: §9.3; D-45, D-46, D-83, D-84, D-88, D-111, D-113. The formats, field
-// by field: docs/EXPORT-FORMATS.md (change it with this file).
+// by field: docs/user/EXPORT-FORMATS.md (change it with this file).
 
 var DF = { VALID: 1, MAIN_SLEEP: 2, RHR_VALID: 4, SRI_VALID: 8, PAUSED: 16, PARTIAL: 32, ZONE_OVERRIDE: 64,
            TRAVEL: 128 };

@@ -8,7 +8,8 @@
 // results from g_model, never from here.
 // Spec: §4 (every metric), §4.7 (thresholds), §5 (record layouts); D-11,
 // D-12, D-13, D-15, D-17, D-18, D-19, D-20, D-49, D-51, D-106, D-111, D-112,
-// D-113.
+// D-113. The rules and thresholds in plain words, for users: docs/user/METRICS.md
+// (change it with this file).
 // Owns: no heap memory. Callers pass every array in; jdv_derive_day keeps the
 // night's HR samples and a day's per-minute states in static buffers.
 #pragma once

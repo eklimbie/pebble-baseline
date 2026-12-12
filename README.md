@@ -2,8 +2,20 @@
 
 A Pebble Time 2 (`emery`) watchapp that shows weekly trends for four core health
 metrics (steps, sleep, resting heart rate and still time) against your personal
-baseline. The spec is [DESIGN.md](DESIGN.md), the decisions behind it are in
-[docs/decisions.md](docs/decisions.md), and the mockups are in [design/mockups/](design/mockups/).
+baseline. The spec is [DESIGN.md](DESIGN.md), and the decisions behind it are in
+[docs/decisions.md](docs/decisions.md).
+
+## Documentation for users
+
+For people who wear the watch or work with its exports (all in [docs/user/](docs/user/)):
+
+- [What Baseline shows, and when](docs/user/METRICS.md): every value, word and
+  message on the watch, the rules and thresholds behind them, and how long each
+  metric takes to learn your baseline.
+- [Export formats](docs/user/EXPORT-FORMATS.md): the summary CSV and the full
+  archive JSON, field by field, and how to read them.
+- [The evidence brief](docs/user/pebble-health-evidence-brief.md): the research
+  behind the four metrics, and why they are shown the way they are.
 
 ## Status
 

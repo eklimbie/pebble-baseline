@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Draws the app icon: the pulse line from the launcher mockup
-(design/mockups/html/5-menu-wakeup-glance.html, a 44 px box at 2x).
+(the design canvas's App Glance board, a 44 px box at 2x).
 
     python3 tools/make_icons.py
 

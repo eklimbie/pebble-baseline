@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reference decoder for the Baseline full archive (docs/EXPORT-FORMATS.md).
+"""Reference decoder for the Baseline full archive (docs/user/EXPORT-FORMATS.md).
 
     python3 tools/decode_export.py baseline-export-20261209.json
     python3 tools/decode_export.py EXPORT.json --minutes minutes.csv --daily daily.csv
